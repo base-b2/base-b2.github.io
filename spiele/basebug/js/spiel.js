@@ -119,12 +119,11 @@ function anzeige() { if (!S) return;
   if (offen) { $('aufstieg-n').textContent = S.aufstiege; af.setAttribute('aria-label', 'Aufstieg: ' + S.aufstiege + ' Verbesserung' + (S.aufstiege > 1 ? 'en' : '') + ' wählen'); }
   if (S.bauWahl) bauTipp();
   const z = epZiel(S.stufe); $('xp-i').style.width = Math.min(100, S.ep / z * 100) + '%'; $('xp-t').textContent = 'Stufe ' + S.stufe + ' | ' + Math.floor(S.ep) + '/' + z + ' EP'; }
-/* Strom-Anzeige: wird auch jedes Bild aufgerufen, ändert das DOM aber nur bei neuem Wert */
+/* Strom-Anzeige selbst zeichnet zeichneFestung() neben der Kaffeetasse.
+   Hier nur Turmleiste und Bau-Hinweise auffrischen, wenn sich der ganze Wert ändert. */
 let stromAlt = '';
-function stromZeigen() { if (!S) return; const m = stromMax(), n = Math.floor(S.strom), k = n + '/' + m;
-  $('s-strom-i').style.width = Math.min(100, S.strom / m * 100) + '%';
-  if (k === stromAlt) return; stromAlt = k; $('s-strom').textContent = k; $('s-strom-p').classList.toggle('voll', S.strom >= m);
-  $('s-strom-p').title = 'Strom ' + k + ' | lädt ' + stromRate().toFixed(2).replace('.', ',') + '/s während der Wellen'; leisteStrom();
+function stromZeigen() { if (!S) return; const m = stromMax(), k = Math.floor(S.strom) + '/' + m;
+  if (k === stromAlt) return; stromAlt = k; cv.setAttribute('aria-label', 'Spielfeld | Strom ' + k); leisteStrom();
   if (S.bauWahl) bauTipp(); if (!$('blatt-bau').hidden) bauBlatt(); }
 const cdMax = () => S.held.cdMax * Math.max(0.3, 1 - B('cd') / 100);
 function tempoZeigen() { $('tempo').textContent = SP.opt.tempo + 'x'; }
@@ -357,7 +356,7 @@ function angebote() {
   const gebaut = new Set([...S.tuerme.values()].map((t) => t.a)), out = [], ids = new Set();
   for (let g2 = 0; out.length < KARTEN_MAX && g2 < 200; g2++) {
     const r = rollSelten(), pool = [];
-    for (const u of UPGRADES) if (r >= (u.minR || 0) && !(u.max && B(u.id) >= u.max) && !(u.id === 'heal' && S.hp >= S.hpMax * 0.9)) pool.push({ ...u, key: u.id, w: 1 });
+    for (const u of UPGRADES) if (u.pool !== false && r >= (u.minR || 0) && !(u.max && B(u.id) >= u.max) && !(u.id === 'heal' && S.hp >= S.hpMax * 0.9)) pool.push({ ...u, key: u.id, w: 1 });
     for (const a in TUERME) { if (!turmFrei(a)) continue; const tn = TUERME[a].n, lv = tlv(a), da = gebaut.has(a);
       if (lv < TURM_MAX) pool.push({ n: tn + ' | Stufe ' + (lv + 1), z: stufeText(a, lv + 1), key: 'stufe_' + a, turm: a, stufe: lv + 1, fest: STUFE_SELTEN[lv - 1], w: da ? 2.2 : 0.6 });
       else if (!istEvo(a) && r >= 2) pool.push({ n: 'Evolution: ' + EVOS[a].n, z: EVOS[a].t, key: 'evo_' + a, turm: a, evo: true, fest: 3, w: da ? 4 : 1 });
@@ -466,6 +465,8 @@ function welleFertig() {
   if (SP.opt.auto) S.autoT = 2.5;
 }
 function levelEnde(sieg) {
+  /* Spielfeld beruhigen: nach dem Ende läuft schritt() nicht mehr, Wackeln und Effekte würden sonst stehen bleiben */
+  S.wackel = 0; S.effekte = S.effekte.filter((e) => e.art === 'ansage');
   blattZu(); $('ov-wahl').hidden = true; const info = S.info, L = info.L, hf = info.hf; let st = 0, bits = 0, extra = [];
   if (S.beute.bits) bitsDazu(S.beute.bits);
   if (S.geladen) { stat('strom', Math.round(S.geladen)); S.geladen = 0; }
@@ -493,10 +494,13 @@ function levelEnde(sieg) {
   $('ende-p').innerHTML = (sieg ? `Bugs besiegt: ${S.kills} | Stufe ${S.stufe} erreicht` : `Welle ${S.welle} von ${info.wellen}. Die Bugs feiern. Kurz.`) +
     (beute.length ? '<br><b>Beute:</b> ' + beute.join('<br>') : '');
   const naechst = sieg && hf == null && L < MAXLV;
-  $('ende-weiter').textContent = naechst ? 'Nächstes Level' : 'Zum Menü';
+  /* Sieg: „Weiter“ startet direkt das nächste Level. Niederlage: „Nochmal“ ist der Hauptknopf. */
+  $('ende-weiter').hidden = !sieg;
+  $('ende-weiter').textContent = naechst ? 'Weiter | Level ' + (L + 1) : 'Weiter zum Menü';
   $('ende-weiter').onclick = () => { $('ov-ende').hidden = true; if (naechst) { gewLv = L + 1; levelSicher(levelInfo(L + 1)); } else { S = null; menueZeigen(); } };
+  $('ende-nochmal').className = sieg ? 'knopf2' : 'knopf'; $('ende-nochmal').textContent = sieg ? 'Nochmal' : 'Nochmal versuchen';
   $('ende-nochmal').onclick = () => { $('ov-ende').hidden = true; levelSicher(levelInfo(L, hf)); };
-  $('ende-menue').hidden = !naechst; $('ende-menue').onclick = () => { $('ov-ende').hidden = true; S = null; gewLv = Math.min(L + (sieg ? 1 : 0), SP.frei, MAXLV); menueZeigen(); };
+  $('ende-menue').hidden = sieg && !naechst; $('ende-menue').onclick = () => { $('ov-ende').hidden = true; S = null; gewLv = Math.min(L + (sieg ? 1 : 0), SP.frei, MAXLV); menueZeigen(); };
   $('ov-ende').hidden = false; meldungZeigen();
 }
 function levelVerlassen() { if (S && S.beute.bits) bitsDazu(S.beute.bits); stat('niederlagen'); S = null; speichern(); menueZeigen(); }
@@ -666,6 +670,14 @@ function zeichneFestung() {
   if (!reduziert) { g.globalAlpha = 0.5; for (let i = 0; i < 2; i++) { const d = (S.t * 0.6 + i * 0.5) % 1; kreis(g, kx + Z * (0.2 + i * 0.2) + Math.sin(d * 6) * 2, ky - d * Z * 0.6, 2.5 * (1 - d), F.nebentext); } g.globalAlpha = 1; }
   for (let i = 0; i < S.kaffeeMax; i++) kreis(g, kx + Z * (0.1 + i * 0.22), ky + Z * 0.85, Z * 0.07, i < S.kaffee ? F.akzent : F.linie);
   if (S.kaffee && S.hp < S.hpMax * 0.6 && !reduziert) { g.globalAlpha = 0.5 + 0.5 * Math.sin(S.t * 6); rr(g, kx - 5, ky - 5, Z * 0.95, Z * 0.75, 8, null, F.akzent, 2); g.globalAlpha = 1; }
+  /* Strom neben der Kaffeetasse: Symbol, Wert und Ladebalken */
+  { const sx = 1.5 * Z, sy = 13.2 * Z, bw = 1.75 * Z, bh = 1.02 * Z, m = stromMax(), q = Math.min(1, S.strom / m), voll = S.strom >= m;
+    rr(g, sx, sy, bw, bh, Z * 0.18, F.grund, voll ? F.erfolg : F.linie, voll ? 2.5 : 1);
+    const lade = S.laeuft && !voll && !reduziert ? 0.75 + 0.25 * Math.sin(S.t * 6) : 1;
+    g.globalAlpha = lade; if (svgFertig('sym_strom')) g.drawImage(IMG.sym_strom, sx + Z * 0.08, sy + Z * 0.08, Z * 0.48, Z * 0.48); g.globalAlpha = 1;
+    text(Math.floor(S.strom) + '/' + m, sx + Z * 1.13, sy + Z * 0.46, Math.round(Z * 0.32), F.text, true);
+    const lx = sx + Z * 0.1, lw = bw - Z * 0.2, ly = sy + Z * 0.68;
+    rr(g, lx, ly, lw, Z * 0.18, Z * 0.09, F.linie); if (q > 0) rr(g, lx, ly, Math.max(Z * 0.18, lw * q), Z * 0.18, Z * 0.09, voll ? F.erfolg : GP.gelb); }
   /* Held groß vor der Tastatur */
   const hs = 1.45 * Z, hx = HELD_X * Z - hs / 2, hy = 12.85 * Z + (reduziert ? 0 : Math.sin(S.t * 3) * 1.5) - (h.schuss > 0 ? 2 : 0);
   if (h.turbo > 0 || h.sudo > 0 || h.frost > 0) { g.globalAlpha = 0.35 + 0.2 * Math.sin(S.t * 10); kreis(g, HELD_X * Z, hy + hs / 2, hs * 0.72, F.akzent); g.globalAlpha = 1; }
@@ -678,7 +690,7 @@ function zeichneFestung() {
 function text(t, x, y, gr, f, mono, w) { g.fillStyle = f; g.font = `${w || 700} ${gr}px ${mono ? '"JetBrains Mono", Consolas, monospace' : 'Lexend, "Segoe UI", Arial, sans-serif'}`; g.textAlign = 'center'; g.fillText(t, x, y); }
 function zeichnen() {
   if (!S) return; const bg = [F.eisblau, F.lavendel, F.aprikose][S.info.kap];
-  g.save(); if (S.wackel > 0 && !reduziert) g.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
+  g.save(); if (S.wackel > 0 && !S.ende && !reduziert) g.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
   g.fillStyle = F.grund; g.fillRect(-4, -4, W * Z + 8, H * Z + 8);
   if (S.terrain) g.drawImage(S.terrain, 0, 0, W * Z, 13 * Z);
   /* freie Felder hervorheben, wenn gebaut oder verschoben wird */
@@ -731,6 +743,7 @@ document.addEventListener('keydown', (e) => {
     else if (k === 'escape' || k === 'l') { e.preventDefault(); $('wahl-spaeter').click(); } return; }
   if (!$('ov-hilfe').hidden) { if (k === 'escape' || k === '?' || k === 'h' || k === 'enter') { e.preventDefault(); $('hilfe-zu').click(); } return; }
   if (!$('ov-pause').hidden) { if (k === 'escape' || k === 'p') { e.preventDefault(); $('weiter').click(); } return; }
+  if (!$('ov-ende').hidden && $('ov-meldung').hidden && (k === 'enter' || k === ' ')) { e.preventDefault(); ($('ende-weiter').hidden ? $('ende-nochmal') : $('ende-weiter')).click(); return; }
   if (!$('ov-ende').hidden || !$('ov-meldung').hidden) return;
   if (k === ' ') { e.preventDefault(); starteWelle(); }
   else if (k === 'f') faehigkeit();

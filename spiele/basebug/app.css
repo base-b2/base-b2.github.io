@@ -16,7 +16,7 @@ button:focus-visible{outline:2px solid var(--bb-text);outline-offset:2px}
 .bm-q{fill:var(--bb-text)} .bm-c{fill:var(--bb-akzent)}
 .rechts{margin-left:auto;display:flex;gap:6px;align-items:center}
 .pille{font-family:var(--bb-font-mono);font-weight:700;font-size:15px;padding:4px 10px;border-radius:999px;background:var(--bb-eisblau);white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
-.pille.strom{background:var(--bb-aprikose)} .pille.hp{background:var(--bb-lavendel)}
+.pille.hp{background:var(--bb-lavendel)}
 .bitsym{display:inline-block;width:10px;height:10px;background:var(--bb-akzent)}
 .ikon{width:44px;height:44px;border:1px solid var(--bb-linie);background:var(--bb-flaeche);border-radius:8px;display:grid;place-items:center;flex:none}
 .ikon:disabled{opacity:.35}
@@ -237,7 +237,7 @@ canvas.feld{border-radius:16px}
 /* Moderne Symbole und Seltenheitsfarben */
 .sym{display:inline-flex;width:18px;height:18px} .sym svg{width:18px;height:18px}
 .pille{background:var(--bb-flaeche);border:1px solid var(--bb-linie);border-radius:999px;padding:4px 12px 4px 6px}
-.pille.strom,.pille.hp{background:var(--bb-flaeche)}
+.pille.hp{background:var(--bb-flaeche)}
 .ico{display:inline-flex;align-items:center;justify-content:center;flex:none}
 .ico svg{display:block}
 .slot,.item,.item-gross{border-radius:14px;border-width:2px}
@@ -373,12 +373,7 @@ canvas.feld{border-radius:16px}
 .leiste-turm svg{width:36px;height:36px}
 .schnell::after{display:none}
 
-/* ---------- Strom ---------- */
-.pille.strom{position:relative;overflow:hidden;padding-bottom:6px}
-.strom-balken{position:absolute;left:8px;right:8px;bottom:2px;height:3px;border-radius:2px;background:rgba(28,46,74,.15)}
-.strom-balken i{display:block;height:100%;width:0;border-radius:2px;background:#F2B705;transition:width .2s linear}
-.pille.strom.voll .strom-balken i{background:#3FB984}
-.pille.strom.voll{box-shadow:0 0 0 2px #3FB984 inset}
+/* ---------- Turmleiste: Stufen-Abzeichen ---------- */
 .leiste-turm{position:relative}
 .leiste-turm .lv{position:absolute;top:3px;right:4px;font-style:normal;font-family:var(--bb-font-mono);font-size:10px;font-weight:700;line-height:1;padding:2px 4px;border-radius:6px;background:#1C2E4A;color:#fff}
 .leiste-turm .lv.evo{background:#F29E4C;color:#1C2E4A}

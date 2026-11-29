@@ -74,7 +74,7 @@ const TURM_MAX = 5;
 
 /* Strom: Bau-Währung im Level. Lädt nur, solange eine Welle läuft, und ist gedeckelt.
    laden/gen = Strom pro Sekunde, welle = Schub nach jeder geschafften Welle, verkauf = Anteil beim Verkaufen. */
-const STROM = { max: 10, start: 7, laden: 0.35, gen: 0.12, welle: 2, verkauf: 0.5 };
+const STROM = { max: 10, start: 7, laden: 0.25, gen: 0.08, welle: 2, verkauf: 0.5 };
 
 /* Turmstufen 2 bis 5 (Index 0 = Stufe 2). Jede Stufe hebt einen Wert deutlich an.
    atk/rate/gen in %, rw/fl/kette/lahm absolut, spez = Spezialfähigkeit des Turms wird aktiv. */
@@ -186,9 +186,11 @@ const RAR = [
 
 /* Erfahrung je besiegtem Gegner */
 const EP = { bug: 1, kaefer: 3, motte: 1, wurm: 2, virus: 2, schild: 2, mini: 0.5, ente: 6, speicherleck: 15, schleife: 15, bluescreen: 25, kernel: 40 };
-const epZiel = (stufe) => 6 + 4 * (stufe - 1);
+/* EP bis zum nächsten Aufstieg im Level (früher 6 + 4 je Stufe) */
+const epZiel = (stufe) => 10 + 7 * (stufe - 1);
 
-/* Verbesserungen beim Aufstieg im Level. v = Wert je Seltenheit, Werte stapeln sich. */
+/* Verbesserungen beim Aufstieg im Level. v = Wert je Seltenheit, Werte stapeln sich.
+   pool: false = kommt nicht als Karte, nur über Ausrüstung und Sets (Text wird trotzdem gebraucht). */
 const SELTEN = [
   { n: 'Gewöhnlich', w: 60 }, { n: 'Selten', w: 28 }, { n: 'Episch', w: 10 }, { n: 'Legendär', w: 2 },
 ];
@@ -196,18 +198,18 @@ const UPGRADES = [
   { id: 'hatk', n: 'Heldenmut', z: 'Helden-Angriff', v: [10, 18, 30, 50], e: '%' },
   { id: 'hrate', n: 'Schnellfeuer', z: 'Helden-Feuerrate', v: [8, 14, 24, 40], e: '%' },
   { id: 'krit', n: 'Glückstreffer', z: 'Krit.-Chance', v: [3, 6, 10, 16], e: '%', max: 60 },
-  { id: 'kritx', n: 'Volltreffer', z: 'Krit.-Schaden (Basis 200 %)', v: [20, 40, 70, 120], e: '%' },
+  { id: 'kritx', n: 'Volltreffer', z: 'Krit.-Schaden (Basis 200 %)', v: [20, 40, 70, 120], e: '%', pool: false },
   { id: 'multi', n: 'Zweiter Lauf', z: 'Extra-Geschosse des Helden', v: [0, 0, 1, 1], e: '', minR: 2, max: 3 },
-  { id: 'cd', n: 'Kurzer Draht', z: 'Abklingzeit der Spezialfähigkeit', v: [8, 14, 22, 35], e: '%', neg: true, max: 70 },
+  { id: 'cd', n: 'Kurzer Draht', z: 'Abklingzeit der Spezialfähigkeit', v: [8, 14, 22, 35], e: '%', neg: true, max: 70, pool: false },
   { id: 'tatk', n: 'Schärfere Bits', z: 'Angriff aller Türme', v: [8, 14, 24, 40], e: '%' },
   { id: 'trate', n: 'Übertaktet', z: 'Feuerrate aller Türme', v: [6, 11, 18, 30], e: '%' },
-  { id: 'rw', n: 'Weitblick', z: 'Reichweite aller Türme', v: [0.15, 0.3, 0.5, 0.8], e: '' },
+  { id: 'rw', n: 'Weitblick', z: 'Reichweite aller Türme', v: [0.15, 0.3, 0.5, 0.8], e: '', pool: false },
   { id: 'sladen', n: 'Schnellladung', z: 'Strom lädt schneller', v: [10, 18, 30, 50], e: '%' },
   { id: 'smax', n: 'Größerer Akku', z: 'Strom-Obergrenze', v: [1, 2, 3, 5], e: '', max: 15 },
-  { id: 'xp', n: 'Lernkurve', z: 'Erfahrung pro Bug', v: [10, 18, 30, 50], e: '%' },
+  { id: 'xp', n: 'Lernkurve', z: 'Erfahrung pro Bug', v: [10, 18, 30, 50], e: '%', pool: false },
   { id: 'hpmax', n: 'Neues Netzteil', z: 'Max. HP der Festung', v: [10, 18, 30, 50], e: '%' },
-  { id: 'regen', n: 'Selbstheilung', z: 'Festung heilt HP pro Sekunde', v: [0.5, 1, 1.8, 3], e: '' },
-  { id: 'dorn', n: 'Stromzaun', z: 'Schaden/s an Bugs an der Mauer', v: [3, 6, 10, 18], e: '' },
+  { id: 'regen', n: 'Selbstheilung', z: 'Festung heilt HP pro Sekunde', v: [0.5, 1, 1.8, 3], e: '', pool: false },
+  { id: 'dorn', n: 'Stromzaun', z: 'Schaden/s an Bugs an der Mauer', v: [3, 6, 10, 18], e: '', pool: false },
   { id: 'heal', n: 'Reparatur', z: 'Festung sofort heilen (% der max. HP)', v: [20, 35, 55, 100], e: '%', einmal: true },
   { id: 'spende', n: 'Notstrom', z: 'Strom sofort', v: [3, 5, 8, 10], e: '', einmal: true },
 ];
