@@ -51,6 +51,10 @@ function terrainMalen(K, Z, d) {
   let s = 99; const zf = () => { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; };
   x.fillStyle = w.fuge; x.fillRect(0, 0, 9 * Z, 13 * Z);
   const typ = (gx, gy) => (gy >= 12 ? (K.grid[11][gx] === 'P' ? 'P' : '.') : gy < 0 ? '.' : K.grid[gy][gx]);
+  /* Benachbarte Bäume bzw. Felsen werden zu Wald bzw. Felsmassiv zusammengefasst */
+  const gleich = (gx, gy, t) => gx >= 0 && gx < 9 && gy >= 0 && gy < 12 && K.grid[gy][gx] === t;
+  const gruppiert = (gx, gy, t) => (t === 'T' || t === 'R') && (gleich(gx + 1, gy, t) || gleich(gx - 1, gy, t) || gleich(gx, gy + 1, t) || gleich(gx, gy - 1, t));
+  const gruppe = [];
   for (let gy = 0; gy < 13; gy++) for (let gx = 0; gx < 9; gx++) {
     const t = typ(gx, gy), px = gx * Z, py = gy * Z;
     if (t === 'P') { x.fillStyle = w.pfad; x.fillRect(px, py, Z, Z);
@@ -63,12 +67,45 @@ function terrainMalen(K, Z, d) {
     /* normales Feld als Kachel */
     x.fillStyle = (gx + gy) % 2 ? w.boden : w.boden2;
     x.beginPath(); if (x.roundRect) x.roundRect(px + 1.5, py + 1.5, Z - 3, Z - 3, Z * 0.16); else x.rect(px + 1.5, py + 1.5, Z - 3, Z - 3); x.fill();
-    if (t !== '.') hindernis(x, t, px + Z / 2, py + Z / 2, Z, w);
+    if (t !== '.') { if (gruppiert(gx, gy, t)) gruppe.push([gx, gy, t]); else hindernis(x, t, px + Z / 2, py + Z / 2, Z, w); }
   }
+  gruppenMalen(x, gruppe, gleich, Z, w, zf);
   /* Eingänge oben markieren */
   for (const weg of K.wege) { const ex = (weg[0][0] + 0.5) * Z; x.fillStyle = 'rgba(28,46,74,.35)';
     for (let i = 0; i < 2; i++) { const yy = Z * (0.15 + i * 0.25); x.beginPath(); x.moveTo(ex - Z * 0.16, yy); x.lineTo(ex, yy + Z * 0.14); x.lineTo(ex + Z * 0.16, yy); x.lineTo(ex + Z * 0.16, yy + Z * 0.06); x.lineTo(ex, yy + Z * 0.2); x.lineTo(ex - Z * 0.16, yy + Z * 0.06); x.fill(); } }
   return c;
+}
+/* Zwei Farben mischen (#RRGGBB), q = Anteil von b */
+function mische(a, b, q) { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const A = p(a), Bf = p(b); return '#' + A.map((v, i) => Math.round(v + (Bf[i] - v) * q).toString(16).padStart(2, '0')).join(''); }
+/* Wald und Felsmassiv: erst eine gemeinsame Fläche ohne Fugen, dann viele kleinere Bäume bzw. Felsen,
+   auch auf den Grenzen zwischen den Feldern, von hinten nach vorne gezeichnet */
+function gruppenMalen(x, liste, gleich, Z, w, zf) {
+  if (!liste.length) return;
+  const ins = Z * 0.07, r = Z * 0.26;
+  for (const [gx, gy, t] of liste) {
+    x.fillStyle = t === 'T' ? mische(w.boden, w.baum, 0.42) : mische(w.boden, w.fels, 0.38);
+    const px = gx * Z, py = gy * Z;
+    x.beginPath(); if (x.roundRect) x.roundRect(px + ins, py + ins, Z - 2 * ins, Z - 2 * ins, r); else x.rect(px + ins, py + ins, Z - 2 * ins, Z - 2 * ins); x.fill();
+    if (gleich(gx + 1, gy, t)) x.fillRect(px + Z / 2, py + ins, Z, Z - 2 * ins);
+    if (gleich(gx, gy + 1, t)) x.fillRect(px + ins, py + Z / 2, Z - 2 * ins, Z);
+    if (gleich(gx + 1, gy, t) && gleich(gx, gy + 1, t) && gleich(gx + 1, gy + 1, t)) x.fillRect(px + Z / 2, py + Z / 2, Z, Z);
+  }
+  const teile = [];
+  for (const [gx, gy, t] of liste) {
+    const px = gx * Z, py = gy * Z, j = () => (zf() - 0.5) * Z * 0.1;
+    if (t === 'T') {
+      teile.push([t, px + Z * 0.3 + j(), py + Z * 0.38 + j(), 0.62], [t, px + Z * 0.7 + j(), py + Z * 0.42 + j(), 0.6], [t, px + Z * 0.5 + j(), py + Z * 0.72 + j(), 0.64]);
+      if (gleich(gx + 1, gy, t)) teile.push([t, px + Z + j(), py + Z * 0.55 + j(), 0.66]);
+      if (gleich(gx, gy + 1, t)) teile.push([t, px + Z * 0.5 + j(), py + Z + j(), 0.66]);
+    } else {
+      teile.push([t, px + Z * 0.5 + j(), py + Z * 0.52, 0.82]);
+      if (gleich(gx + 1, gy, t)) teile.push([t, px + Z + j(), py + Z * 0.62, 0.62]);
+      if (gleich(gx, gy + 1, t)) teile.push([t, px + Z * 0.5 + j(), py + Z, 0.66]);
+    }
+  }
+  teile.sort((a, b) => a[2] - b[2]);
+  for (const [t, cx, cy, s] of teile) hindernis(x, t, cx, cy, Z * s, w);
 }
 function hindernis(x, t, cx, cy, Z, w) {
   const k = (px, py, r, f) => { x.beginPath(); x.arc(px, py, r, 0, 7); x.fillStyle = f; x.fill(); };

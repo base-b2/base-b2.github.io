@@ -9,14 +9,15 @@ const fmt = (n, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('de
 function malen(root) {
   for (const c of root.querySelectorAll('canvas[data-b]')) {
     const [art, id] = c.dataset.b.split(':'), x = c.getContext('2d'), s = c.width; x.clearRect(0, 0, s, s);
-    if (art === 'held') bild(x, HELDEN[id].bild, 0, 0, s);
+    if (art === 'held') heldMalen(x, id, 0, 0, s);
     if (art === 'turm') zeichneTurm(x, id, s / 2, s / 2, s * 0.95, 0);
     if (art === 'gegner') bild(x, GEGNER[id].bild, s * 0.1, s * 0.1, s * 0.8, false, null, GEGNER_FARBE[id]);
     if (art === 'item') bild(x, SLOTS[id].bild, s * 0.15, s * 0.15, s * 0.7);
   }
 }
-const cvs = (b, px, gesperrt) => /^(item|turm):/.test(b) ? `<span class="ico ${gesperrt ? 'blur' : ''}">${svg(b.replace(':', '_'), px)}</span>` : `<canvas data-b="${b}" width="${px * 2}" height="${px * 2}" style="width:${px}px;height:${px}px" class="${gesperrt ? 'blur' : ''}"></canvas>`;
-const sterneHtml = (st) => [1, 2, 3].map((i) => `<span class="${i <= st ? 'an' : 'aus'}">■</span>`).join('');
+const cvs = (b, px, gesperrt) => /^(item|turm|held):/.test(b) ? `<span class="ico ${gesperrt ? 'blur' : ''}">${svg(b.replace(':', '_'), px)}</span>` : `<canvas data-b="${b}" width="${px * 2}" height="${px * 2}" style="width:${px}px;height:${px}px" class="${gesperrt ? 'blur' : ''}"></canvas>`;
+const STERN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.85 5.9 6.5.92-4.7 4.55 1.13 6.43L12 17.35l-5.78 3.05 1.13-6.43-4.7-4.55 6.5-.92z"/></svg>';
+const sterneHtml = (st) => `<span class="sterne-reihe" role="img" aria-label="${st} von 3 Sternen">` + [1, 2, 3].map((i) => `<span class="stern ${i <= st ? 'an' : 'aus'}" style="--i:${i}">${STERN}</span>`).join('') + '</span>';
 const balken = (a, z) => `<div class="balken"><i style="width:${Math.min(100, a / z * 100)}%"></i></div>`;
 const seg = (id, opts) => `<div class="segment" role="tablist">${opts.map(([k, n]) => `<button role="tab" data-seg="${id}:${k}" aria-selected="${unter[id] === k}">${n}</button>`).join('')}</div>`;
 
@@ -78,7 +79,9 @@ function tabSpielen() {
   return h + '</div>';
 }
 let vt = 0;
-function vorschau() { const c = $('vorschau'); if (!c) return; const x = c.getContext('2d'); x.clearRect(0, 0, 160, 160); bild(x, HELDEN[SP.held].bild, 16, 12 + (reduziert ? 0 : Math.sin(vt * 3) * 3), 128, !reduziert && vt % 1 > 0.6); }
+function vorschau() { const c = $('vorschau'); if (!c) return; const x = c.getContext('2d'); x.clearRect(0, 0, 160, 160);
+  x.globalAlpha = 0.18; x.fillStyle = '#1C2E4A'; x.beginPath(); x.ellipse(80, 148, 44 - (reduziert ? 0 : Math.sin(vt * 3) * 3), 7, 0, 0, 7); x.fill(); x.globalAlpha = 1;
+  heldMalen(x, SP.held, 10, 6 + (reduziert ? 0 : Math.sin(vt * 3) * 4), 140, !reduziert && vt % 3.2 > 3.02); }
 
 /* ---------- Helden ---------- */
 function tabHelden() {
@@ -86,7 +89,7 @@ function tabHelden() {
   let s = `<div class="etikett">HELDEN</div><h2>Wer sitzt im PC?</h2><div class="helden">`;
   for (const k in HELDEN) { const x = HELDEN[k], hat = SP.helden[k];
     s += `<button class="held ${hat ? '' : 'gesperrt'}" data-akt="heldzeig" data-wert="${k}" aria-pressed="${id === k}">${cvs('held:' + k, 56)}<b>${x.n}</b><span>${hat ? 'Stufe ' + hat + (SP.held === k ? ' | aktiv' : '') : x.preis + ' Bits'}</span></button>`; }
-  s += `</div><div class="detail"><div class="etikett">${lv ? 'STUFE ' + lv + ' / ' + HELD_MAX : 'GESPERRT'}</div><h2 style="margin:4px 0">${h.n}</h2><p>${h.info}</p>
+  s += `</div><div class="detail"><span class="held-gross${lv ? '' : ' gesperrt'}">${svg('held_' + id, 92)}</span><div class="etikett">${lv ? 'STUFE ' + lv + ' / ' + HELD_MAX : 'GESPERRT'}</div><h2 style="margin:4px 0">${h.n}</h2><p>${h.info}</p>
   <table class="werte"><tr><th>Atk.</th><td>${fmt(w.atk)}${lv && lv < HELD_MAX ? ' <span class="plus">-> ' + fmt(w.atk * WACHS.held) + '</span>' : ''}</td></tr>
   <tr><th>Feuerrate</th><td>${fmt(w.rate, 2)}/s</td></tr><tr><th>Krit.</th><td>${Math.round(w.krit * 100)} % (doppelter Schaden)</td></tr>
   <tr><th>Angriff</th><td>${h.artT}</td></tr><tr><th>${h.f.n}</th><td>${h.f.t} Abklingzeit ${h.f.cd} s.</td></tr></table>`;
@@ -104,7 +107,7 @@ function tabAusruestung() {
   const slotKnopf = (sl) => { const it = itemById(SP.angelegt[sl]);
     return `<button class="slot ${it ? 'r' + it.r : ''}" data-akt="${it ? 'item' : 'slotleer'}" data-wert="${it ? it.id : sl}">${cvs('item:' + sl, 40, !it)}<span>${it ? 'St. ' + it.lv : SLOTS[sl].n}</span></button>`; };
   s += `<div class="ausr-spalte">${slotKnopf('tastatur')}${slotKnopf('maus')}</div>${cvs('held:' + SP.held, 110)}<div class="ausr-spalte">${slotKnopf('kopfhoerer')}${slotKnopf('netzteil')}</div></div>
-  <table class="werte">${Object.keys(SLOTS).map((sl) => `<tr><th>${SLOTS[sl].stat}</th><td>+${fmt(b[sl])}${SLOTS[sl].einh ? ' ' + SLOTS[sl].einh : ''}</td></tr>`).join('')}</table>
+  <div class="ausr-werte">${Object.keys(SLOTS).map((sl) => `<div class="wert-kachel${b[sl] ? '' : ' null'}"><span>${SLOTS[sl].stat}</span><b>+${fmt(b[sl])}${SLOTS[sl].einh ? ' ' + SLOTS[sl].einh : ''}</b></div>`).join('')}</div>
   `;
   const ab = ausrBoni(), akt = aktivesSet(), l = angelegteItems();
   s += `<div class="etikett" style="margin-top:12px">ZUSATZBONI IM LEVEL</div>` + (Object.keys(ab).length ? '<div class="chips">' + Object.entries(ab).map(([k, w]) => `<span class="chip">${bonusText(k, w)}</span>`).join('') + '</div>'
@@ -131,8 +134,14 @@ function werkbank(fg) {
       <span class="fus-ziel r${r + 1}">${cvs('item:' + sl, 30, true)}<i>?</i></span>
       <div class="fus-text"><b>${SLOTS[sl].n}</b><p>${RAR[r].n} → <span class="fus-r">${RAR[r + 1].n}</span>${gr.length > FUSION_ANZAHL ? ' | ' + gr.length + ' Stück' : ''}</p></div>
       <button class="knopf-klein" data-akt="fusion" data-wert="${i}">Fusionieren</button></div>`; }).join('') +
-    (fg.length > 1 ? `<button class="knopf2 fus-alle" data-akt="fusionalle">Alle fusionieren</button>` : '') +
+    (fusionenGesamt() > 1 ? `<button class="knopf2 fus-alle" data-akt="fusionalle">${IK.fusion}Alle fusionieren | ${fusionenGesamt()} Fusionen</button>` : '') +
     `<p class="leer">Die schwächsten Teile werden zuerst verwendet, 50 % der investierten Bits gibt es zurück.</p></div>`; }
+/* Wie viele Fusionen „Alle fusionieren“ insgesamt macht, wenn neue Teile gleich weiterfusioniert werden */
+function fusionenGesamt() { const n = {}; let summe = 0;
+  for (const it of SP.items) { const k = it.slot + ':' + it.r; n[k] = (n[k] || 0) + 1; }
+  for (let r = 0; r < 3; r++) for (const sl in SLOTS) { const f = Math.floor((n[sl + ':' + r] || 0) / FUSION_ANZAHL); if (!f) continue;
+    summe += f; n[sl + ':' + (r + 1)] = (n[sl + ':' + (r + 1)] || 0) + f; }
+  return summe; }
 let fusLaeuft = false;
 const warte = (ms) => new Promise((ok) => setTimeout(ok, ms));
 async function fusionAnimieren(zeile, gr, bevorzugt) {
@@ -147,11 +156,21 @@ async function fusionAnimieren(zeile, gr, bevorzugt) {
   zeile.querySelector('.fus-text').innerHTML = `<b>${esc(itemName(e.neu))}</b><p><span class="fus-r">${RAR[e.neu.r].n}</span> | Set ${SETS[e.neu.set].n}${e.rueck ? ' | +' + e.rueck + ' Bits' : ''}</p>`;
   zeile.classList.add('fertig'); ton('drop'); vib(40);
   return e; }
-async function fusionStarten(zeilen, gruppen, bevorzugt) {
+/* kette = true: nach jeder Runde neu aufbauen und weiterfusionieren, solange etwas geht (Gewöhnlich -> Selten -> Episch -> Legendär) */
+async function fusionStarten(zeilen, gruppen, bevorzugt, kette) {
   if (fusLaeuft) return; fusLaeuft = true;
-  try { for (const b of document.querySelectorAll('.werkbank button')) b.disabled = true;
-    for (let i = 0; i < gruppen.length; i++) { if (!zeilen[i] || !zeilen[i].isConnected) continue; await fusionAnimieren(zeilen[i], gruppen[i], bevorzugt); if (i < gruppen.length - 1) await warte(reduziert ? 0 : 180); }
-    erfolg('fusion'); speichern(); await warte(reduziert ? 700 : 1500);
+  try {
+    for (let runde = 0; runde < 12; runde++) {
+      for (const b of document.querySelectorAll('.werkbank button')) b.disabled = true;
+      for (let i = 0; i < gruppen.length; i++) { if (!zeilen[i] || !zeilen[i].isConnected) continue; await fusionAnimieren(zeilen[i], gruppen[i], bevorzugt); if (i < gruppen.length - 1) await warte(reduziert ? 0 : 180); }
+      erfolg('fusion'); speichern();
+      if (!kette || !fusionsGruppen().length) break;
+      /* nächste Runde: Werkbank neu zeichnen, kurz zeigen, dann weiter */
+      await warte(reduziert ? 300 : 900); menueZeigen();
+      const wb = document.querySelector('.werkbank'); if (!wb) break; wb.scrollIntoView({ block: 'nearest', behavior: reduziert ? 'auto' : 'smooth' }); wb.classList.add('kette');
+      zeilen = [...document.querySelectorAll('.fus-zeile')]; gruppen = fusionsGruppen(); bevorzugt = null; await warte(reduziert ? 0 : 350);
+    }
+    await warte(reduziert ? 700 : 1500);
   } finally { fusLaeuft = false; if (!S) menueZeigen(); } }
 function itemZeigen(id) {
   const it = itemById(id); if (!it) return; const sl = SLOTS[it.slot], an = SP.angelegt[it.slot] === it.id, k = itemKosten(it), max = RAR[it.r].max;
@@ -267,7 +286,7 @@ const AKTION = {
   slotleer: (sl) => { const best = SP.items.filter((i) => i.slot === sl).sort((a, b) => itemWert(b) - itemWert(a))[0];
     if (best) { SP.angelegt[sl] = best.id; menueZeigen(); } else melde('Kein Teil', 'Für ' + SLOTS[sl].n + ' hast du noch nichts gefunden.'); },
   fusion: (i, btn) => { const gr = fusionsGruppen()[+i]; if (gr) fusionStarten([btn.closest('.fus-zeile')], [gr]); },
-  fusionalle: () => fusionStarten([...document.querySelectorAll('.fus-zeile')], fusionsGruppen()),
+  fusionalle: () => fusionStarten([...document.querySelectorAll('.fus-zeile')], fusionsGruppen(), null, true),
   buecher: (art) => buecherZeigen(art),
   zuaufgaben: () => { tab = 'aufgaben'; menueZeigen(); },
   abholen: (key, btn) => abholen(key, btn),

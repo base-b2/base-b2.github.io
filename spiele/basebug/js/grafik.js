@@ -31,6 +31,57 @@ const SVG_TEILE = {
   sym_xp: `<circle cx="32" cy="32" r="26" fill="${GP.gruen}" ${sw} stroke-width="4"/><path d="M20 34 L32 22 L44 34M20 46 L32 34 L44 46" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   sym_kaffee: `<path d="M12 22 H44 V44 a12 12 0 0 1 -12 12 H24 a12 12 0 0 1 -12 -12 Z" fill="#fff" ${sw} stroke-width="3.5"/><rect x="16" y="26" width="24" height="7" rx="3" fill="#8A5A3B"/><path d="M44 28 h4 a7 7 0 0 1 0 14 h-4" fill="none" ${sw} stroke-width="3.5"/>`,
 };
+/* Helden: kleine Roboter mit Bildschirm-Gesicht, je mit eigenem Merkmal. zu = Augen zu (Blinzeln). */
+const HG = '#7FE3FF'; /* Leuchtfarbe der Gesichter */
+const heldBeine = (x1, x2, y = 49, f = T) => `<rect x="${x1}" y="${y}" width="7" height="9" rx="3" fill="${f}"/><rect x="${x2}" y="${y}" width="7" height="9" rx="3" fill="${f}"/>`;
+const heldAugen = (x1, x2, y, w, h, zu, f = HG) => zu
+  ? `<rect x="${x1}" y="${y + h / 2 - 1.2}" width="${w}" height="2.4" rx="1.2" fill="${f}"/><rect x="${x2}" y="${y + h / 2 - 1.2}" width="${w}" height="2.4" rx="1.2" fill="${f}"/>`
+  : `<rect x="${x1}" y="${y}" width="${w}" height="${h}" rx="${w / 2}" fill="${f}"/><rect x="${x2}" y="${y}" width="${w}" height="${h}" rx="${w / 2}" fill="${f}"/><circle cx="${x1 + w * 0.65}" cy="${y + h * 0.3}" r="1.1" fill="#fff"/><circle cx="${x2 + w * 0.65}" cy="${y + h * 0.3}" r="1.1" fill="#fff"/>`;
+const glanz = (x, y, w, h) => `<path d="M${x} ${y + h} V${y + 5} a5 5 0 0 1 5 -5 H${x + w}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2.5" stroke-linecap="round"/>`;
+const HELD_SVG = {
+  /* Bit: das Original, blau, Antenne und eine 1 auf der Brust */
+  bit: (zu) => `<path d="M32 12V6" stroke="${T}" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="5" r="3.6" fill="${GP.gelb}" ${sw} stroke-width="2.2"/>` +
+    heldBeine(21, 36) + `<rect x="5" y="29" width="8" height="13" rx="4" fill="${GP.blau}" ${sw} stroke-width="2.5"/><rect x="51" y="29" width="8" height="13" rx="4" fill="${GP.blau}" ${sw} stroke-width="2.5"/>` +
+    `<rect x="11" y="12" width="42" height="39" rx="13" fill="${GP.blau}" ${sw}/>` + glanz(15, 16, 12, 10) +
+    `<rect x="17" y="18" width="30" height="18" rx="7" fill="${T}"/>` + heldAugen(23, 35, 22, 6, 9, zu) +
+    `<path d="M28.5 33 Q32 35 35.5 33" fill="none" stroke="${HG}" stroke-width="1.8" stroke-linecap="round"/>` +
+    `<circle cx="32" cy="43.5" r="4.6" fill="${GP.gelb}" ${sw} stroke-width="2"/><path d="M31 41.6 L32.6 40.6 V46.4" fill="none" stroke="${T}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  /* Pixel: klein, schnell, mit Haartolle und Kaffeebecher */
+  pixel: (zu) => heldBeine(23, 34, 50) +
+    `<path d="M25 24 L27 12 L31 19 L34 9 L37 18 L41 13 L40 24 Z" fill="${GP.orange}" ${sw} stroke-width="2.5"/>` +
+    `<rect x="8" y="34" width="7" height="10" rx="3.5" fill="${GP.gruen}" ${sw} stroke-width="2.5"/>` +
+    `<rect x="16" y="21" width="32" height="31" rx="11" fill="${GP.gruen}" ${sw}/>` + glanz(20, 25, 9, 8) +
+    `<rect x="20" y="26" width="24" height="14" rx="6" fill="${T}"/>` + heldAugen(24, 34, 28.5, 6, 8, zu) +
+    `<path d="M29 37 h6" stroke="${HG}" stroke-width="1.8" stroke-linecap="round"/>` +
+    `<rect x="47" y="34" width="10" height="11" rx="2.5" fill="#fff" ${sw} stroke-width="2.2"/><path d="M57 36.5 h1.5 a3 3 0 0 1 0 6 H57" fill="none" stroke="${T}" stroke-width="2"/><rect x="48.5" y="37" width="7" height="2.5" rx="1" fill="#8A5A3B"/>` +
+    `<path d="M50 31 q-1.5 -2 0 -4 M54 31 q-1.5 -2 0 -4" fill="none" stroke="${GP.grau}" stroke-width="1.6" stroke-linecap="round"/>`,
+  /* Byte: breit und kräftig, acht Bits auf dem Bauch, Zündschnur oben */
+  byte: (zu) => heldBeine(16, 41) +
+    `<path d="M45 17 Q47 10 53 9" fill="none" stroke="${T}" stroke-width="2.6" stroke-linecap="round"/><path d="M54 4 l1.2 3.2 3.3 1 -3.3 1 -1.2 3.3 -1.1 -3.3 -3.3 -1 3.3 -1z" fill="${GP.gelb}" ${sw} stroke-width="1.4"/>` +
+    `<rect x="2" y="30" width="7" height="12" rx="3.5" fill="${GP.orange}" ${sw} stroke-width="2.5"/><rect x="55" y="30" width="7" height="12" rx="3.5" fill="${GP.orange}" ${sw} stroke-width="2.5"/>` +
+    `<rect x="7" y="16" width="50" height="35" rx="14" fill="${GP.orange}" ${sw}/>` + glanz(11, 20, 12, 9) +
+    `<rect x="14" y="21" width="36" height="15" rx="6.5" fill="${T}"/>` + heldAugen(21, 37, 24, 6.5, 8, zu) +
+    (zu ? '' : `<path d="M19.5 23 L27.5 25.5 M44.5 23 L36.5 25.5" stroke="${GP.orange}" stroke-width="2.2" stroke-linecap="round"/>`) +
+    [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<rect x="${13.5 + i * 4.8}" y="40" width="3.4" height="6" rx="1.2" fill="${'10110010'[i] === '1' ? GP.gelb : T}"/>`).join(''),
+  /* Cache: Speicherchip als Mütze, Schneeflocke auf der Brust */
+  cache: (zu) => heldBeine(21, 36) +
+    `<rect x="6" y="31" width="7" height="12" rx="3.5" fill="${GP.tuerkis}" ${sw} stroke-width="2.5"/><rect x="51" y="31" width="7" height="12" rx="3.5" fill="${GP.tuerkis}" ${sw} stroke-width="2.5"/>` +
+    `<rect x="12" y="16" width="40" height="35" rx="13" fill="${GP.tuerkis}" ${sw}/>` + glanz(16, 22, 10, 8) +
+    [0, 1, 2, 3, 4].map((i) => `<rect x="${16.5 + i * 6.8}" y="4" width="3" height="5" rx="1" fill="${T}"/>`).join('') +
+    `<rect x="11" y="8" width="42" height="12" rx="5" fill="${GP.violett}" ${sw}/><rect x="16" y="11.5" width="20" height="2.6" rx="1.3" fill="#fff" fill-opacity=".6"/><circle cx="46" cy="14" r="2" fill="${GP.gelb}"/>` +
+    `<rect x="18" y="22.5" width="28" height="14" rx="6" fill="${T}"/>` + heldAugen(23.5, 35.5, 25.5, 5.5, 8, zu, '#BFF4FF') +
+    `<g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M32 39.5 V48.5 M28.1 41.8 L35.9 46.2 M35.9 41.8 L28.1 46.2"/></g>`,
+  /* Root: hat alle Rechte. Krone, Umhang, Terminal-Gesicht „>_“ und ein # auf der Brust */
+  root: (zu) => `<path d="M14 26 L5 57 Q32 61 59 57 L50 26 Z" fill="${GP.rot}" ${sw}/><path d="M14 26 L9 50" stroke="#fff" stroke-opacity=".3" stroke-width="2.5" stroke-linecap="round"/>` +
+    heldBeine(21, 36, 49, '#121E33') +
+    `<rect x="12" y="15" width="40" height="36" rx="13" fill="#2E3B5E" ${sw}/>` + glanz(16, 20, 10, 8) +
+    `<path d="M17 17 L18.5 4.5 L25.5 11 L32 2.5 L38.5 11 L45.5 4.5 L47 17 Z" fill="${GP.gelb}" ${sw}/><circle cx="32" cy="11.5" r="2.2" fill="${GP.rot}"/><circle cx="22.5" cy="13" r="1.6" fill="${GP.blau}"/><circle cx="41.5" cy="13" r="1.6" fill="${GP.blau}"/>` +
+    `<rect x="17" y="21" width="30" height="16" rx="6" fill="#0B1424"/>` +
+    `<path d="M22 25 L27.5 29 L22 33" fill="none" stroke="#5CFF9D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>` +
+    (zu ? '' : `<rect x="31" y="31" width="10" height="2.8" rx="1.2" fill="#5CFF9D"/>`) +
+    `<g stroke="${GP.gelb}" stroke-width="2" stroke-linecap="round"><path d="M29 40 V48.5 M35 40 V48.5 M26 42.8 H38 M26 46 H38"/></g>`,
+};
+for (const [id, f] of Object.entries(HELD_SVG)) { SVG_TEILE['held_' + id] = f(false); SVG_TEILE['held_' + id + '_zu'] = f(true); }
 function svg(key, px) { const t = (SVG_TEILE[key] || '').replace(/<[^>]+>/g, (tag) => tag.replace(/stroke-width="[^"]*"(?=[^>]*stroke-width=)/g, '')); return `<svg viewBox="0 0 64 64" width="${px || 64}" height="${px || 64}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">${t}</svg>`; }
 /* Bilder für das Canvas (einmal vorbereitet) */
 const IMG = {};

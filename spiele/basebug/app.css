@@ -418,3 +418,176 @@ canvas.feld{border-radius:16px}
   .fus-zeile.laeuft .fus-teil{transition:none}
   .fus-zeile.laeuft:not(.fertig) .fus-ziel,.fus-ziel.fertig,.fus-ziel.fertig::before,.fus-ziel.fertig::after,.fus-zeile.fertig,.fus-zeile.fertig .fus-text b,.karte-wahl .evo-bild{animation:none}
 }
+
+/* =====================================================================
+   Feinschliff: weichere Karten, moderne Dialoge, Inventar als Kacheln
+   ===================================================================== */
+:root{--hg:#F3F4F8;--flaeche2:#EEF0F5;--rand:rgba(28,46,74,.10);--schatten:0 1px 2px rgba(28,46,74,.06),0 4px 14px rgba(28,46,74,.07);--schatten-gross:0 24px 64px rgba(15,23,42,.30);--knopf-tief:#4A1220;--gold:#F7C948}
+:root[data-theme="dunkel"]{--hg:#1D2026;--flaeche2:#353A44;--rand:rgba(255,255,255,.08);--schatten:0 1px 2px rgba(0,0,0,.3),0 6px 18px rgba(0,0,0,.25);--schatten-gross:0 24px 64px rgba(0,0,0,.55);--knopf-tief:#B06A75}
+html,body{background:var(--hg)}
+#menue{background:var(--hg)}
+.kopf{background:var(--bb-flaeche);border-bottom:0;box-shadow:0 1px 0 var(--rand),0 4px 12px rgba(28,46,74,.04);position:relative;z-index:2}
+.inhalt{padding:18px 16px 24px}
+h2{font-size:26px;letter-spacing:-.01em}
+
+/* Knöpfe */
+.knopf{border-radius:14px;box-shadow:0 3px 0 var(--knopf-tief),0 6px 16px rgba(106,27,43,.18);transition:transform .08s,box-shadow .08s,filter .15s}
+.knopf:hover:not(:disabled){filter:brightness(1.07)}
+.knopf:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--knopf-tief),0 3px 8px rgba(106,27,43,.15)}
+.knopf2{border:1.5px solid var(--bb-linie);border-radius:14px;transition:border-color .15s,background .15s}
+.knopf2:hover:not(:disabled){border-color:var(--bb-text)}
+.knopf2:active:not(:disabled){background:var(--flaeche2)}
+.knopf2.gefahr:hover:not(:disabled){border-color:var(--bb-fehler)}
+.knopf-klein{border-radius:12px;box-shadow:0 2px 0 var(--knopf-tief)}
+.knopf-klein:disabled{box-shadow:none}
+.knopf-klein:active:not(:disabled){transform:translateY(1px);box-shadow:none}
+.ikon{border-radius:12px;border-color:var(--rand)}
+.pille{border-color:var(--rand);box-shadow:var(--schatten)}
+.konto{border-color:var(--rand)}
+
+/* Navigation unten: gewählter Reiter als Pille */
+.tabs{border-top:0;box-shadow:0 -1px 0 var(--rand),0 -6px 18px rgba(28,46,74,.05);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+.tabs button{min-height:60px;gap:3px;transition:color .15s}
+.tabs button svg{box-sizing:content-box;padding:4px 14px;border-radius:999px;transition:background .2s}
+.tabs button[aria-selected="true"]{box-shadow:none;color:var(--bb-akzent)}
+.tabs button[aria-selected="true"] svg{background:color-mix(in srgb,var(--bb-akzent) 13%,transparent)}
+.tabs button[data-tab="spielen"] svg{width:26px;height:26px}
+
+/* Segmente als Schiebeschalter */
+.segment{border:0;background:var(--flaeche2);border-radius:14px;padding:4px;gap:4px}
+.segment button{border-radius:10px;background:transparent;color:var(--bb-nebentext)}
+.segment button+button{border-left:0}
+.segment button[aria-selected="true"]{background:var(--bb-flaeche);color:var(--bb-text);box-shadow:var(--schatten)}
+
+/* Karten und Zeilen */
+.zeile,.eintrag,.detail,.set-zeile,.werkbank,.buch-slot{border:1px solid var(--rand);border-radius:16px;background:var(--bb-flaeche);box-shadow:var(--schatten)}
+.buch-slot{border-style:dashed}
+.zeile.k1{background:color-mix(in srgb,var(--bb-eisblau) 70%,var(--bb-flaeche))}
+.gesperrt-zeile{box-shadow:none;background:var(--flaeche2)}
+.orden{border-radius:12px;border:0;background:var(--flaeche2);color:var(--bb-nebentext)}
+.zeile.k1 .orden{background:var(--gold);color:#1C2E4A}
+.balken{height:8px;border-radius:999px;background:var(--flaeche2)}
+.balken i{border-radius:999px;background:linear-gradient(90deg,var(--bb-akzent),color-mix(in srgb,var(--bb-akzent) 70%,#F29E4C))}
+.stufe{border-color:var(--rand);background:var(--flaeche2)}
+.abhol-banner,.abholen-box{border-radius:16px;box-shadow:var(--schatten)}
+
+/* Spielen: Bühne mit Held */
+.buehnen-karte{border:0;border-radius:22px;padding:18px 16px;box-shadow:var(--schatten);position:relative;overflow:hidden}
+.buehnen-karte.k1{background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.75),transparent 60%),linear-gradient(160deg,#D8ECF7,#C4E5A6)}
+.buehnen-karte.k2{background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.75),transparent 60%),linear-gradient(160deg,#FBEFD1,#E9D3F2)}
+.buehnen-karte.k3{background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.75),transparent 60%),linear-gradient(160deg,#E6EDF2,#C8D4DD)}
+:root[data-theme="dunkel"] .buehnen-karte{background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.08),transparent 60%),linear-gradient(160deg,#2C3A44,#3A3550)}
+.buehnen-karte .ikon{background:rgba(255,255,255,.85);border:0;box-shadow:var(--schatten);color:#1C2E4A}
+.buehnen-karte .levelnr{font-size:44px}
+.buehnen-karte .etikett,.buehnen-karte .belohnung-zeile{color:#1C2E4A}
+:root[data-theme="dunkel"] .buehnen-karte .etikett,:root[data-theme="dunkel"] .buehnen-karte .belohnung-zeile{color:var(--bb-text)}
+.belohnung-zeile{display:inline-block;background:rgba(255,255,255,.7);border-radius:999px;padding:4px 12px;font-weight:600}
+:root[data-theme="dunkel"] .belohnung-zeile{background:rgba(0,0,0,.25)}
+
+/* Sterne */
+.sterne{font-size:26px;letter-spacing:0;display:flex;justify-content:center}
+.sterne-reihe{display:inline-flex;gap:4px;align-items:flex-end}
+.stern svg{display:block;width:1em;height:1em}
+.stern.an svg{fill:var(--gold);stroke:#C98A0B;stroke-width:1.3;stroke-linejoin:round}
+.stern.aus svg{fill:var(--bb-linie);stroke:none}
+
+/* Helden */
+.helden{gap:10px}
+.held{border:1px solid var(--rand);border-radius:18px;box-shadow:var(--schatten);padding:10px 6px;transition:transform .12s}
+.held:active{transform:scale(.97)}
+.held .ico svg{width:60px;height:60px}
+.held[aria-pressed="true"]{border:2px solid var(--bb-akzent);background:color-mix(in srgb,var(--bb-akzent) 7%,var(--bb-flaeche))}
+.held.gesperrt .ico{filter:grayscale(1);opacity:.4}
+.detail{padding:18px}
+
+/* Ausrüstung: Held auf einer Bühne, Plätze links und rechts */
+.ausr{background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.9),transparent 58%),linear-gradient(160deg,var(--bb-eisblau),var(--bb-lavendel));border-radius:22px;padding:16px 12px;box-shadow:var(--schatten);margin:10px 0 12px}
+:root[data-theme="dunkel"] .ausr{background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.07),transparent 58%),linear-gradient(160deg,#2C3A44,#3A3550)}
+.ausr>.ico svg{width:118px;height:118px;filter:drop-shadow(0 10px 8px rgba(28,46,74,.18))}
+.slot{width:86px;height:86px;border-radius:18px!important;background:rgba(255,255,255,.75);border:2px dashed rgba(28,46,74,.2)!important;box-shadow:none;transition:transform .12s}
+.slot:active{transform:scale(.96)}
+:root[data-theme="dunkel"] .slot{background:rgba(0,0,0,.2);border-color:rgba(255,255,255,.18)!important}
+.slot.r0,.slot.r1,.slot.r2,.slot.r3{border-style:solid!important;box-shadow:var(--schatten)}
+.slot span:not(.ico){font-weight:700;color:var(--bb-nebentext)}
+.werte{font-size:14px}
+.werte tr+tr{border-top:1px solid var(--rand)}
+
+/* Seltenheiten: Verlauf statt flacher Farbe */
+.r0{background:linear-gradient(160deg,rgba(169,174,187,.28),rgba(169,174,187,.08))}
+.r1{background:linear-gradient(160deg,rgba(76,141,242,.30),rgba(76,141,242,.08))}
+.r2{background:linear-gradient(160deg,rgba(142,108,242,.32),rgba(142,108,242,.08))}
+.r3{background:linear-gradient(160deg,rgba(247,201,72,.45),rgba(242,158,76,.12))}
+
+/* Inventar als Kacheln */
+.inventar{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+.item{aspect-ratio:1;min-height:0;padding:6px 4px 14px;border-radius:16px;box-shadow:var(--schatten);transition:transform .12s}
+.item:hover{transform:translateY(-1px)}
+.item:active{transform:scale(.96)}
+.item>span:not(.ico){position:absolute;top:4px;left:5px;font-size:9px;font-weight:700;background:var(--bb-flaeche);border-radius:999px;padding:1px 5px;box-shadow:0 1px 2px rgba(28,46,74,.12)}
+.item .ico svg{width:34px;height:34px}
+.item.r3{box-shadow:var(--schatten),0 0 0 2px rgba(247,201,72,.35)}
+.set-mark{bottom:3px;font-size:8.5px;letter-spacing:.5px}
+.an-mark{top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:var(--bb-erfolg);color:#fff;font-size:11px;display:grid;place-items:center}
+.sets{gap:8px}
+.set-zeile{padding:10px 12px}
+.set-zeile.aktiv{border:2px solid #F29E4C;background:linear-gradient(160deg,rgba(247,201,72,.3),rgba(242,158,76,.1))}
+.chip{border-color:var(--rand);background:var(--flaeche2)}
+
+/* Fusion: Kette sichtbar machen */
+.werkbank.kette{box-shadow:var(--schatten),0 0 0 3px rgba(142,108,242,.35)}
+
+/* ---------- Dialoge ---------- */
+.ueberlagerung{background:rgba(15,23,42,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.ueberlagerung:not([hidden])>.karte{animation:dialog-auf .26s cubic-bezier(.2,1.25,.4,1)}
+@keyframes dialog-auf{from{transform:translateY(14px) scale(.96);opacity:0}to{transform:none;opacity:1}}
+.karte{border:0;border-radius:26px;padding:26px 22px 20px;box-shadow:var(--schatten-gross);background:var(--bb-flaeche)}
+.karte>.etikett:first-child{display:inline-block;padding:5px 12px;border-radius:999px;background:var(--flaeche2);font-size:11px;font-weight:700;color:var(--bb-nebentext);margin-bottom:6px}
+.karte h2{font-size:25px;margin:6px 0 10px}
+.karte .knopf{margin-top:18px}
+.karte .knopf+.knopf2,.karte .knopf2+.knopf2,.karte .knopf2+.knopf{margin-top:8px}
+.karte .werte{background:var(--flaeche2);border-radius:14px;overflow:hidden}
+.karte .werte th,.karte .werte td{padding:8px 12px}
+.karte .werte tr+tr{border-top:1px solid var(--rand)}
+.schalter-liste button{border:1px solid var(--rand);border-radius:14px;background:var(--flaeche2)}
+.schalter-liste i{transition:background .2s}
+.schalter-liste i::after{transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.item-gross{width:112px;height:112px;border-radius:26px;box-shadow:var(--schatten)}
+.item-gross .ico svg{width:72px;height:72px}
+.neben{background:var(--flaeche2);border-radius:14px;padding:10px 14px}
+.zu{border-radius:12px} .zu:hover{background:var(--flaeche2)}
+.blatt{border:0;border-radius:20px;box-shadow:var(--schatten-gross)}
+.reihe button{border-radius:14px;border:1.5px solid var(--bb-linie)}
+
+/* Endbildschirm */
+#ov-ende .karte{background:linear-gradient(180deg,rgba(247,201,72,.22),transparent 150px),var(--bb-flaeche)}
+#ov-ende.verloren .karte{background:linear-gradient(180deg,rgba(224,86,107,.18),transparent 150px),var(--bb-flaeche)}
+.ende-sterne{font-size:46px;letter-spacing:0;margin:2px 0 4px;display:flex;justify-content:center}
+.ende-sterne[hidden]{display:none}
+.ende-sterne .sterne-reihe{gap:8px}
+.ende-sterne .stern:nth-child(2){transform:translateY(-8px) scale(1.12)}
+.ende-sterne .stern.an{animation:stern-auf .5s cubic-bezier(.2,1.6,.4,1) both;animation-delay:calc(var(--i) * .15s)}
+@keyframes stern-auf{from{transform:scale(0) rotate(-40deg);opacity:0}}
+.ende-sterne .stern.an:nth-child(2){animation-name:stern-auf2}
+@keyframes stern-auf2{from{transform:translateY(-8px) scale(0) rotate(-40deg);opacity:0}to{transform:translateY(-8px) scale(1.12)}}
+.belohnung{display:inline-flex;align-items:center;gap:8px;font-size:26px;background:var(--flaeche2);border-radius:999px;padding:6px 18px 6px 8px;margin:6px 0 10px}
+.belohnung .sym,.belohnung .sym svg{width:26px;height:26px}
+#ende-p{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0}
+.ende-stat{display:inline-flex;gap:5px;align-items:baseline;font-size:13px;background:var(--flaeche2);border-radius:999px;padding:5px 12px;color:var(--bb-nebentext)}
+.ende-stat b{color:var(--bb-text);font-family:var(--bb-font-mono)}
+.beute-titel{width:100%;margin-top:10px;font-size:11px}
+.beute{display:grid;gap:6px;width:100%;max-height:30vh;overflow-y:auto;padding:2px}
+.beute-teil{display:flex;align-items:center;gap:10px;text-align:left;border-radius:14px;padding:7px 10px;border:2px solid transparent}
+.beute-teil b{display:block;font-size:14px;color:var(--bb-text)}
+.beute-teil i{font-style:normal;font-size:12px;color:var(--bb-nebentext)}
+.beute-teil .ico{width:36px;height:36px;border-radius:10px;background:var(--bb-flaeche);display:grid;place-items:center;flex:none}
+@media (prefers-reduced-motion:reduce){.ueberlagerung:not([hidden])>.karte,.ende-sterne .stern.an{animation:none}}
+.ausr-werte{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.wert-kachel{background:var(--bb-flaeche);border:1px solid var(--rand);border-radius:14px;padding:8px 12px;box-shadow:var(--schatten);display:flex;flex-direction:column;gap:2px;text-align:left}
+.wert-kachel span{font-size:12px;color:var(--bb-nebentext)}
+.wert-kachel b{font-family:var(--bb-font-mono);font-size:17px;color:var(--bb-erfolg)}
+.wert-kachel.null b{color:var(--bb-nebentext)}
+.werkbank .fus-zeile{background:color-mix(in srgb,var(--rf) 7%,transparent);border-top:0;margin:6px -6px 0}
+.werkbank .fus-zeile.fertig{background:color-mix(in srgb,var(--rf) 14%,transparent)}
+.held-gross{float:right;margin:-4px -2px 4px 10px;width:92px;height:92px;border-radius:24px;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,var(--bb-flaeche),var(--flaeche2))}
+.held-gross.gesperrt svg{filter:grayscale(1);opacity:.45}
+.detail .werte{clear:both}

@@ -18,6 +18,9 @@ function bild(c, b, x, y, s, blink, farbe, tFarbe) {
     c.fillStyle = farbe && ch !== 'G' ? farbe : m[ch]; c.fillRect(x + k * u, y + r * u, u + 0.5, u + 0.5);
   }
 }
+/* Held als Vektorgrafik (zu = Augen zu), solange das Bild lädt als Pixelbild */
+function heldMalen(c, id, x, y, s, zu) { const k = 'held_' + id + (zu ? '_zu' : '');
+  if (svgFertig(k)) c.drawImage(IMG[k], x, y, s, s); else bild(c, HELDEN[id].bild, x, y, s); }
 function turmSymbol(c, a, cx, cy, s) {
   const u = s / 9, o = (x, y, f, w = 1, h = 1) => { c.fillStyle = f; c.fillRect(cx - s / 2 + x * u, cy - s / 2 + y * u, w * u + 0.5, h * u + 0.5); };
   const t = F.text, ak = F.akzent;
@@ -105,7 +108,7 @@ function starteLevel(info) {
   for (let y = 0; y < 12; y++) for (let x = 0; x < W; x++) if (S.karte.grid[y][x] === '.') { S.padIdx[y * W + x] = PADS.length; PADS.push({ x, y }); }
   $('spiel').style.setProperty('--welt', S.karte.welt.fuge);
   $('menue').hidden = true; $('spiel').hidden = false; vollbild(true);
-  const fb = $('faehig-bild').getContext('2d'); fb.clearRect(0, 0, 56, 56); bild(fb, h.bild, 0, 0, 56); $('faehig-name').textContent = h.f.n;
+  const fb = $('faehig-bild').getContext('2d'); fb.clearRect(0, 0, 56, 56); heldMalen(fb, SP.held, 0, 0, 56); $('faehig-name').textContent = h.f.n;
   $('faehig-tipp').innerHTML = `<b>${h.f.n}</b>${h.f.t}<br><span>Abklingzeit ${h.f.cd} s. Lädt während der Wellen.</span>`;
   $('s-level').textContent = info.hf != null ? 'HÄRTETEST ' + (info.hf + 1) : 'LEVEL ' + info.L;
   stromAlt = ''; tempoZeigen(); autoZeigen(); groesse(); blattZu(); leisteZeigen(); anzeige(); boniZeigen();
@@ -374,7 +377,7 @@ const fz = (v, e, neg) => (neg ? '-' : '+') + (Math.round(v * 100) / 100).toLoca
 function kartenBild(k) {
   if (k.turm) return k.evo ? `<span class="evo-bild">${svg('turm_' + k.turm, 40)}</span>` : svg('turm_' + k.turm, 40);
   const f = FUER[k.key] || '';
-  if (f === 'HELD') return `<canvas data-b="held:${S.held.id}" width="80" height="80" style="width:36px;height:36px"></canvas>`;
+  if (f === 'HELD') return svg('held_' + S.held.id, 40);
   if (/TÜRME/.test(f)) { const typen = [...new Set([...S.tuerme.values()].map((t) => t.a))];
     return `<span class="bild-gruppe">${(typen.length ? typen : TURM_START).slice(0, 4).map((a) => svg('turm_' + a, 22)).join('')}</span>`; }
   if (f === 'FESTUNG') return svg('sym_hp', 36);
@@ -474,11 +477,11 @@ function levelEnde(sieg) {
     stat('siege'); const q = S.hp / S.hpMax; st = q >= 0.7 ? 3 : q >= 0.35 ? 2 : 1;
     if (hf != null) { const erst = !SP.herausf[hf]; stat('hf'); erfolg('haerte'); SP.herausf[hf] = 1;
       bits = erst ? 400 * (hf + 1) : 120 * (hf + 1); const it = neuesItem(erst ? (hf >= 1 ? 3 : 2) : Math.max(1, rollRar(1)));
-      extra.push(RAR[it.r].n + ': ' + itemName(it)); }
+      extra.push({ it, t: 'Belohnung' }); }
     else { const erst = !SP.sterne[L]; bits = Math.round((25 + L * 6 + st * 10) * (erst ? 1 : 0.35));
       SP.sterne[L] = Math.max(SP.sterne[L] || 0, st); if (L >= SP.frei && L < MAXLV) SP.frei = L + 1;
       if (L % 5 === 0 && !SP.garantie[L]) { SP.garantie[L] = 1; const r = L >= 25 ? 3 : L >= 15 ? 2 : 1; const it = neuesItem(r); bits += 20 * L;
-        extra.push('Garantiert: ' + RAR[r].n + ': ' + itemName(it)); }
+        extra.push({ it, t: 'Garantiert' }); }
       if (L === MAXLV) erfolg('kapitel'); }
     erfolg('erster'); if (!S.schaden) erfolg('fehlerfrei'); if (S.maxTuerme <= 3) erfolg('sparfuchs'); if (!S.faehigGenutzt) erfolg('handbetrieb'); if (S.tempo3 && SP.opt.tempo >= 3) erfolg('zeitraffer');
     ton('sieg');
@@ -488,19 +491,24 @@ function levelEnde(sieg) {
   bitsDazu(bits); speichern();
   $('ende-et').textContent = (hf != null ? 'HÄRTETEST ' + (hf + 1) : 'LEVEL ' + L) + (sieg ? ' GESCHAFFT' : ' VERLOREN');
   $('ende-t').textContent = sieg ? (st === 3 ? 'Fehlerfrei kompiliert.' : 'Geschafft.') : 'Bluescreen.';
-  $('ende-sterne').innerHTML = sieg ? [1, 2, 3].map((i) => `<span class="${i <= st ? 'an' : 'aus'}">■</span>`).join('') : '';
-  $('ende-bits').textContent = '+' + (bits + S.beute.bits) + ' Bits';
-  const beute = S.beute.items.map((it) => RAR[it.r].n + ': ' + itemName(it)).concat(extra);
-  $('ende-p').innerHTML = (sieg ? `Bugs besiegt: ${S.kills} | Stufe ${S.stufe} erreicht` : `Welle ${S.welle} von ${info.wellen}. Die Bugs feiern. Kurz.`) +
-    (beute.length ? '<br><b>Beute:</b> ' + beute.join('<br>') : '');
-  const naechst = sieg && hf == null && L < MAXLV;
-  /* Sieg: „Weiter“ startet direkt das nächste Level. Niederlage: „Nochmal“ ist der Hauptknopf. */
-  $('ende-weiter').hidden = !sieg;
-  $('ende-weiter').textContent = naechst ? 'Weiter | Level ' + (L + 1) : 'Weiter zum Menü';
-  $('ende-weiter').onclick = () => { $('ov-ende').hidden = true; if (naechst) { gewLv = L + 1; levelSicher(levelInfo(L + 1)); } else { S = null; menueZeigen(); } };
+  $('ende-sterne').innerHTML = sieg ? sterneHtml(st) : '';
+  $('ende-sterne').hidden = !sieg; $('ov-ende').classList.toggle('verloren', !sieg);
+  $('ende-bits').innerHTML = `<i class="sym">${svg('sym_bits', 26)}</i>+${(bits + S.beute.bits).toLocaleString('de-DE')} Bits`;
+  const beute = S.beute.items.map((it) => ({ it, t: '' })).concat(extra);
+  $('ende-p').innerHTML = (sieg ? `<span class="ende-stat"><b>${S.kills}</b> Bugs besiegt</span><span class="ende-stat"><b>${S.stufe}</b> Stufe erreicht</span>`
+    : `<span class="ende-stat"><b>${S.welle} / ${info.wellen}</b> Wellen</span><span class="ende-stat"><b>${S.kills}</b> Bugs besiegt</span>`) +
+    (beute.length ? `<span class="beute-titel etikett">BEUTE</span><span class="beute">${beute.map(({ it, t }) => `<span class="beute-teil r${it.r}"><span class="ico">${svg('item_' + it.slot, 26)}</span><span><b>${esc(itemName(it))}</b><i>${t ? t + ' | ' : ''}${RAR[it.r].n}</i></span></span>`).join('')}</span>` : '');
+  /* Sieg: „Weiter“ startet direkt das nächste Level (nach Level 30 den nächsten offenen Härtetest). */
+  const htFrei = (i) => SP.frei > (i + 1) * 10 || SP.sterne[(i + 1) * 10];
+  let ziel = null;
+  if (sieg && hf == null && L < MAXLV) ziel = { info: levelInfo(L + 1), t: 'Weiter | Level ' + (L + 1), lv: L + 1 };
+  else if (sieg) { const i = [0, 1, 2].find((n) => htFrei(n) && !SP.herausf[n]); if (i != null) ziel = { info: levelInfo(null, i), t: 'Weiter | Härtetest ' + (i + 1) }; }
+  $('ende-weiter').hidden = !ziel; if (ziel) $('ende-weiter').textContent = ziel.t;
+  $('ende-weiter').onclick = () => { if (!ziel) return; $('ov-ende').hidden = true; if (ziel.lv) gewLv = ziel.lv; levelSicher(ziel.info); };
   $('ende-nochmal').className = sieg ? 'knopf2' : 'knopf'; $('ende-nochmal').textContent = sieg ? 'Nochmal' : 'Nochmal versuchen';
   $('ende-nochmal').onclick = () => { $('ov-ende').hidden = true; levelSicher(levelInfo(L, hf)); };
-  $('ende-menue').hidden = sieg && !naechst; $('ende-menue').onclick = () => { $('ov-ende').hidden = true; S = null; gewLv = Math.min(L + (sieg ? 1 : 0), SP.frei, MAXLV); menueZeigen(); };
+  $('ende-menue').className = sieg && !ziel ? 'knopf' : 'knopf2'; $('ende-menue').textContent = 'Menü';
+  $('ende-menue').hidden = false; $('ende-menue').onclick = () => { $('ov-ende').hidden = true; S = null; gewLv = Math.min(L + (sieg ? 1 : 0), SP.frei, MAXLV); menueZeigen(); };
   $('ov-ende').hidden = false; meldungZeigen();
 }
 function levelVerlassen() { if (S && S.beute.bits) bitsDazu(S.beute.bits); stat('niederlagen'); S = null; speichern(); menueZeigen(); }
@@ -657,14 +665,6 @@ function zeichneFestung() {
   rr(g, 0, (WAND + 0.5) * Z, W * Z, (H - WAND - 0.5) * Z + 12, 12, F.flaeche, F.linie, 1);
   const q = Math.max(0, S.hp / S.hpMax); rr(g, Z * 0.4, (WAND + 0.68) * Z, W * Z - Z * 0.8, 7, 4, F.linie); rr(g, Z * 0.4, (WAND + 0.68) * Z, (W * Z - Z * 0.8) * q, 7, 4, q > 0.35 ? F.erfolg : F.fehler);
   if (h.schild > 0) rr(g, 2, (WAND - 0.15) * Z, W * Z - 4, Z * 0.66, 8, null, F.akzent, 3);
-  /* Monitor rechts hinten mit Code */
-  const mx = 5.25 * Z, my = 13.0 * Z, mw = 3.1 * Z, mh = 1.55 * Z;
-  rr(g, mx, my, mw, mh, 8, F.text); rr(g, mx + Z * 0.12, my + Z * 0.12, mw - Z * 0.24, mh - Z * 0.24, 5, S.frierT > 0 ? F.lavendel : F.eisblau);
-  const zeilen = [[0.2, 1.1, 'text'], [0.4, 1.6, 'akzent'], [0.4, 0.9, 'text'], [0.2, 1.3, 'nebentext'], [0.6, 1.0, 'akzent']];
-  const scroll = reduziert ? 0 : Math.floor(S.t * 2) % zeilen.length;
-  for (let i = 0; i < 4; i++) { const zl = zeilen[(i + scroll) % zeilen.length]; rr(g, mx + Z * (0.25 + zl[0]), my + Z * (0.28 + i * 0.27), Z * zl[1], Z * 0.12, 3, F[zl[2]]); }
-  if (!reduziert && S.t % 1 < 0.55) g.fillStyle = F.akzent, g.fillRect(mx + Z * 2.3, my + Z * 1.1, Z * 0.25, Z * 0.1);
-  rr(g, mx + mw / 2 - Z * 0.15, my + mh, Z * 0.3, Z * 0.2, 2, F.text); rr(g, mx + mw / 2 - Z * 0.6, my + mh + Z * 0.18, Z * 1.2, Z * 0.12, 3, F.text);
   /* Kaffeetasse links */
   const kx = 0.5 * Z, ky = 13.6 * Z; if (svgFertig('sym_kaffee')) g.drawImage(IMG.sym_kaffee, kx - Z * 0.05, ky - Z * 0.05, Z * 0.85, Z * 0.85);
   if (!reduziert) { g.globalAlpha = 0.5; for (let i = 0; i < 2; i++) { const d = (S.t * 0.6 + i * 0.5) % 1; kreis(g, kx + Z * (0.2 + i * 0.2) + Math.sin(d * 6) * 2, ky - d * Z * 0.6, 2.5 * (1 - d), F.nebentext); } g.globalAlpha = 1; }
@@ -681,7 +681,11 @@ function zeichneFestung() {
   /* Held groß vor der Tastatur */
   const hs = 1.45 * Z, hx = HELD_X * Z - hs / 2, hy = 12.85 * Z + (reduziert ? 0 : Math.sin(S.t * 3) * 1.5) - (h.schuss > 0 ? 2 : 0);
   if (h.turbo > 0 || h.sudo > 0 || h.frost > 0) { g.globalAlpha = 0.35 + 0.2 * Math.sin(S.t * 10); kreis(g, HELD_X * Z, hy + hs / 2, hs * 0.72, F.akzent); g.globalAlpha = 1; }
-  bild(g, HELDEN[h.id].bild, hx, hy, hs, !reduziert && S.t % 1 > 0.6);
+  heldMalen(g, h.id, hx, hy, hs, !reduziert && S.t % 3.2 > 3.02);
+  /* Zimmerpflanze rechts auf dem Tisch */
+  { const px = 7.35 * Z, py = 14.0 * Z, wipp = reduziert ? 0 : Math.sin(S.t * 1.5) * Z * 0.02;
+    for (const [dx, dy, r, f] of [[-0.2, -0.22, 0.19, '#2F8F6B'], [0.2, -0.25, 0.19, '#2F8F6B'], [-0.05, -0.45, 0.21, '#3FB984'], [0.14, -0.6, 0.15, '#4DC98F']]) kreis(g, px + dx * Z + wipp, py + dy * Z, r * Z, f);
+    rr(g, px - Z * 0.27, py, Z * 0.54, Z * 0.5, Z * 0.1, '#E0805A'); rr(g, px - Z * 0.32, py - Z * 0.05, Z * 0.64, Z * 0.15, Z * 0.07, '#C9663F'); }
   /* Tastatur vor dem Helden */
   const tx = 3.3 * Z, ty = 14.25 * Z, tw = 2.4 * Z, th = 0.5 * Z; rr(g, tx, ty, tw, th, 6, F.text);
   for (let r = 0; r < 2; r++) for (let i = 0; i < 9; i++) { const tipp = !reduziert && S.laeuft && ((Math.floor(S.t * 8) + i * 3 + r) % 11 === 0);
