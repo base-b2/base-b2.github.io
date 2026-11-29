@@ -665,6 +665,14 @@ function zeichneFestung() {
   rr(g, 0, (WAND + 0.5) * Z, W * Z, (H - WAND - 0.5) * Z + 12, 12, F.flaeche, F.linie, 1);
   const q = Math.max(0, S.hp / S.hpMax); rr(g, Z * 0.4, (WAND + 0.68) * Z, W * Z - Z * 0.8, 7, 4, F.linie); rr(g, Z * 0.4, (WAND + 0.68) * Z, (W * Z - Z * 0.8) * q, 7, 4, q > 0.35 ? F.erfolg : F.fehler);
   if (h.schild > 0) rr(g, 2, (WAND - 0.15) * Z, W * Z - 4, Z * 0.66, 8, null, F.akzent, 3);
+  /* Monitor rechts hinten mit Code */
+  const mx = 5.25 * Z, my = 13.0 * Z, mw = 3.1 * Z, mh = 1.55 * Z;
+  rr(g, mx, my, mw, mh, 8, F.text); rr(g, mx + Z * 0.12, my + Z * 0.12, mw - Z * 0.24, mh - Z * 0.24, 5, S.frierT > 0 ? F.lavendel : F.eisblau);
+  const zeilen = [[0.2, 1.1, 'text'], [0.4, 1.6, 'akzent'], [0.4, 0.9, 'text'], [0.2, 1.3, 'nebentext'], [0.6, 1.0, 'akzent']];
+  const scroll = reduziert ? 0 : Math.floor(S.t * 2) % zeilen.length;
+  for (let i = 0; i < 4; i++) { const zl = zeilen[(i + scroll) % zeilen.length]; rr(g, mx + Z * (0.25 + zl[0]), my + Z * (0.28 + i * 0.27), Z * zl[1], Z * 0.12, 3, F[zl[2]]); }
+  if (!reduziert && S.t % 1 < 0.55) g.fillStyle = F.akzent, g.fillRect(mx + Z * 2.3, my + Z * 1.1, Z * 0.25, Z * 0.1);
+  rr(g, mx + mw / 2 - Z * 0.15, my + mh, Z * 0.3, Z * 0.2, 2, F.text); rr(g, mx + mw / 2 - Z * 0.6, my + mh + Z * 0.18, Z * 1.2, Z * 0.12, 3, F.text);
   /* Kaffeetasse links */
   const kx = 0.5 * Z, ky = 13.6 * Z; if (svgFertig('sym_kaffee')) g.drawImage(IMG.sym_kaffee, kx - Z * 0.05, ky - Z * 0.05, Z * 0.85, Z * 0.85);
   if (!reduziert) { g.globalAlpha = 0.5; for (let i = 0; i < 2; i++) { const d = (S.t * 0.6 + i * 0.5) % 1; kreis(g, kx + Z * (0.2 + i * 0.2) + Math.sin(d * 6) * 2, ky - d * Z * 0.6, 2.5 * (1 - d), F.nebentext); } g.globalAlpha = 1; }
@@ -682,10 +690,6 @@ function zeichneFestung() {
   const hs = 1.45 * Z, hx = HELD_X * Z - hs / 2, hy = 12.85 * Z + (reduziert ? 0 : Math.sin(S.t * 3) * 1.5) - (h.schuss > 0 ? 2 : 0);
   if (h.turbo > 0 || h.sudo > 0 || h.frost > 0) { g.globalAlpha = 0.35 + 0.2 * Math.sin(S.t * 10); kreis(g, HELD_X * Z, hy + hs / 2, hs * 0.72, F.akzent); g.globalAlpha = 1; }
   heldMalen(g, h.id, hx, hy, hs, !reduziert && S.t % 3.2 > 3.02);
-  /* Zimmerpflanze rechts auf dem Tisch */
-  { const px = 7.35 * Z, py = 14.0 * Z, wipp = reduziert ? 0 : Math.sin(S.t * 1.5) * Z * 0.02;
-    for (const [dx, dy, r, f] of [[-0.2, -0.22, 0.19, '#2F8F6B'], [0.2, -0.25, 0.19, '#2F8F6B'], [-0.05, -0.45, 0.21, '#3FB984'], [0.14, -0.6, 0.15, '#4DC98F']]) kreis(g, px + dx * Z + wipp, py + dy * Z, r * Z, f);
-    rr(g, px - Z * 0.27, py, Z * 0.54, Z * 0.5, Z * 0.1, '#E0805A'); rr(g, px - Z * 0.32, py - Z * 0.05, Z * 0.64, Z * 0.15, Z * 0.07, '#C9663F'); }
   /* Tastatur vor dem Helden */
   const tx = 3.3 * Z, ty = 14.25 * Z, tw = 2.4 * Z, th = 0.5 * Z; rr(g, tx, ty, tw, th, 6, F.text);
   for (let r = 0; r < 2; r++) for (let i = 0; i < 9; i++) { const tipp = !reduziert && S.laeuft && ((Math.floor(S.t * 8) + i * 3 + r) % 11 === 0);
@@ -735,7 +739,10 @@ function zeichnen() {
     if (e.art === 'ansage') { const a = Math.min(1, e.t * 2, (1.8 - e.t) * 4); g.globalAlpha = a; rr(g, Z * 0.5, H * Z * 0.36, W * Z - Z, Z * 1.1, Z * 0.55, e.hell ? F.flaeche : F.text, e.hell ? F.akzent : null, 2);
       text(e.text, W * Z / 2, H * Z * 0.36 + Z * 0.7, Math.round(Z * (e.text.length > 24 ? 0.32 : 0.42)), e.hell ? F.text : F.grund, true); g.globalAlpha = 1; }
   }
-  if (!S.laeuft && !S.ende && !S.tuerme.size) { text('Turm aus der Leiste unten auf ein Feld ziehen.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Kaffeetasse antippen: heilt die Festung.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
+  /* Einstiegshinweise nur in den ersten Leveln, danach ist das Prinzip klar */
+  const einstieg = S.info.hf == null && S.info.L <= HINWEIS_BIS_LEVEL && !S.laeuft && !S.ende && !S.tuerme.size;
+  if (einstieg && S.strom < 3) { text('Welle starten: Strom lädt während der Welle.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Dann Türme aus der Leiste aufs Feld ziehen.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
+  else if (einstieg) { text('Turm aus der Leiste unten auf ein Feld ziehen.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Kaffeetasse antippen: heilt die Festung.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
   g.restore();
 }
 

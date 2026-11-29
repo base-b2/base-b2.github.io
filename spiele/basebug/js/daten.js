@@ -20,6 +20,8 @@ const WACHS = {
 const NEU_ZIEHEN = { gratis: 2, bits: 25, faktor: 2 };
 /* Länge der Wellen: Faktor auf die Zahl der Bugs je Welle (1 = ursprünglich, z. B. 7 bis 28 Bugs). */
 const WELLEN_LAENGE = 1.5;
+/* Bis zu diesem Level zeigt das Spielfeld vor der ersten Welle Einstiegshinweise */
+const HINWEIS_BIS_LEVEL = 3;
 /* Höchste Spielgeschwindigkeit. Zum Testen 5, vor der Veröffentlichung wieder auf 3 setzen. */
 const MAX_TEMPO = 5;
 const BOSSMULT = { 5: 0.7, 10: 1.0, 15: 1.25, 20: 1.6 };
@@ -74,7 +76,7 @@ const TURM_MAX = 5;
 
 /* Strom: Bau-Währung im Level. Lädt nur, solange eine Welle läuft, und ist gedeckelt.
    laden/gen = Strom pro Sekunde, welle = Schub nach jeder geschafften Welle, verkauf = Anteil beim Verkaufen. */
-const STROM = { max: 10, start: 7, laden: 0.25, gen: 0.08, welle: 2, verkauf: 0.5 };
+const STROM = { max: 10, start: 0, laden: 0.25, gen: 0.08, welle: 2, verkauf: 0.5 };
 
 /* Turmstufen 2 bis 5 (Index 0 = Stufe 2). Jede Stufe hebt einen Wert deutlich an.
    atk/rate/gen in %, rw/fl/kette/lahm absolut, spez = Spezialfähigkeit des Turms wird aktiv. */
