@@ -325,3 +325,51 @@ canvas.feld{border-radius:16px}
 .buch-knoepfe{display:grid;gap:4px}
 .knopf-klein.auf{font-size:11px;line-height:1.2;background:var(--bb-flaeche);color:var(--bb-text);border:1px solid var(--bb-linie)}
 .naechst{font-size:12px!important;opacity:.75}
+
+/* ===== Level im Vollbild: Gelände füllt den Bildschirm, Anzeigen schweben darüber ===== */
+#spiel{position:fixed;inset:0;max-width:none;background:var(--welt,#A5D184);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:0}
+#spiel>.hud-oben,#spiel>.hud-unten{width:var(--fb);max-width:100%;z-index:3}
+.hud-oben{padding:6px 6px 4px}
+.hud-reihe{display:flex;align-items:center;gap:6px}
+.hud-reihe .rechts{margin-left:auto;display:flex;gap:4px}
+.hud-pille{display:flex;flex-direction:column;line-height:1.1;background:rgba(255,255,255,.82);border-radius:12px;padding:4px 10px}
+.hud-pille .etikett{font-size:10px}
+.hud-pille b{font-size:14px;color:#1C2E4A}
+.hud-oben .pille{background:rgba(255,255,255,.82);border:0;color:#1C2E4A}
+.hud-oben .ikon{width:40px;height:40px;background:rgba(255,255,255,.82);border:0;color:#1C2E4A;border-radius:12px}
+#spiel .xp{padding:6px 2px 0}
+#spiel .xp-balken{background:rgba(255,255,255,.6);height:7px}
+#spiel #xp-t{color:#1C2E4A;font-weight:700;background:rgba(255,255,255,.7);border-radius:999px;padding:0 6px}
+#spiel>.buehne{flex:none;padding:0;width:var(--fb);max-width:100%}
+#spiel canvas.feld{border:0;border-radius:0}
+.hud-unten{position:relative;padding:4px 6px 6px}
+.turmleiste{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none;touch-action:pan-x}
+.turmleiste::-webkit-scrollbar{display:none}
+.leiste-turm{flex:none;width:62px;height:64px;border:0;border-radius:14px;background:rgba(255,255,255,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;touch-action:pan-x;cursor:grab;color:#1C2E4A}
+.leiste-turm .k{font-family:var(--bb-font-mono);font-size:11px;font-weight:700;display:flex;align-items:center;gap:2px}
+.leiste-turm .sym,.leiste-turm .sym svg{width:12px;height:12px}
+.leiste-turm.gewaehlt{background:#fff;outline:3px solid #F29E4C;outline-offset:-3px}
+.leiste-turm.zu-teuer{opacity:.5}
+.leiste-turm.gesperrt{opacity:.45;cursor:not-allowed}
+.leiste-turm.gesperrt svg{filter:grayscale(1) blur(1px)}
+.geist{position:fixed;left:0;top:0;z-index:60;pointer-events:none;opacity:.9;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25))}
+.bau-tipp{left:6px;right:6px;max-width:none;bottom:calc(100% + 2px)}
+.bau-tipp .hinweis{opacity:.85;font-size:13px}
+.bau-tipp::after{display:none}
+.hud-unten .steuer{display:flex;gap:6px;padding:0;border:0;align-items:stretch}
+.hud-unten .faehigkeit,.hud-unten .auto,.hud-unten .aufstieg{background:rgba(255,255,255,.88);color:#1C2E4A;border-radius:12px}
+.hud-unten .faehigkeit.bereit{background:#FFF0DD}
+.hud-unten .start{border-radius:12px}
+.hud-unten .auto[aria-pressed="true"]{background:#FFF0DD}
+#spiel>.boni{background:transparent}
+#spiel>.boni .chip{background:rgba(255,255,255,.85);border:0;color:#1C2E4A}
+@media (min-width:1000px){
+  #spiel{display:grid;grid-template-columns:var(--fb) 340px;column-gap:20px;justify-content:center;align-content:center}
+  #spiel>.hud-oben,#spiel>.buehne,#spiel>.hud-unten{grid-column:1;width:var(--fb)}
+  .seite{grid-row:1 / span 3;background:var(--bb-grund)}
+}
+
+.hud-level b{white-space:nowrap}
+.leiste-turm{flex:1 0 46px;width:auto;max-width:72px}
+.leiste-turm svg{width:36px;height:36px}
+.schnell::after{display:none}

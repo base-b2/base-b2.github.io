@@ -42,19 +42,22 @@
 
 <!-- SPIEL -->
 <section class="screen" id="spiel" hidden>
-<header class="kopf" id="s-kopf">
-<div><div class="etikett" id="s-level">LEVEL 1</div><div style="font-weight:700" id="s-welle">Welle 1/10</div></div>
-<div class="rechts">
+<header class="hud-oben" id="s-kopf">
+<div class="hud-reihe">
+<div class="hud-pille hud-level"><span class="etikett" id="s-level">LEVEL 1</span><b id="s-welle">Welle 1/10</b></div>
 <span class="pille gold" title="Gold"><i class="sym" data-sym="sym_gold"></i><span id="s-gold">100</span></span>
 <span class="pille hp" title="Festung"><i class="sym" data-sym="sym_hp"></i><span id="s-hp">100</span></span>
+<div class="rechts">
 <button class="ikon" id="hilfe" aria-label="Tastenkürzel">?</button>
 <button class="ikon tempo" id="tempo" aria-label="Geschwindigkeit">1x</button>
+<button class="ikon" id="vollbild" aria-label="Vollbild" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4,9 4,4 9,4"/><polyline points="15,4 20,4 20,9"/><polyline points="20,15 20,20 15,20"/><polyline points="9,20 4,20 4,15"/></svg></button>
 <button class="ikon" id="pause" aria-label="Pause"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg></button>
 </div>
-</header>
+</div>
 <div class="xp" id="s-xp"><div class="xp-balken"><i id="xp-i"></i></div><span id="xp-t">Stufe 1</span></div>
+</header>
 <main class="buehne" id="buehne">
-<canvas class="feld" id="feld" aria-label="Spielfeld: freie Bauplätze antippen"></canvas>
+<canvas class="feld" id="feld" aria-label="Spielfeld"></canvas>
 <div class="schnell" id="schnell" hidden role="toolbar" aria-label="Turm">
 <button id="q-auf" title="Ausbauen (U)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6,14 12,8 18,14"/><line x1="12" y1="8" x2="12" y2="20"/></svg><span id="q-auf-k"></span></button>
 <button id="q-schieb" title="Verschieben (V)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5,9 2,12 5,15"/><polyline points="19,9 22,12 19,15"/><polyline points="9,5 12,2 15,5"/><polyline points="9,19 12,22 15,19"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg><span>Zug</span></button>
@@ -73,16 +76,20 @@
 <div class="reihe"><button class="prim" id="t-auf">Ausbauen</button><button id="t-schieb" aria-pressed="false">Verschieben</button><button id="t-weg">Verkaufen</button></div>
 </div>
 </main>
-<div class="unten" id="s-unten">
+<div class="hud-unten" id="s-unten">
+<div class="tipp bau-tipp" id="bau-tipp" role="status" hidden></div>
+<div class="turmleiste" id="turmleiste" role="toolbar" aria-label="Türme: auf ein Feld ziehen oder antippen"></div>
+<div class="unten steuer">
 <div class="tipp" id="faehig-tipp" role="tooltip" hidden></div>
 <button class="faehigkeit" id="faehig" aria-label="Spezialfähigkeit" aria-describedby="faehig-tipp"><div class="cd" id="faehig-cd"></div><canvas id="faehig-bild" width="56" height="56" style="width:28px;height:28px"></canvas><span id="faehig-name">Strg + Z</span><kbd class="kbd">F</kbd></button>
 <button class="start" id="start">Welle 1 starten</button>
 <button class="aufstieg" id="aufstieg" hidden aria-label="Aufstieg: Verbesserung wählen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6,11 12,5 18,11"/><polyline points="6,18 12,12 18,18"/></svg><span>Aufstieg</span><i class="aufstieg-n" id="aufstieg-n">1</i><kbd class="kbd">L</kbd></button>
 <button class="auto" id="auto" aria-pressed="false" aria-label="Nächste Welle automatisch starten"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><polyline points="20,4 20,9 15,9"/></svg><span>Auto</span><kbd class="kbd">A</kbd></button>
 </div>
+</div>
 <div class="boni" id="boni" aria-label="Aktive Verbesserungen"></div>
 <aside class="seite" id="seite" aria-label="Bauen und Infos">
-<div id="seite-blatt"><div class="platzhalter"><div class="etikett">BAUEN</div><p>Bauplatz anklicken, um einen Turm zu bauen. Turm anklicken zum Ausbauen, Verschieben oder Verkaufen.</p></div></div>
+<div id="seite-blatt"><div class="platzhalter"><div class="etikett">BAUEN</div><p>Turm aus der Leiste unten auf ein freies Feld ziehen oder Turm anklicken und dann ein Feld. Gebaute Türme anklicken zum Ausbauen, Verschieben oder Verkaufen.</p></div></div>
 <div class="etikett" style="margin-top:16px">AKTIVE BONI</div>
 <div id="boni-seite" class="boni-liste"></div>
 <p class="leer tipp-tasten">Tastenkürzel: <b>?</b> drücken.</p>
@@ -147,6 +154,7 @@ const IK={
 </script>
 <script src="js/daten.js"></script>
 <script src="js/grafik.js"></script>
+<script src="js/karten.js"></script>
 <script src="js/stand.js"></script>
 <script src="js/ton.js"></script>
 <script src="js/spiel.js"></script>

@@ -3,9 +3,9 @@
 const SPIEL = 'basebug';
 const MAXLV = 30;
 const KAPITEL = [
-  { n: 'Schreibtisch', k: 'k1' },
-  { n: 'Serverraum', k: 'k2' },
-  { n: 'Cloud', k: 'k3' },
+  { n: 'Grünes Tal', k: 'k1' },
+  { n: 'Silizium-Küste', k: 'k2' },
+  { n: 'Datenberge', k: 'k3' },
 ];
 /* Wachstum je Stufe (proportional, wie in vielen Spielen) */
 const WACHS = {
@@ -41,7 +41,7 @@ const HELDEN = {
     f: { n: 'Einfrieren', t: 'Alle Bugs stehen 3 s still.', cd: 24 },
     info: 'Merkt sich alles. Vor allem, wo die Bugs sind.',
     bild: ['.LLLLLLL.', '.LTTTTTL.', '..TTTTT..', '..TGTGT..', '..TTTTT..', '.TTTTTTT.', '.TTTTTTT.', '..T...T..', '..T...T..'] },
-  root: { n: 'Root', preis: 800, atk: 7, rate: 1.1, krit: 0.1, art: 'kette', kette: 3, artT: 'Springt auf 3 Ziele',
+  root: { n: 'Root', preis: 800, atk: 7, rate: 1.1, krit: 0.1, art: 'kette', kette: 3, artT: 'Kettenblitz: trifft 3 Gegner nacheinander',
     f: { n: 'sudo', t: 'Alle Türme 6 s mit doppeltem Angriff und doppelter Feuerrate.', cd: 30 },
     info: 'Hat alle Rechte. Nutzt sie auch.',
     bild: ['.A.A.A.A.', '.AAAAAAA.', '.TTTTTTT.', '.TGTTTGT.', '.TTTTTTT.', '.TTAAATT.', '.TTTTTTT.', '..T...T..', '.TT...TT.'] },
@@ -59,7 +59,7 @@ const TUERME = {
   flak: { n: 'Flak', k: 60, atk: 15, rate: 1.8, rw: 3.0, ziele: ['luft'], farbe: 'eisblau',
     info: 'Holt Flieger vom Himmel, nur Luftziele.', spez: 'Splitter: Flächenschaden in der Luft.' },
   blitz: { n: 'Blitz', k: 90, atk: 13, rate: 0.8, rw: 2.4, kette: 3, ziele: ['boden', 'luft'], farbe: 'lavendel',
-    info: 'Springt auf drei Ziele.', spez: 'Überspannung: springt auf fünf Ziele.' },
+    info: 'Kettenblitz: trifft drei Gegner nacheinander.', spez: 'Überspannung: Kettenblitz trifft fünf Gegner.' },
   laser: { n: 'Laser', k: 110, atk: 30, rate: 1, rw: 3.4, ziele: ['boden', 'luft'], farbe: 'lavendel',
     info: 'Dauerstrahl, Angriff pro Sekunde.', spez: 'Durchbohren: trifft alles auf der Linie.' },
   mine: { n: 'Goldmine', k: 60, atk: 0, rate: 0, rw: 0, gold: 15, ziele: [], farbe: 'aprikose',
@@ -183,7 +183,7 @@ const TURM_EXTRA = {
   kanone: { n: 'Splitterbombe', z: 'Explosionsradius', v: [0, 0, 0.3, 0.5], e: '' },
   frost: { n: 'Kältewelle', z: 'Zusätzliche Verlangsamung', v: [0, 0, 10, 20], e: '%', max: 35 },
   flak: { n: 'Radar', z: 'Reichweite der Flak', v: [0, 0, 0.6, 1], e: '' },
-  blitz: { n: 'Überladung', z: 'Zusätzliche Sprünge', v: [0, 0, 1, 2], e: '' },
+  blitz: { n: 'Überladung', z: 'Zusätzlich getroffene Gegner pro Kettenblitz', v: [0, 0, 1, 2], e: '' },
   laser: { n: 'Brennglas', z: 'Brand: Schaden/s für 3 s (% vom Angriff)', v: [0, 0, 25, 45], e: '%' },
   mine: { n: 'Goldader', z: 'Gold je Welle pro Mine', v: [0, 0, 10, 20], e: '' },
 };
@@ -272,7 +272,7 @@ const BUECHER = {
   eiszeit: { art: 'off', n: 'Eiszeit-Almanach', turm: 'frost', preis: 350, v: { rw: [0.5, 1, 1.5, 2], fl: [0.7, 1, 1.3, 1.6] },
     t: (r, v) => `Frost: Reichweite ${bp(v.rw[r])}, Treffer verlangsamen alle Bugs im Umkreis von ${bp(v.fl[r]).slice(1)}.` },
   tesla: { art: 'off', n: 'Tesla-Tagebuch', turm: 'blitz', preis: 600, v: { spr: [1, 2, 3, 4], weite: [2.3, 2.8, 3.2, 3.6] },
-    t: (r, v) => `Blitz: ${bp(v.spr[r])} Sprünge, Sprungweite ${String(v.weite[r]).replace('.', ',')}.` },
+    t: (r, v) => `Blitz: Kettenblitz trifft ${v.spr[r]} Gegner mehr und erreicht Gegner bis ${String(v.weite[r]).replace('.', ',')} Felder entfernt.` },
   zinseszins: { art: 'def', n: 'Zinseszins für Dummies', turm: 'mine', preis: 500, v: { gold: [30, 50, 75, 100] },
     t: (r, v) => `Goldmine: ${bp(v.gold[r])} % Gold je Welle.` },
   katalog: { art: 'def', n: 'Großhändler-Katalog', preis: 350, sym: 'sym_gold', v: { rabatt: [5, 10, 15, 20] },

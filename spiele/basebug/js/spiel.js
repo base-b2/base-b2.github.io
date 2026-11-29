@@ -40,19 +40,20 @@ function zeichneTurm(c, a, cx, cy, s, lv, opt = {}) {
 
 /* ---------- Spielfeld ---------- */
 const W = 9, H = 15, WAND = 12.2;
-const PADS = []; for (const y of [2.6, 4.6, 6.6, 8.6, 10.6]) for (const x of [1, 3, 5, 7]) PADS.push({ x, y });
+let PADS = []; /* freie Felder der aktuellen Karte, wird je Level neu gebaut */
 const BAHNEN = [0.5, 2.5, 4.5, 6.5, 8.5];
+const padBei = (x, y) => (S && S.padIdx && x >= 0 && x < W && y >= 0 && y < 12 ? S.padIdx[Math.floor(y) * W + Math.floor(x)] : -1);
 const HELD_X = 4.5, HELD_Y = 13.55;
 const cv = $('feld'), g = cv.getContext('2d'); let Z = 40;
 const BREIT = matchMedia('(min-width: 1000px)');
 function groesse() {
   const h = (id) => $(id).getBoundingClientRect().height, sp = $('spiel'), weit = BREIT.matches;
-  const ziel = weit ? $('seite-blatt') : $('buehne');
-  for (const id of ['blatt-bau', 'blatt-turm']) if ($(id).parentElement !== ziel) ziel.appendChild($(id));
-  const frei = sp.clientHeight - h('s-kopf') - h('s-xp') - h('s-unten') - (weit ? 0 : h('boni')) - 32, breit = Math.min(sp.clientWidth - (weit ? 380 : 0), 560) - 16;
+  for (const id of ['blatt-bau', 'blatt-turm']) { const ziel = weit ? $('seite-blatt') : $('buehne'); if ($(id).parentElement !== ziel) ziel.appendChild($(id)); }
+  const frei = sp.clientHeight - h('s-kopf') - h('s-unten') - (weit ? 0 : h('boni')) - 6, breit = weit ? Math.min(sp.clientWidth - 380, 620) : sp.clientWidth;
   Z = Math.max(10, Math.floor(Math.min(breit / W, frei / H))); const d = devicePixelRatio || 1;
-  sp.style.setProperty('--fb', (W * Z + 2) + 'px');
-  cv.width = W * Z * d; cv.height = H * Z * d; cv.style.width = W * Z + 'px'; cv.style.height = H * Z + 'px'; g.setTransform(d, 0, 0, d, 0, 0); }
+  sp.style.setProperty('--fb', (W * Z) + 'px');
+  cv.width = W * Z * d; cv.height = H * Z * d; cv.style.width = W * Z + 'px'; cv.style.height = H * Z + 'px'; g.setTransform(d, 0, 0, d, 0, 0);
+  if (S && S.karte) S.terrain = terrainMalen(S.karte, Z, d); }
 addEventListener('resize', () => { if (!$('spiel').hidden) groesse(); });
 
 const gruppe = (b) => b.art === 'luft' ? 'luft' : 'boden';
@@ -81,11 +82,14 @@ function starteLevel(info) {
   if ('startkapital' in S.buch) S.gold += bw('startkapital', 'gold');
   if ('kochbuch' in S.buch) { S.kaffeeMax += bw('kochbuch', 'tasse'); S.kaffeeHeil = bw('kochbuch', 'heil') / 100; } S.ausr = { ...S.boni }; S.set = aktivesSet();
   if (B('hpmax')) { S.hpMax = Math.round(S.hpBasis * (1 + B('hpmax') / 100)); S.hp = S.hpMax; }
-  $('menue').hidden = true; $('spiel').hidden = false;
+  S.karte = karteBauen(info); PADS = []; S.padIdx = new Array(W * 12).fill(-1);
+  for (let y = 0; y < 12; y++) for (let x = 0; x < W; x++) if (S.karte.grid[y][x] === '.') { S.padIdx[y * W + x] = PADS.length; PADS.push({ x, y }); }
+  $('spiel').style.setProperty('--welt', S.karte.welt.fuge);
+  $('menue').hidden = true; $('spiel').hidden = false; vollbild(true);
   const fb = $('faehig-bild').getContext('2d'); fb.clearRect(0, 0, 56, 56); bild(fb, h.bild, 0, 0, 56); $('faehig-name').textContent = h.f.n;
   $('faehig-tipp').innerHTML = `<b>${h.f.n}</b>${h.f.t}<br><span>Abklingzeit ${h.f.cd} s. Lädt während der Wellen.</span>`;
   $('s-level').textContent = info.hf != null ? 'HÄRTETEST ' + (info.hf + 1) : 'LEVEL ' + info.L;
-  tempoZeigen(); autoZeigen(); groesse(); blattZu(); anzeige(); boniZeigen();
+  tempoZeigen(); autoZeigen(); groesse(); blattZu(); leisteZeigen(); anzeige(); boniZeigen();
 }
 function anzeige() { if (!S) return;
   $('s-welle').textContent = 'Welle ' + Math.min(S.welle, S.info.wellen) + '/' + S.info.wellen + (S.welle % 5 === 0 ? ' | Boss' : '');
@@ -94,6 +98,7 @@ function anzeige() { if (!S) return;
   const h = S.held, cdm = cdMax(); $('faehig-cd').style.height = (h.cd > 0 ? Math.min(1, h.cd / cdm) * 100 : 0) + '%'; $('faehig').classList.toggle('bereit', h.cd <= 0 && S.laeuft);
   const af = $('aufstieg'), offen = S.aufstiege > 0 && !S.ende; if (af.hidden === offen) af.hidden = !offen;
   if (offen) { $('aufstieg-n').textContent = S.aufstiege; af.setAttribute('aria-label', 'Aufstieg: ' + S.aufstiege + ' Verbesserung' + (S.aufstiege > 1 ? 'en' : '') + ' wählen'); }
+  leisteGold(); if (S.bauWahl) bauTipp();
   const z = epZiel(S.stufe); $('xp-i').style.width = Math.min(100, S.ep / z * 100) + '%'; $('xp-t').textContent = 'Stufe ' + S.stufe + ' | ' + Math.floor(S.ep) + '/' + z + ' EP'; }
 const cdMax = () => S.held.cdMax * Math.max(0.3, 1 - B('cd') / 100);
 function tempoZeigen() { $('tempo').textContent = SP.opt.tempo + 'x'; }
@@ -113,16 +118,20 @@ function starteWelle() {
   let t = 0.4; S.spawn = liste.map((a) => ({ a, t: t += Math.max(0.3, 1.1 - L * 0.015 - w * 0.03) })); S.zeit = 0;
   ton(boss ? 'boss' : 'welle'); if (boss) vib([60, 40, 60]); anzeige();
 }
-function erzeuge(id, x, y) {
+function erzeuge(id, x, y, eltern) {
   const gg = GEGNER[id], L = S.info.L, w = S.welle;
   let fh = Math.pow(WACHS.gegnerHpLevel, L - 1) * Math.pow(WACHS.gegnerHpWelle, w - 1) * S.info.mult;
   const fa = Math.pow(WACHS.gegnerAtkLevel, L - 1) * Math.pow(WACHS.gegnerAtkWelle, w - 1) * S.info.mult;
   if (gg.boss) fh *= BOSSMULT[w] || 1;
-  if (x === undefined) { x = id === 'ente' ? 1 + Math.random() * 7 : BAHNEN[Math.random() * 5 | 0] + (Math.random() - 0.5) * 0.4; y = -0.5; }
+  let pfad = null, wi = 1, off = (Math.random() - 0.5) * 0.36;
+  if (eltern && eltern.pfad) { pfad = eltern.pfad; wi = eltern.wi; off = eltern.off + (Math.random() - 0.5) * 0.2; }
+  else if (x === undefined && gg.art !== 'luft' && id !== 'ente') { pfad = S.karte.wege[Math.random() * S.karte.wege.length | 0]; x = pfad[0][0] + 0.5 + off; y = -0.5; }
+  if (x === undefined) { x = id === 'ente' ? 1 + Math.random() * 7 : 0.5 + Math.random() * 8; y = -0.5; }
   const hp = id === 'ente' ? 1 : gg.hp * fh;
+  const tempoPfad = pfad ? Math.min(1.6, Math.sqrt(S.karte.laenge[S.karte.wege.indexOf(pfad)] / 13)) : 1;
   S.bugs.push({ id, art: gg.art, x, y, wx: x, hp, max: hp, hpAnz: hp, schild: id === 'schild' ? hp * 0.5 : 0,
     atk: gg.atk * fa * (gg.boss ? BOSSMULT[w] || 1 : 1), v: gg.v * (1 + L * 0.008), gr: gg.gr, gold: gg.gold * (1 + 0.05 * (L - 1)),
-    lahm: 0, stop: 0, phase: Math.random() * 6, t: 0, ft: 0, ft2: 0, dir: Math.random() < 0.5 ? -1 : 1, unten: false, beiss: 0, treffT: 0, gift: 0, giftT: 0 });
+    pfad, wi, off, tempoPfad, lahm: 0, stop: 0, phase: Math.random() * 6, t: 0, ft: 0, ft2: 0, dir: Math.random() < 0.5 ? -1 : 1, unten: false, beiss: 0, treffT: 0, gift: 0, giftT: 0 });
   if (gg.boss) S.effekte.push({ t: 1.8, art: 'ansage', text: 'BOSS: ' + gg.n });
 }
 
@@ -169,7 +178,7 @@ function schritt(dt) {
     if (b.giftT > 0) { b.giftT -= dt; schaden(b, b.gift * dt, 'turm'); }
     const gg = GEGNER[b.id];
     if (gg.boss) { b.ft += dt; b.ft2 += dt;
-      if ((b.id === 'speicherleck' && b.ft > 3) || (b.id === 'kernel' && b.ft > 4)) { b.ft = 0; if (S.bugs.length < 60) erzeuge('mini', b.x, b.y + 0.3); }
+      if ((b.id === 'speicherleck' && b.ft > 3) || (b.id === 'kernel' && b.ft > 4)) { b.ft = 0; if (S.bugs.length < 60) erzeuge('mini', b.x, b.y, b); }
       if ((b.id === 'bluescreen' && b.ft2 > 7) || (b.id === 'kernel' && b.ft2 > 9)) { b.ft2 = 0; S.frierT = 1.5; S.effekte.push({ t: 0.6, art: 'blau' }); } }
     if (h.frost > 0 || b.stop > 0) continue;
     const v = b.v * (b.lahm > 0 ? lahmF : 1);
@@ -177,10 +186,10 @@ function schritt(dt) {
       if (b.y > WAND - 1.2) { b.weg = true; S.effekte.push({ x: b.x, y: b.y, t: 0.9, art: 'text', text: 'Quak!' }); ton('quak'); } continue; }
     if (b.art === 'tunnel') b.unten = (b.t % 3.2) > 2.1 && b.y < WAND - 1;
     if (b.y < WAND - b.gr) {
-      b.y += v * (b.unten ? 1.4 : 1) * dt;
-      if (b.id === 'schleife') b.x = 4.5 + Math.sin(b.t * 1.1) * 3.8;
-      else if (b.art === 'luft') b.x = b.wx + Math.sin(b.t * 2) * 0.45;
-      else b.x = b.wx + Math.sin(b.phase * 0.15) * 0.1;
+      if (b.pfad) pfadSchritt(b, v * (b.unten ? 1.4 : 1) * dt * b.tempoPfad);
+      else { b.y += v * dt;
+        if (b.id === 'schleife') b.x = 4.5 + Math.sin(b.t * 1.1) * 3.8;
+        else if (b.art === 'luft') b.x = b.wx + Math.sin(b.t * 2) * 0.45; }
     } else { b.unten = false; b.beiss += dt;
       if (B('dorn')) schaden(b, B('dorn') * dt, 'turm');
       if (b.beiss >= 1) { b.beiss = 0; if (h.schild <= 0) { S.hp -= b.atk; S.schaden = true; S.wackel = 0.15; S.effekte.push({ x: b.x, y: WAND, t: 0.3, art: 'treffer' }); partikel(b.x, WAND, 4, F.fehler, 1.5); vib(30); } } }
@@ -238,6 +247,11 @@ function schritt(dt) {
   else if (S.laeuft && !S.spawn.length && !S.bugs.length && !S.ende) welleFertig();
   if (S.autoT > 0 && !S.laeuft) { S.autoT -= dt; if (S.autoT <= 0 && SP.opt.auto) starteWelle(); }
 }
+/* Bugs folgen dem Weg von Wegpunkt zu Wegpunkt (Feldmitte + eigener kleiner Versatz) */
+function pfadSchritt(b, s) {
+  for (let n = 0; s > 0 && n < 8; n++) { const p = b.pfad[b.wi]; if (!p) { b.y += s; return; }
+    const tx = p[0] + 0.5 + b.off, ty = p[1] + 0.5 + b.off * 0.6, dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy);
+    if (d <= s) { b.x = tx; b.y = ty; s -= d; b.wi++; } else { b.x += dx / d * s; b.y += dy / d * s; s = 0; } } }
 function besiegt(b) {
   b.tot = true; const gg = GEGNER[b.id], L = S.info.L, w = S.welle;
   const gd = Math.round(b.gold * (1 + B('gold') / 100)); S.gold += gd; S.kills++;
@@ -250,7 +264,7 @@ function besiegt(b) {
   S.ep += (EP[b.id] || 1) * (1 + B('xp') / 100);
   while (S.ep >= epZiel(S.stufe)) { S.ep -= epZiel(S.stufe); S.stufe++; S.aufstiege++; ton('drop');
     S.effekte.push({ t: 1.6, art: 'ansage', text: 'Aufstieg!', hell: true }); anzeige(); }
-  if (b.id === 'virus') { erzeuge('mini', b.x - 0.25, b.y); erzeuge('mini', b.x + 0.25, b.y); }
+  if (b.id === 'virus') { erzeuge('mini', b.x - 0.2, b.y, b); erzeuge('mini', b.x + 0.2, b.y, b); }
   if (gg.boss) { S.effekte.push({ x: b.x, y: b.y, t: 0.8, art: 'boom', r: 1.5 }); S.wackel = 0.4; vib(120); }
   /* Drops */
   const hfBonus = S.info.hf != null ? 0.5 : 0;
@@ -420,16 +434,66 @@ function levelEnde(sieg) {
 function levelVerlassen() { if (S && S.beute.bits) bitsDazu(S.beute.bits); stat('niederlagen'); S = null; speichern(); menueZeigen(); }
 
 /* ---------- Bedienung im Level ---------- */
-function blattZu() { $('blatt-bau').hidden = true; $('blatt-turm').hidden = true; $('schnell').hidden = true; infoAuf = false; if (S) { S.pad = null; S.bauWahl = null; S.schiebe = null; } }
+function blattZu() { if (S) S.hover = null; if (S && S.bauWahl) { S.bauWahl = null; setTimeout(leisteZeigen); } $('blatt-bau').hidden = true; $('blatt-turm').hidden = true; $('schnell').hidden = true; infoAuf = false; if (S) { S.pad = null; S.bauWahl = null; S.schiebe = null; } }
 for (const b of document.querySelectorAll('[data-zu]')) b.onclick = blattZu;
+function feldPunkt(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / Z, y: (e.clientY - r.top) / Z, drin: e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom }; }
 cv.addEventListener('pointerdown', (e) => {
-  if (!S || S.ende) return; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / Z, y = (e.clientY - r.top) / Z;
-  const i = PADS.findIndex((p) => x >= p.x - 0.1 && x <= p.x + 1.1 && y >= p.y - 0.1 && y <= p.y + 1.1);
+  if (!S || S.ende) return; const { x, y } = feldPunkt(e), i = padBei(x, y);
   if (x > 0.3 && x < 1.6 && y > 13.4 && y < 14.7) { kaffeeTrinken(); return; }
   if (S.schiebe != null) { if (i >= 0 && i !== S.schiebe) verschieben(S.schiebe, i); else blattZu(); return; }
-  if (i < 0) { blattZu(); return; } S.pad = i; S.bauWahl = null; ton('klick');
-  if (S.tuerme.has(i)) turmBlatt(); else bauBlatt();
+  if (i >= 0 && S.tuerme.has(i)) { S.bauWahl = null; S.pad = i; ton('klick'); leisteZeigen(); turmBlatt(); return; }
+  if (i >= 0 && S.bauWahl) { bauen(S.bauWahl, i); return; }
+  blattZu(); leisteZeigen();
 });
+cv.addEventListener('pointermove', (e) => { if (!S || e.pointerType !== 'mouse' || zug) return; const { x, y } = feldPunkt(e); S.hover = S.bauWahl ? { x: Math.floor(x), y: Math.floor(y), i: padBei(x, y) } : null; });
+cv.addEventListener('pointerleave', () => { if (S && !zug) S.hover = null; });
+
+/* ---------- Turmleiste: ziehen oder antippen ---------- */
+function leisteZeigen() { if (!S) return; const n = $('turmleiste'); n.innerHTML = '';
+  for (const id in TUERME) { const t = TUERME[id], frei = turmFrei(id), b = document.createElement('button');
+    b.className = 'leiste-turm' + (S.bauWahl === id ? ' gewaehlt' : '') + (frei ? '' : ' gesperrt'); b.dataset.t = id;
+    b.innerHTML = `${svg('turm_' + id, 40)}<span class="k">${frei ? '<i class="sym">' + svg('sym_gold', 12) + '</i>' + preis(t.k) : 'St. ' + turmAb(id)}</span>`;
+    b.setAttribute('aria-label', frei ? t.n + ', ' + preis(t.k) + ' Gold. Auf ein Feld ziehen oder antippen.' : t.n + ', ab Spielerstufe ' + turmAb(id));
+    b.title = frei ? t.n + ' | ' + t.info : t.n + ' | ab Spielerstufe ' + turmAb(id);
+    if (frei) b.addEventListener('pointerdown', (e) => zugStart(e, id));
+    n.appendChild(b); }
+  leisteGold(); bauTipp(); }
+function leisteGold() { if (!S) return; for (const b of $('turmleiste').children) { if (b.classList.contains('gesperrt')) continue; b.classList.toggle('zu-teuer', S.gold < preis(TUERME[b.dataset.t].k)); } }
+function bauTipp() { const tp = $('bau-tipp'), id = S && S.bauWahl;
+  if (!id) { tp.hidden = true; return; }
+  tp.innerHTML = turmDaten(id) + `<br><span class="hinweis">${S.gold < preis(TUERME[id].k) ? '✗ Zu wenig Gold.' : 'Auf ein freies Feld ziehen oder Feld antippen.'}</span>`; tp.hidden = false; }
+let zug = null;
+function zugStart(e, id) {
+  if (!S || S.ende) return; e.preventDefault();
+  zug = { id, sx: e.clientX, sy: e.clientY, aktiv: false, geist: null };
+  document.addEventListener('pointermove', zugBewegen); document.addEventListener('pointerup', zugEnde); document.addEventListener('pointercancel', zugAbbruch);
+}
+function zugBewegen(e) { if (!zug) return;
+  if (!zug.aktiv) { if (Math.hypot(e.clientX - zug.sx, e.clientY - zug.sy) < 8) return;
+    zug.aktiv = true; S.bauWahl = zug.id; S.pad = null; $('schnell').hidden = true; $('blatt-turm').hidden = true;
+    const gst = document.createElement('div'); gst.className = 'geist'; gst.innerHTML = svg('turm_' + zug.id, 52); document.body.appendChild(gst); zug.geist = gst; leisteZeigen(); }
+  zug.geist.style.transform = `translate(${e.clientX - 26}px, ${e.clientY - 70}px)`;
+  const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / Z, y = (e.clientY - 44 - r.top) / Z;
+  S.hover = x >= 0 && x < W && y >= 0 && y < 12 ? { x: Math.floor(x), y: Math.floor(y), i: padBei(x, y) } : null; }
+function zugEnde() { if (!zug) return; const z = zug; zugAufraeumen();
+  if (!z.aktiv) { S.bauWahl = S.bauWahl === z.id ? null : z.id; S.pad = null; $('schnell').hidden = true; ton('klick'); leisteZeigen(); return; }
+  const h = S.hover; S.hover = null;
+  if (h && h.i >= 0 && !S.tuerme.has(h.i)) bauen(z.id, h.i); else { S.bauWahl = null; leisteZeigen(); } }
+function zugAbbruch() { if (zug && S) { S.hover = null; S.bauWahl = null; } zugAufraeumen(); leisteZeigen(); }
+function zugAufraeumen() { if (zug && zug.geist) zug.geist.remove(); zug = null;
+  document.removeEventListener('pointermove', zugBewegen); document.removeEventListener('pointerup', zugEnde); document.removeEventListener('pointercancel', zugAbbruch); }
+function bauen(id, i) { const k = preis(TUERME[id].k);
+  if (S.gold < k) { S.effekte.push({ x: PADS[i].x + 0.5, y: PADS[i].y + 0.3, t: 0.9, art: 'text', text: 'Zu wenig Gold' }); ton('treffer'); return; }
+  S.gold -= k; S.tuerme.set(i, { a: id, p: i, lv: 1, cd: 0, wert: k }); S.maxTuerme = Math.max(S.maxTuerme, S.tuerme.size); SP.gesehen.tuerme[id] = 1; stat('gebaut');
+  S.effekte.push({ x: PADS[i].x + 0.5, y: PADS[i].y + 0.5, t: 0.3, art: 'bau' }); partikel(PADS[i].x + 0.5, PADS[i].y + 0.5, 8, F.erfolg, 2); ton('bau');
+  S.bauWahl = null; S.hover = null; S.pad = i; leisteZeigen(); turmBlatt(); anzeige(); }
+
+/* ---------- Vollbild ---------- */
+function vollbild(an) {
+  const el = document.documentElement;
+  try { if (an && SP.opt.vollbild !== false && !document.fullscreenElement && el.requestFullscreen && matchMedia('(pointer: coarse)').matches) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); } catch (e) {} }
+$('vollbild').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };
+document.addEventListener('fullscreenchange', () => { $('vollbild').setAttribute('aria-pressed', !!document.fullscreenElement); setTimeout(() => { if (!$('spiel').hidden) groesse(); }, 120); });
 function kaffeeTrinken() {
   if (!S.kaffee || S.hp >= S.hpMax) { S.effekte.push({ x: 1, y: 13.3, t: 0.9, art: 'text', text: S.kaffee ? 'Festung ist voll' : 'Kein Kaffee' }); return; }
   S.kaffee--; const plus = Math.round(S.hpMax * S.kaffeeHeil); S.hp = Math.min(S.hpMax, S.hp + plus);
@@ -468,7 +532,7 @@ let infoAuf = false;
 function schnellZeigen(t) {
   const q = $('schnell'); if (!t || S.schiebe != null) { q.hidden = true; return; }
   const p = PADS[t.p], k = aufKosten(t);
-  q.style.left = (cv.offsetLeft + (p.x + 0.5) * Z) + 'px';
+  q.hidden = false; const qb = q.offsetWidth / 2 || 90; q.style.left = (cv.offsetLeft + Math.min(W * Z - qb - 2, Math.max(qb + 2, (p.x + 0.5) * Z))) + 'px';
   const oben = p.y > 1.5; q.style.top = (cv.offsetTop + (oben ? p.y * Z - 6 : (p.y + 1) * Z + 6)) + 'px'; q.classList.toggle('unter', !oben);
   $('q-auf-k').textContent = t.lv >= TURM_MAX ? 'Max' : k; $('q-auf').disabled = t.lv >= TURM_MAX || S.gold < k;
   $('q-weg-k').textContent = '+' + Math.floor(t.wert * 0.6); $('q-info').setAttribute('aria-pressed', infoAuf);
@@ -547,14 +611,15 @@ function zeichnen() {
   if (!S) return; const bg = [F.eisblau, F.lavendel, F.aprikose][S.info.kap];
   g.save(); if (S.wackel > 0 && !reduziert) g.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
   g.fillStyle = F.grund; g.fillRect(-4, -4, W * Z + 8, H * Z + 8);
-  for (const x of BAHNEN) { rr(g, (x - 0.38) * Z, -Z * 0.3, Z * 0.76, (WAND + 0.3) * Z, Z * 0.38, bg); }
-  /* Bauplätze */
-  PADS.forEach((p, i) => { if (S.tuerme.has(i)) return; const ziel = S.schiebe != null;
-    rr(g, p.x * Z + 4, p.y * Z + 4, Z - 8, Z - 8, Z * 0.22, ziel ? F.aprikose : F.flaeche, S.pad === i || ziel ? F.akzent : F.linie, S.pad === i ? 2.5 : 1.5);
-    g.fillStyle = F.linie; g.fillRect((p.x + 0.46) * Z, (p.y + 0.32) * Z, Z * 0.08, Z * 0.36); g.fillRect((p.x + 0.32) * Z, (p.y + 0.46) * Z, Z * 0.36, Z * 0.08); });
+  if (S.terrain) g.drawImage(S.terrain, 0, 0, W * Z, 13 * Z);
+  /* freie Felder hervorheben, wenn gebaut oder verschoben wird */
+  if (S.bauWahl || S.schiebe != null) { g.globalAlpha = 0.5 + 0.2 * Math.sin(S.t * 5);
+    PADS.forEach((p, i) => { if (S.tuerme.has(i)) return; rr(g, p.x * Z + 3, p.y * Z + 3, Z - 6, Z - 6, Z * 0.16, null, F.akzent, 1.5); }); g.globalAlpha = 1; }
+  if (S.hover) { const h = S.hover, ok = h.i >= 0 && !S.tuerme.has(h.i);
+    rr(g, h.x * Z + 2, h.y * Z + 2, Z - 4, Z - 4, Z * 0.16, ok ? 'rgba(63,185,132,.35)' : 'rgba(224,86,107,.35)', ok ? GP.gruen : GP.rot, 2.5); }
   /* Reichweite: ausgewählter Turm oder Bauvorschau */
   let rwT = S.pad != null && S.tuerme.get(S.pad); let rwP = rwT ? PADS[rwT.p] : null, rw = rwT && TUERME[rwT.a].rw ? turmWerte(rwT).rw : 0;
-  if (!rwT && S.bauWahl && S.pad != null) { rwP = PADS[S.pad]; rw = turmWerte({ a: S.bauWahl, lv: 1 }).rw; }
+  if (!rwT && S.bauWahl && S.hover && S.hover.i >= 0) { rwP = { x: S.hover.x, y: S.hover.y }; rw = turmWerte({ a: S.bauWahl, lv: 1 }).rw; }
   if (rwP && rw >= GANZE_KARTE) { g.globalAlpha = 0.07; g.fillStyle = F.akzent; g.fillRect(0, 0, W * Z, WAND * Z); g.globalAlpha = 1; }
   else if (rwP && rw) { g.globalAlpha = 0.12; kreis(g, (rwP.x + 0.5) * Z, (rwP.y + 0.5) * Z, rw * Z, F.akzent); g.globalAlpha = 1;
     g.strokeStyle = F.akzent; g.setLineDash([5, 5]); g.lineWidth = 1.5; g.beginPath(); g.arc((rwP.x + 0.5) * Z, (rwP.y + 0.5) * Z, rw * Z, 0, 7); g.stroke(); g.setLineDash([]); }
@@ -584,7 +649,7 @@ function zeichnen() {
     if (e.art === 'ansage') { const a = Math.min(1, e.t * 2, (1.8 - e.t) * 4); g.globalAlpha = a; rr(g, Z * 0.5, H * Z * 0.36, W * Z - Z, Z * 1.1, Z * 0.55, e.hell ? F.flaeche : F.text, e.hell ? F.akzent : null, 2);
       text(e.text, W * Z / 2, H * Z * 0.36 + Z * 0.7, Math.round(Z * (e.text.length > 24 ? 0.32 : 0.42)), e.hell ? F.text : F.grund, true); g.globalAlpha = 1; }
   }
-  if (!S.laeuft && !S.ende && !S.tuerme.size) { text('Bauplatz antippen, Turm bauen.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Kaffeetasse antippen: heilt die Festung.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
+  if (!S.laeuft && !S.ende && !S.tuerme.size) { text('Turm aus der Leiste unten auf ein Feld ziehen.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Kaffeetasse antippen: heilt die Festung.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
   g.restore();
 }
 
