@@ -21,13 +21,23 @@ const balken = (a, z) => `<div class="balken"><i style="width:${Math.min(100, a 
 const seg = (id, opts) => `<div class="segment" role="tablist">${opts.map(([k, n]) => `<button role="tab" data-seg="${id}:${k}" aria-selected="${unter[id] === k}">${n}</button>`).join('')}</div>`;
 
 function menueZeigen() {
-  tagPruefen(); erfolgePruefen(); kontoZeigen();
   $('menue').hidden = false; $('spiel').hidden = true;
-  if (!bitsAnim) { $('m-bits').textContent = zahl(SP.bits); bitsAnz = SP.bits; }
-  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
-  const n = offeneBelohnungen(); $('punkt-aufgaben').hidden = !n;
-  const inh = $('inhalt'); inh.innerHTML = ({ spielen: tabSpielen, helden: tabHelden, ausruestung: tabAusruestung, aufgaben: tabAufgaben, archiv: tabArchiv })[tab]();
-  malen(inh); meldungZeigen();
+  const inh = $('inhalt');
+  try {
+    tagPruefen(); erfolgePruefen(); kontoZeigen();
+    if (!bitsAnim) { $('m-bits').textContent = zahl(SP.bits); bitsAnz = SP.bits; }
+    for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
+    const n = offeneBelohnungen(); $('punkt-aufgaben').hidden = !n;
+    inh.innerHTML = ({ spielen: tabSpielen, helden: tabHelden, ausruestung: tabAusruestung, aufgaben: tabAufgaben, archiv: tabArchiv })[tab]();
+    malen(inh); meldungZeigen();
+  } catch (e) {
+    /* Notfall-Ansicht: nie einen leeren Bildschirm zeigen */
+    console.error('BaseBug: Menü konnte nicht angezeigt werden', e);
+    inh.innerHTML = `<div class="etikett">FEHLER IM SPIELSTAND</div><h2>Da ist ein Bug im Speicher.</h2>
+      <p>Der Spielstand enthält Werte, mit denen das Menü nicht umgehen kann. Reparieren ersetzt nur die ungültigen Einträge, der Rest bleibt erhalten.</p>
+      <button class="knopf" data-akt="reparieren">Spielstand reparieren</button>
+      <button class="knopf2" data-akt="einst">Einstellungen öffnen</button>`;
+  }
   for (const b of inh.querySelectorAll('[data-seg]')) b.onclick = () => { const [i, k] = b.dataset.seg.split(':'); unter[i] = k; ton('klick'); menueZeigen(); };
   for (const b of inh.querySelectorAll('[data-akt]')) b.onclick = () => { ton('klick'); AKTION[b.dataset.akt](b.dataset.wert, b); };
   speichern();
@@ -209,8 +219,11 @@ function tabArchiv() {
 const AKTION = {
   lvzur: () => { if (gewLv > 1) { gewLv--; menueZeigen(); } },
   lvvor: () => { if (gewLv < Math.min(SP.frei, MAXLV)) { gewLv++; menueZeigen(); } },
-  spielen: () => starteLevel(levelInfo(gewLv)),
-  haerte: (i) => starteLevel(levelInfo(null, +i)),
+  spielen: () => levelSicher(levelInfo(gewLv)),
+  haerte: (i) => levelSicher(levelInfo(null, +i)),
+  reparieren: () => { const n = standUebernehmen(JSON.parse(JSON.stringify(SP))); speichern(); gewLv = Math.min(SP.frei, MAXLV); tab = 'spielen';
+    melde('Spielstand repariert', n ? eintraege(n) + ' ersetzt.' : 'Es wurde nichts Ungültiges gefunden.'); menueZeigen(); },
+  einst: () => einstellungen(),
   heldzeig: (k) => { zeigeHeld = k; menueZeigen(); },
   heldwahl: (k) => { SP.held = k; menueZeigen(); },
   heldkauf: (k) => { if (!bitsWeg(HELDEN[k].preis)) return; SP.helden[k] = 1; SP.held = k; ton('drop'); melde('Neuer Held', HELDEN[k].n + ' ist jetzt im Team.'); menueZeigen(); },
@@ -308,33 +321,54 @@ $('opt-export').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = `BaseBug_Spielstand_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.json`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000); $('opt-meldung').textContent = '✓ Spielstand gespeichert.'; };
-$('opt-import').onclick = () => { $('opt-datei').value = ''; $('opt-datei').click(); };
+$('opt-import').onclick = () => { const b = $('opt-import');
+  if (b.dataset.sicher !== '1') { b.dataset.sicher = '1'; b.textContent = 'Ersetzt den aktuellen Stand. Datei wählen?'; return; }
+  sicherZurueck(); $('opt-datei').value = ''; $('opt-datei').click(); };
 $('opt-datei').onchange = async () => {
   const f = $('opt-datei').files[0]; if (!f) return;
-  try { const j = JSON.parse(await f.text()); const st = j && j.spiel === 'BaseBug' ? j.stand : null;
-    if (!st || st.v !== 1 || typeof st.bits !== 'number') throw new Error();
-    SP = Object.assign(leererStand(), st); speichern(); gewLv = Math.min(SP.frei, MAXLV); bitsAnz = SP.bits;
-    $('opt-meldung').textContent = '✓ Spielstand geladen: Level ' + Math.min(SP.frei, MAXLV) + ', ' + zahl(SP.bits) + ' Bits.'; menueZeigen();
-  } catch (e) { $('opt-meldung').textContent = '✗ Diese Datei ist kein BaseBug-Spielstand.'; } };
-$('opt-zu').onclick = () => { $('ov-opt').hidden = true; };
+  let j; try { j = JSON.parse(await f.text()); } catch (e) { $('opt-meldung').textContent = '✗ Die Datei ist kein gültiges JSON. Der aktuelle Spielstand bleibt unverändert.'; return; }
+  /* Exportierte Datei ({ spiel, stand }) oder der reine Stand */
+  const st = j && j.spiel === 'BaseBug' ? j.stand : j;
+  if (!st || typeof st !== 'object' || st.v !== 1) { $('opt-meldung').textContent = '✗ Diese Datei ist kein BaseBug-Spielstand. Der aktuelle Spielstand bleibt unverändert.'; return; }
+  const n = standUebernehmen(st); speichern(); gewLv = Math.min(SP.frei, MAXLV); bitsAnz = SP.bits; tab = 'spielen'; autoZeigen(); tempoZeigen();
+  $('opt-meldung').textContent = '✓ Spielstand geladen: Level ' + gewLv + ', ' + zahl(SP.bits) + ' Bits.' + (n ? ' ' + eintraege(n) + ' korrigiert.' : '');
+  menueZeigen(); };
+const eintraege = (n) => n === 1 ? '1 ungültiger Eintrag wurde' : n + ' ungültige Einträge wurden';
+function sicherZurueck() { for (const id of ['opt-import', 'opt-reset']) { const b = $(id); b.dataset.sicher = ''; } $('opt-import').textContent = 'Spielstand importieren'; $('opt-reset').textContent = 'Spielstand löschen'; }
+$('opt-zu').onclick = () => { sicherZurueck(); $('ov-opt').hidden = true; };
 $('opt-reset').onclick = () => { const b = $('opt-reset');
   if (b.dataset.sicher !== '1') { b.dataset.sicher = '1'; b.textContent = 'Wirklich alles löschen?'; return; }
-  SP = leererStand(); speichern(); gewLv = 1; b.dataset.sicher = ''; b.textContent = 'Spielstand löschen'; $('ov-opt').hidden = true; menueZeigen(); };
+  SP = leererStand(); speichern(); gewLv = 1; tab = 'spielen'; sicherZurueck(); autoZeigen(); tempoZeigen(); $('ov-opt').hidden = true; menueZeigen(); };
 
 /* ---------- Hauptschleife ---------- */
 let letzt = performance.now(), anz = 0, sicher = 0;
+let schleifenFehler = 0;
 function schleife(n) {
-  const roh = Math.min(0.1, (n - letzt) / 1000); letzt = n; vt += roh;
-  if (S) { if (!S.pause && !S.ende && $('ov-wahl').hidden && $('ov-meldung').hidden) {
-      SP.stat.zeit = (SP.stat.zeit || 0) + roh;
-      let rest = roh * SP.opt.tempo; while (rest > 0) { const d = Math.min(0.033, rest); schritt(d); rest -= d; if (!S || S.ende) break; }
-      anz += roh; if (anz > 0.1 && S) { anz = 0; anzeige(); if (S && S.pad != null && S.tuerme.has(S.pad)) turmBlatt(); } }
-    if (S) zeichnen(); }
-  else if (!$('menue').hidden && tab === 'spielen') vorschau();
-  sicher += roh; if (sicher > 15) { sicher = 0; speichern(); }
+  /* Nächsten Frame zuerst anmelden: ein Fehler darf die Schleife nie anhalten */
   requestAnimationFrame(schleife);
+  const roh = Math.min(0.1, Math.max(0, (n - letzt) / 1000)); letzt = n; vt += roh;
+  try {
+    if (S) { if (!S.pause && !S.ende && $('ov-wahl').hidden && $('ov-meldung').hidden) {
+        SP.stat.zeit = (SP.stat.zeit || 0) + roh;
+        let rest = roh * Math.min(3, Math.max(1, SP.opt.tempo || 1)); while (rest > 0) { const d = Math.min(0.033, rest); schritt(d); rest -= d; if (!S || S.ende) break; }
+        anz += roh; if (anz > 0.1 && S) { anz = 0; anzeige(); if (S && S.pad != null && S.tuerme.has(S.pad)) turmBlatt(); } }
+      if (S) zeichnen(); }
+    else if (!$('menue').hidden && tab === 'spielen') vorschau();
+    sicher += roh; if (sicher > 15) { sicher = 0; speichern(); }
+    schleifenFehler = 0;
+  } catch (e) {
+    /* Wiederholt sich ein Fehler im Level, das Level verlassen statt einzufrieren */
+    console.error('BaseBug: Fehler in der Spielschleife', e);
+    if (++schleifenFehler > 30 && S) { schleifenFehler = 0; S = null; for (const id of ['ov-wahl', 'ov-ende', 'ov-pause']) $(id).hidden = true;
+      melde('Level abgebrochen', 'Im Level ist ein Fehler aufgetreten. Dein Spielstand ist sicher, gefundene Beute bleibt erhalten.'); menueZeigen(); }
+  }
 }
-farben(); menueZeigen(); requestAnimationFrame(schleife);
+/* Level starten; scheitert der Start, zurück ins Menü statt eines halb aufgebauten Spielfelds */
+function levelSicher(info) {
+  try { starteLevel(info); }
+  catch (e) { console.error('BaseBug: Level konnte nicht gestartet werden', e); S = null;
+    melde('Level startet nicht', 'Der Spielstand enthält ungültige Werte. Tipp: Im Menü „Spielstand reparieren“ oder einen anderen Stand importieren.'); menueZeigen(); }
+}
 if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
 /* ---------- Spielerstufe ---------- */
@@ -381,3 +415,6 @@ function buecherZeigen(art) { if (art) buchTab = art; const o = $('ov-item-inhal
     if (a === 'an') SP.buchAn[b.art] = SP.buchAn[b.art] === id ? null : id;
     if (a === 'auf') { if (SP.buchR[id] >= 3 || !bitsWeg(buchAufKosten(id))) return; SP.buchR[id]++; ton('drop'); }
     speichern(); buecherZeigen(); }; }
+
+/* Start erst am Dateiende: alle Konstanten oben (z. B. buchSym) sind dann bereits angelegt */
+farben(); menueZeigen(); requestAnimationFrame(schleife);

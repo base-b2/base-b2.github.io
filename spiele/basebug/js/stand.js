@@ -8,13 +8,112 @@ function leererStand() {
     items: [], angelegt: { tastatur: null, maus: null, kopfhoerer: null, netzteil: null }, nid: 1,
     stat: {}, gesehen: { gegner: {}, tuerme: {} },
     meil: {}, erfolge: {}, tag: null,
-    opt: { ton: true, vib: true, tempo: 1 },
+    opt: { ton: true, vib: true, tempo: 1, auto: false },
+    konto: { st: 1, ep: 0 }, buchR: {}, buchAn: { off: null, def: null },
   };
 }
-let SP = leererStand();
-try { const s = JSON.parse(localStorage.getItem(SPEICHER)); if (s && s.v === 1) SP = Object.assign(leererStand(), s); } catch (e) {}
 const zufallSet = () => { const k = Object.keys(SETS); return k[Math.random() * k.length | 0]; };
-for (const it of SP.items) if (!it.set) it.set = zufallSet();
+
+/* Spielstand prüfen und reparieren: Jeder Wert wird gegen die Spieldaten geprüft, Ungültiges durch den
+   Standardwert ersetzt oder verworfen. Gilt für den gespeicherten Stand, für Importe und für den Notfall-Knopf.
+   Liefert { stand, korrigiert } (korrigiert = Anzahl der ersetzten oder verworfenen Einträge). */
+function standReparieren(roh) {
+  const s = leererStand(); let k = 0;
+  const istObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!istObj(roh)) return { stand: s, korrigiert: 1 };
+  const obj = (v) => { if (v === undefined) return {}; if (istObj(v)) return v; k++; return {}; };
+  const ganz = (v, min, max, def) => { const n = Number(v);
+    if (v === undefined || v === null) return def;
+    if (typeof v === 'boolean' || !Number.isFinite(n)) { k++; return def; }
+    const r = Math.min(max, Math.max(min, Math.round(n))); if (r !== v) k++; return r; };
+  const zahl = (v, min, max, def) => { const n = Number(v);
+    if (v === undefined || v === null) return def;
+    if (typeof v === 'boolean' || !Number.isFinite(n)) { k++; return def; }
+    const r = Math.min(max, Math.max(min, n)); if (r !== v) k++; return r; };
+  const wahr = (v, def) => { if (v === undefined) return def; if (typeof v === 'boolean') return v; k++; return !!v; };
+  const jaNein = (v, def) => v === undefined ? def : !!v;
+
+  s.bits = ganz(roh.bits, 0, 1e12, 0);
+  s.frei = ganz(roh.frei, 1, MAXLV, 1);
+  for (const [L, v] of Object.entries(obj(roh.sterne))) { const n = +L;
+    if (!Number.isInteger(n) || n < 1 || n > MAXLV) { k++; continue; }
+    const st = ganz(v, 0, 3, 0); if (st) s.sterne[n] = st; }
+  /* Ein Level mit Sternen ist geschafft, das nächste muss also frei sein */
+  for (const L in s.sterne) if (+L >= s.frei && +L < MAXLV) { s.frei = +L + 1; k++; }
+  for (const [i, v] of Object.entries(obj(roh.herausf))) { if (['0', '1', '2'].includes(i)) { if (v) s.herausf[i] = 1; } else k++; }
+  for (const [L, v] of Object.entries(obj(roh.garantie))) { const n = +L; if (n % 5 === 0 && n >= 5 && n <= MAXLV) { if (v) s.garantie[n] = 1; } else k++; }
+
+  /* Helden: Bit ist immer dabei */
+  for (const [id, v] of Object.entries(obj(roh.helden))) { if (!HELDEN[id]) { k++; continue; } const lv = ganz(v, 0, HELD_MAX, 0); if (lv) s.helden[id] = lv; }
+  if (!s.helden.bit) { s.helden.bit = 1; k++; }
+  if (roh.held !== undefined) { if (typeof roh.held === 'string' && s.helden[roh.held]) s.held = roh.held; else k++; }
+
+  /* Ausrüstung */
+  const ids = new Set(); let maxId = 0;
+  if (roh.items !== undefined && !Array.isArray(roh.items)) k++;
+  for (const it of Array.isArray(roh.items) ? roh.items : []) {
+    if (!istObj(it) || !SLOTS[it.slot]) { k++; continue; }
+    const r = ganz(it.r, 0, RAR.length - 1, 0);
+    let id = Number.isInteger(it.id) && it.id > 0 && !ids.has(it.id) ? it.id : 0;
+    if (!id) k++;
+    const neu = { id, slot: it.slot, r, lv: ganz(it.lv, 1, RAR[r].max, 1), inv: ganz(it.inv, 0, 1e12, 0),
+      set: typeof it.set === 'string' && SETS[it.set] ? it.set : (it.set !== undefined && k++, zufallSet()) };
+    if (id) { ids.add(id); maxId = Math.max(maxId, id); }
+    s.items.push(neu);
+  }
+  for (const it of s.items) if (!it.id) { it.id = ++maxId; ids.add(it.id); }
+  s.nid = Math.max(maxId + 1, ganz(roh.nid, 1, 1e12, 1));
+  const ang = obj(roh.angelegt);
+  for (const sl of Object.keys(s.angelegt)) { const v = ang[sl]; if (v == null) continue;
+    const it = s.items.find((i) => i.id === v); if (it && it.slot === sl) s.angelegt[sl] = v; else k++; }
+
+  /* Statistik und Sammlung */
+  for (const [id, v] of Object.entries(obj(roh.stat))) { const n = zahl(v, 0, 1e15, null); if (n !== null) s.stat[id] = n; }
+  const ges = obj(roh.gesehen);
+  for (const [id, v] of Object.entries(obj(ges.gegner))) { if (GEGNER[id]) { if (v) s.gesehen.gegner[id] = 1; } else k++; }
+  for (const [id, v] of Object.entries(obj(ges.tuerme))) { if (TUERME[id]) { if (v) s.gesehen.tuerme[id] = 1; } else k++; }
+  const meil = obj(roh.meil);
+  for (const m of MEILEN) { const st = ganz(meil[m.id], 0, m.s.length, 0); if (st) s.meil[m.id] = st; }
+  for (const id in meil) if (!MEILEN.some((m) => m.id === id)) k++;
+  for (const [id, v] of Object.entries(obj(roh.erfolge))) { if (!ERFOLGE.some((e) => e.id === id)) { k++; continue; }
+    if (v) s.erfolge[id] = typeof v === 'number' && Number.isFinite(v) ? v : Date.now(); }
+
+  /* Tagesaufgaben: Texte immer neu aus den Vorlagen bauen (nie Text aus der Datei übernehmen) */
+  if (roh.tag != null) { const t = roh.tag, l = istObj(t) && Array.isArray(t.aufgaben) ? t.aufgaben : null;
+    const ok = l && typeof t.datum === 'string' && l.length === 3 && l.every((a) => istObj(a) && AUFGABEN.some((x) => x.id === a.id));
+    if (ok) s.tag = { datum: t.datum, bonus: jaNein(t.bonus, false), aufgaben: l.map((a) => { const vorl = AUFGABEN.find((x) => x.id === a.id);
+      const ziel = ganz(a.ziel, 1, 1e6, vorl.z[0]);
+      return { id: a.id, t: vorl.t.replace('{z}', ziel), ziel, fort: ganz(a.fort, 0, ziel, 0), b: vorl.b, abgeholt: jaNein(a.abgeholt, false) }; }) };
+    else k++; }
+
+  /* Einstellungen */
+  const o = obj(roh.opt);
+  s.opt = { ton: wahr(o.ton, true), vib: wahr(o.vib, true), tempo: ganz(o.tempo, 1, 3, 1), auto: wahr(o.auto, false) };
+
+  /* Spielerstufe: fehlt sie, wird sie später aus der Statistik nachgerechnet */
+  if (istObj(roh.konto)) s.konto = { st: ganz(roh.konto.st, 1, 999, 1), ep: zahl(roh.konto.ep, 0, 1e15, 0) };
+  else { if (roh.konto !== undefined) k++; s.konto = null; }
+
+  /* Skill-Bücher (ältere Stände: buecher / buchAktiv) */
+  if (istObj(roh.buchR)) { for (const [id, v] of Object.entries(roh.buchR)) { if (!BUECHER[id] || v == null) { if (!BUECHER[id]) k++; continue; } s.buchR[id] = ganz(v, 0, 3, 0); } }
+  else { if (roh.buchR !== undefined) k++; for (const id in obj(roh.buecher)) if (BUECHER[id]) s.buchR[id] = 0; }
+  const an = istObj(roh.buchAn) ? roh.buchAn : null;
+  if (an) { for (const art of ['off', 'def']) { const id = an[art]; if (id == null) continue;
+      if (typeof id === 'string' && BUECHER[id] && BUECHER[id].art === art && s.buchR[id] != null) s.buchAn[art] = id; else k++; } }
+  else { if (roh.buchAn !== undefined) k++;
+    for (const id of Array.isArray(roh.buchAktiv) ? roh.buchAktiv : []) if (BUECHER[id] && s.buchR[id] != null && !s.buchAn[BUECHER[id].art]) s.buchAn[BUECHER[id].art] = id; }
+  return { stand: s, korrigiert: k };
+}
+/* Stand übernehmen und fehlende Spielerstufe aus der Statistik nachrechnen (ohne Bits nachzuzahlen) */
+function standUebernehmen(roh) {
+  const e = standReparieren(roh); SP = e.stand;
+  if (!SP.konto) { SP.konto = { st: 1, ep: 0 }; let ep = 0;
+    for (const k in KONTO_EP) ep += (SP.stat[k] || 0) * KONTO_EP[k];
+    ep += Object.keys(SP.erfolge).length * 25; kontoEP(ep, true); }
+  else kontoEP(0, true);
+  return e.korrigiert;
+}
+let SP = leererStand();
 function speichern() { try { localStorage.setItem(SPEICHER, JSON.stringify(SP)); } catch (e) {} }
 
 /* Meldungen, die das Menü anzeigt (Erfolge, Belohnungen) */
@@ -150,20 +249,19 @@ function kontoText(b, ohneItem) { const t = [];
   if (b.startgold) t.push('Start-Gold +' + b.startgold);
   if (b.kaffee) t.push('Kaffee-Vorrat +' + b.kaffee);
   if (b.karten) t.push('4. Karte beim Aufstieg');
-  if (b.reroll) t.push('Karten neu ziehen: +1 pro Level');
+  if (b.reroll) t.push('Karten neu ziehen: +1 gratis pro Level');
   if (b.bitsPlus) t.push('Bits aus Leveln +' + b.bitsPlus + ' %');
   if (b.festung) t.push('Festung +' + b.festung + ' % HP');
   if (b.buch) t.push('Zweiter Platz für Skill-Bücher');
   if (b.aufstieg) t.push('Level startet mit einem Aufstieg');
   if (b.item != null && !ohneItem) t.push('Ausrüstung (' + RAR[b.item].n + ')');
   return t; }
-/* Bestehende Spielstände: Spielerstufe aus der bisherigen Statistik nachrechnen (ohne Bits nachzuzahlen) */
-if (!SP.konto) { SP.konto = { st: 1, ep: 0 }; let ep = 0;
-  for (const k in KONTO_EP) ep += (SP.stat[k] || 0) * KONTO_EP[k];
-  ep += Object.keys(SP.erfolge).length * 25; kontoEP(ep, true); speichern(); }
+/* Gespeicherten Stand laden. Unlesbare Daten werden nicht überschrieben, sondern vorher gesichert. */
+(() => { let roh = null, text = null;
+  try { text = localStorage.getItem(SPEICHER); roh = text ? JSON.parse(text) : null; } catch (e) { roh = undefined; }
+  if (roh === undefined || (roh && roh.v !== 1)) { try { localStorage.setItem(SPEICHER + '.defekt', text); } catch (e) {} roh = null; }
+  if (roh) standUebernehmen(roh); speichern(); })();
 
 /* Skill-Bücher: SP.buchR[id] = Seltenheit (gekauft), SP.buchAn = { off, def } */
-if (!SP.buchR) { SP.buchR = {}; for (const id in (SP.buecher || {})) if (BUECHER[id]) SP.buchR[id] = 0; }
-if (!SP.buchAn) { SP.buchAn = { off: null, def: null }; for (const id of (SP.buchAktiv || [])) if (BUECHER[id] && !SP.buchAn[BUECHER[id].art]) SP.buchAn[BUECHER[id].art] = id; }
 const buchFrei = (id) => !BUECHER[id].turm || turmFrei(BUECHER[id].turm);
 const buchAufKosten = (id) => Math.round(BUECHER[id].preis * BUCH_AUF[SP.buchR[id]]);

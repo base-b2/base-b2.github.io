@@ -175,6 +175,21 @@ canvas.feld{border-radius:16px}
 .auto{width:64px;min-height:60px;border:1px solid var(--bb-linie);border-radius:8px;background:var(--bb-flaeche);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:700;flex:none}
 .auto[aria-pressed="true"]{border:2px solid var(--bb-akzent);background:var(--bb-aprikose)}
 #opt-meldung:empty{display:none}
+/* Aufstieg: Verbesserung wählen, wann man will */
+.aufstieg{position:relative;width:72px;min-height:60px;border:2px solid var(--bb-akzent);border-radius:8px;background:var(--bb-aprikose);color:var(--bb-text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:700;flex:none;animation:aufstieg-puls 1.6s ease-in-out infinite}
+.aufstieg[hidden]{display:none}
+.aufstieg-n{position:absolute;top:-8px;left:-8px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--bb-akzent);color:var(--bb-akzent-text);font-style:normal;font-family:var(--bb-font-mono);font-size:12px;line-height:22px;text-align:center}
+.aufstieg .kbd{position:absolute;top:3px;right:3px}
+@keyframes aufstieg-puls{50%{box-shadow:0 0 0 5px rgba(242,158,76,.35)}}
+@media (prefers-reduced-motion:reduce){.aufstieg{animation:none}}
+/* Verbesserungskarten mit Bild der Einheit */
+.karte-wahl{display:flex;gap:12px;align-items:center}
+.karte-wahl .karte-bild{flex:none;width:48px;height:48px;display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--bb-grund);border:1px solid var(--bb-linie)}
+.karte-wahl .karte-bild svg,.karte-wahl .karte-bild canvas{display:block}
+.karte-wahl .karte-text{flex:1;min-width:0}
+.karte-wahl .bild-gruppe{display:flex;flex-wrap:wrap;width:40px;justify-content:center;gap:0}
+.karte-wahl .bild-gruppe svg{margin:-2px}
+#wahl-spaeter{margin-top:12px}
 .wahl .karte-wahl{background:var(--bb-flaeche)}
 .wahl .karte-wahl.s1{background:var(--bb-eisblau)} .wahl .karte-wahl.s2{background:var(--bb-lavendel)} .wahl .karte-wahl.s3{background:var(--bb-aprikose)}
 

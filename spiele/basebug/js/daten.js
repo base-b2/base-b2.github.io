@@ -15,6 +15,9 @@ const WACHS = {
   gegnerAtkLevel: 1.06, gegnerAtkWelle: 1.04,
   item: 0.12,        // +12 % vom Grundwert je Ausrüstungsstufe
 };
+/* Karten neu ziehen beim Aufstieg: so oft gratis pro Level (plus Bonus aus der Spielerstufe),
+   danach kostet es Bits, jedes Mal doppelt so viel: 25, 50, 100, 200 ... */
+const NEU_ZIEHEN = { gratis: 2, bits: 25, faktor: 2 };
 const BOSSMULT = { 5: 0.7, 10: 1.0, 15: 1.25, 20: 1.6 };
 const FESTUNG_HP = 250;          // Grund-HP der Mauer
 const KAFFEE_MAX = 3, KAFFEE_HEIL = 0.25;  // Kaffee: Tasse antippen heilt 25 %

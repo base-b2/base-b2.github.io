@@ -77,6 +77,7 @@
 <div class="tipp" id="faehig-tipp" role="tooltip" hidden></div>
 <button class="faehigkeit" id="faehig" aria-label="Spezialfähigkeit" aria-describedby="faehig-tipp"><div class="cd" id="faehig-cd"></div><canvas id="faehig-bild" width="56" height="56" style="width:28px;height:28px"></canvas><span id="faehig-name">Strg + Z</span><kbd class="kbd">F</kbd></button>
 <button class="start" id="start">Welle 1 starten</button>
+<button class="aufstieg" id="aufstieg" hidden aria-label="Aufstieg: Verbesserung wählen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6,11 12,5 18,11"/><polyline points="6,18 12,12 18,18"/></svg><span>Aufstieg</span><i class="aufstieg-n" id="aufstieg-n">1</i><kbd class="kbd">L</kbd></button>
 <button class="auto" id="auto" aria-pressed="false" aria-label="Nächste Welle automatisch starten"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><polyline points="20,4 20,9 15,9"/></svg><span>Auto</span><kbd class="kbd">A</kbd></button>
 </div>
 <div class="boni" id="boni" aria-label="Aktive Verbesserungen"></div>
@@ -89,7 +90,8 @@
 </section>
 
 <div class="ueberlagerung" id="ov-wahl" hidden><div class="karte">
-<div class="etikett" id="wahl-et">WELLE GESCHAFFT</div><h2 id="wahl-h">Verbesserung wählen</h2><div class="wahl" id="wahl"></div></div></div>
+<div class="etikett" id="wahl-et">WELLE GESCHAFFT</div><h2 id="wahl-h">Verbesserung wählen</h2><div class="wahl" id="wahl"></div>
+<button class="knopf2" id="wahl-spaeter">Später wählen</button></div></div>
 
 <div class="ueberlagerung" id="ov-ende" hidden><div class="karte">
 <div class="etikett" id="ende-et">LEVEL GESCHAFFT</div><h2 id="ende-t">Sauber.</h2>
@@ -115,7 +117,7 @@
 <div class="etikett">TASTENKÜRZEL</div><h2>Schneller spielen</h2>
 <table class="werte tasten">
 <tr><th><kbd>Leertaste</kbd></th><td>Welle starten</td></tr><tr><th><kbd>F</kbd></th><td>Spezialfähigkeit</td></tr><tr><th><kbd>K</kbd></th><td>Kaffee trinken</td></tr>
-<tr><th><kbd>A</kbd></th><td>Auto-Start an/aus</td></tr><tr><th><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></th><td>Tempo, beim Aufstieg: Karte wählen</td></tr>
+<tr><th><kbd>L</kbd></th><td>Aufstieg: Verbesserung wählen</td></tr><tr><th><kbd>A</kbd></th><td>Auto-Start an/aus</td></tr><tr><th><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></th><td>Tempo, beim Aufstieg: Karte wählen</td></tr>
 <tr><th><kbd>U</kbd></th><td>Gewählten Turm ausbauen</td></tr><tr><th><kbd>V</kbd></th><td>Gewählten Turm verschieben</td></tr><tr><th><kbd>Entf</kbd></th><td>Gewählten Turm verkaufen</td></tr>
 <tr><th><kbd>P</kbd></th><td>Pause</td></tr><tr><th><kbd>Esc</kbd></th><td>Auswahl aufheben, sonst Pause</td></tr><tr><th><kbd>?</kbd></th><td>Diese Hilfe</td></tr>
 </table><button class="knopf" id="hilfe-zu">Verstanden</button></div></div>

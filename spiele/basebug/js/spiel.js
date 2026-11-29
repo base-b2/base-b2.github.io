@@ -68,9 +68,9 @@ function levelInfo(L, hf) {
 function starteLevel(info) {
   const hw = heldWerte(), h = HELDEN[SP.held], b = ausrBonus();
   const hp = Math.round((FESTUNG_HP + b.netzteil) * (1 + kontoWert('festung') / 100));
-  S = { info, welle: 1, gold: 120 + kontoWert('startgold'), kaffeeMax: KAFFEE_MAX + kontoWert('kaffee'), reroll: kontoWert('reroll'), hp, hpMax: hp, hpBasis: hp, tuerme: new Map(), bugs: [], schuesse: [], effekte: [], partikel: [], feuer: [], laeuft: false, spawn: [], pause: false, ende: false,
+  S = { info, welle: 1, gold: 120 + kontoWert('startgold'), kaffeeMax: KAFFEE_MAX + kontoWert('kaffee'), reroll: NEU_ZIEHEN.gratis + kontoWert('reroll'), rerollBezahlt: 0, hp, hpMax: hp, hpBasis: hp, tuerme: new Map(), bugs: [], schuesse: [], effekte: [], partikel: [], feuer: [], laeuft: false, spawn: [], pause: false, ende: false,
     boni: {}, zahl: {}, ep: 0, stufe: 1, aufstiege: 0, pad: null, bauWahl: null, schiebe: null, kills: 0, t: 0, frierT: 0, wackel: 0,
-    beute: { bits: 0, items: [] }, kaffee: 1, schaden: false, faehigGenutzt: false, maxTuerme: 0, tempo3: true, turmBonus: 1 + b.kopfhoerer / 100,
+    beute: { bits: 0, items: [] }, kaffee: 1, schaden: false, faehigGenutzt: false, maxTuerme: 0, tempo3: SP.opt.tempo === 3, turmBonus: 1 + b.kopfhoerer / 100,
     held: { id: SP.held, atk: hw.atk, rate: hw.rate, krit: hw.krit, cdMax: h.f.cd, cd: 5, schild: 0, turbo: 0, sudo: 0, frost: 0, feuer: 0, schuss: 0 } };
   S.aufstiege = kontoWert('aufstieg'); S.boni = ausrBoni(); S.buch = {}; for (const art of ['off', 'def']) { const id = SP.buchAn[art]; if (id && SP.buchR[id] != null && buchFrei(id)) S.buch[id] = SP.buchR[id]; }
   const bw = (id, k) => BUECHER[id].v[k][S.buch[id]];
@@ -92,6 +92,8 @@ function anzeige() { if (!S) return;
   $('s-gold').textContent = Math.floor(S.gold); $('s-hp').textContent = Math.max(0, Math.ceil(S.hp));
   $('start').disabled = S.laeuft; $('start').textContent = S.laeuft ? 'Welle läuft ...' : S.autoT > 0 && SP.opt.auto ? 'Nächste Welle in ' + Math.ceil(S.autoT) + ' s' : (S.welle % 5 === 0 ? 'Boss-Welle ' : 'Welle ') + S.welle + ' starten';
   const h = S.held, cdm = cdMax(); $('faehig-cd').style.height = (h.cd > 0 ? Math.min(1, h.cd / cdm) * 100 : 0) + '%'; $('faehig').classList.toggle('bereit', h.cd <= 0 && S.laeuft);
+  const af = $('aufstieg'), offen = S.aufstiege > 0 && !S.ende; if (af.hidden === offen) af.hidden = !offen;
+  if (offen) { $('aufstieg-n').textContent = S.aufstiege; af.setAttribute('aria-label', 'Aufstieg: ' + S.aufstiege + ' Verbesserung' + (S.aufstiege > 1 ? 'en' : '') + ' wählen'); }
   const z = epZiel(S.stufe); $('xp-i').style.width = Math.min(100, S.ep / z * 100) + '%'; $('xp-t').textContent = 'Stufe ' + S.stufe + ' | ' + Math.floor(S.ep) + '/' + z + ' EP'; }
 const cdMax = () => S.held.cdMax * Math.max(0.3, 1 - B('cd') / 100);
 function tempoZeigen() { $('tempo').textContent = SP.opt.tempo + 'x'; }
@@ -234,7 +236,6 @@ function schritt(dt) {
   for (const e of S.effekte) e.t -= dt; S.effekte = S.effekte.filter((e) => e.t > 0);
   if (S.hp <= 0 && !S.ende) { S.ende = true; levelEnde(false); }
   else if (S.laeuft && !S.spawn.length && !S.bugs.length && !S.ende) welleFertig();
-  if (S.aufstiege > 0 && $('ov-wahl').hidden && !S.ende) aufstiegZeigen();
   if (S.autoT > 0 && !S.laeuft) { S.autoT -= dt; if (S.autoT <= 0 && SP.opt.auto) starteWelle(); }
 }
 function besiegt(b) {
@@ -247,7 +248,8 @@ function besiegt(b) {
   partikel(b.x, b.y, gg.boss ? 24 : 8, b.id === 'virus' || gg.boss ? F.akzent : F.text, gg.boss ? 4 : 2.2);
   /* Erfahrung */
   S.ep += (EP[b.id] || 1) * (1 + B('xp') / 100);
-  while (S.ep >= epZiel(S.stufe)) { S.ep -= epZiel(S.stufe); S.stufe++; S.aufstiege++; ton('drop'); }
+  while (S.ep >= epZiel(S.stufe)) { S.ep -= epZiel(S.stufe); S.stufe++; S.aufstiege++; ton('drop');
+    S.effekte.push({ t: 1.6, art: 'ansage', text: 'Aufstieg!', hell: true }); anzeige(); }
   if (b.id === 'virus') { erzeuge('mini', b.x - 0.25, b.y); erzeuge('mini', b.x + 0.25, b.y); }
   if (gg.boss) { S.effekte.push({ x: b.x, y: b.y, t: 0.8, art: 'boom', r: 1.5 }); S.wackel = 0.4; vib(120); }
   /* Drops */
@@ -301,22 +303,48 @@ function angebote() {
   return out;
 }
 const fz = (v, e, neg) => (neg ? '-' : '+') + (Math.round(v * 100) / 100).toLocaleString('de-DE') + (e ? ' ' + e : '');
+/* Bild auf der Karte: für welche Einheit gilt die Verbesserung? */
+function kartenBild(k) {
+  if (k.turm) return svg('turm_' + k.turm, 40);
+  const f = FUER[k.key] || '';
+  if (f === 'HELD') return `<canvas data-b="held:${S.held.id}" width="80" height="80" style="width:36px;height:36px"></canvas>`;
+  if (/TÜRME/.test(f)) { const typen = [...new Set([...S.tuerme.values()].map((t) => t.a))];
+    return `<span class="bild-gruppe">${(typen.length ? typen : TURM_START).slice(0, 4).map((a) => svg('turm_' + a, 22)).join('')}</span>`; }
+  if (f === 'FESTUNG') return svg('sym_hp', 36);
+  if (f === 'ERFAHRUNG') return svg('sym_xp', 36);
+  return svg('sym_gold', 36);
+}
+/* Aufstieg: der Spieler öffnet die Auswahl selbst (Knopf oder L). Das Angebot bleibt bis zur Wahl gleich,
+   „Später wählen“ zieht also keine neuen Karten. */
 function aufstiegZeigen(neuZiehen) {
-  if (!neuZiehen) S.aufstiege--; const w = $('wahl'); w.innerHTML = '';
-  $('wahl-et').textContent = 'AUFSTIEG | STUFE ' + (S.stufe - S.aufstiege); $('wahl-h').textContent = 'Verbesserung wählen';
-  for (const k of angebote()) {
+  if (!S || S.ende || S.aufstiege <= 0) return;
+  if (neuZiehen || !S.angebot) S.angebot = angebote();
+  const w = $('wahl'); w.innerHTML = '';
+  $('wahl-et').textContent = 'AUFSTIEG | STUFE ' + (S.stufe - S.aufstiege + 1) + (S.aufstiege > 1 ? ' | NOCH ' + (S.aufstiege - 1) + ' DANACH' : '');
+  $('wahl-h').textContent = 'Verbesserung wählen';
+  for (const k of S.angebot) {
     const vor = B(k.key), n = S.zahl[k.key] || 0, b = document.createElement('button'); b.className = 'karte-wahl s' + k.r;
     const wertZeile = k.spez ? 'Dauerhaft für dieses Level' : k.einmal ? k.z + ': ' + fz(k.wert, k.e) :
       `${k.z}: ${vor ? '<span class="alt">' + fz(vor, k.e, k.neg) + '</span>' : '0'} -> <b class="neu">${fz(vor + k.wert, k.e, k.neg)}</b>`;
     const fuer = k.turm ? TUERME[k.turm].n.toUpperCase() : FUER[k.key] || '';
-    b.innerHTML = `<span class="seltenheit">${SELTEN[k.r].n}${fuer ? ' | ' + fuer : ''}</span>${k.turm ? `<span class="karte-turm">${svg('turm_' + k.turm, 30)}</span>` : ''}<b>${k.n}</b><span>${k.spez ? k.z : wertZeile}</span>${k.spez ? '<span>' + wertZeile + '</span>' : ''}${n ? `<span class="stapel">${n}x gewählt</span>` : ''}`;
-    b.onclick = () => { waehle(k); $('ov-wahl').hidden = true; ton('klick'); anzeige(); boniZeigen(); };
+    b.innerHTML = `<span class="karte-bild">${kartenBild(k)}</span><span class="karte-text"><span class="seltenheit">${SELTEN[k.r].n}${fuer ? ' | ' + fuer : ''}</span><b>${k.n}</b><span>${k.spez ? k.z : wertZeile}</span>${k.spez ? '<span>' + wertZeile + '</span>' : ''}${n ? `<span class="stapel">${n}x gewählt</span>` : ''}</span>`;
+    b.onclick = () => { waehle(k); S.aufstiege--; S.angebot = null; ton('klick'); boniZeigen();
+      if (S.aufstiege > 0) aufstiegZeigen(); else $('ov-wahl').hidden = true; anzeige(); };
     w.appendChild(b);
   }
-  if (S.reroll > 0) { const r = document.createElement('button'); r.className = 'knopf2'; r.textContent = 'Neu ziehen (' + S.reroll + ' übrig)';
-    r.onclick = () => { S.reroll--; ton('klick'); aufstiegZeigen(true); }; w.appendChild(r); }
-  $('ov-wahl').hidden = false; anzeige();
+  /* Neu ziehen: erst gratis, dann gestaffelt mit Bits (vom Konto) */
+  const r = document.createElement('button'); r.className = 'knopf2 neu-ziehen';
+  if (S.reroll > 0) r.textContent = 'Neu ziehen | gratis (' + S.reroll + ' übrig)';
+  else { const k = neuZiehenKosten(); r.textContent = 'Neu ziehen | ' + k + ' Bits (du hast ' + Math.floor(SP.bits).toLocaleString('de-DE') + ')'; r.disabled = SP.bits < k;
+    if (r.disabled) r.title = 'Zu wenig Bits'; }
+  r.onclick = () => { if (S.reroll > 0) S.reroll--;
+    else { const k = neuZiehenKosten(); if (!bitsWeg(k)) return; S.rerollBezahlt++; speichern(); }
+    ton('klick'); aufstiegZeigen(true); }; w.appendChild(r);
+  malen(w); $('ov-wahl').hidden = false; anzeige();
 }
+const neuZiehenKosten = () => Math.round(NEU_ZIEHEN.bits * Math.pow(NEU_ZIEHEN.faktor, S.rerollBezahlt));
+$('aufstieg').onclick =() => { ton('klick'); aufstiegZeigen(); };
+$('wahl-spaeter').onclick = () => { $('ov-wahl').hidden = true; ton('klick'); anzeige(); };
 function boniName(k) { const m = k.match(/^t_(\w+)_(atk|spez|extra)$/);
   if (m) return TUERME[m[1]].n + ': ' + ({ atk: 'Training', spez: 'Geheimtechnik', extra: TURM_EXTRA[m[1]].n })[m[2]];
   const u = UPGRADES.find((x) => x.id === k); return u ? u.n : k; }
@@ -384,8 +412,8 @@ function levelEnde(sieg) {
     (beute.length ? '<br><b>Beute:</b> ' + beute.join('<br>') : '');
   const naechst = sieg && hf == null && L < MAXLV;
   $('ende-weiter').textContent = naechst ? 'Nächstes Level' : 'Zum Menü';
-  $('ende-weiter').onclick = () => { $('ov-ende').hidden = true; if (naechst) { gewLv = L + 1; starteLevel(levelInfo(L + 1)); } else { S = null; menueZeigen(); } };
-  $('ende-nochmal').onclick = () => { $('ov-ende').hidden = true; starteLevel(levelInfo(L, hf)); };
+  $('ende-weiter').onclick = () => { $('ov-ende').hidden = true; if (naechst) { gewLv = L + 1; levelSicher(levelInfo(L + 1)); } else { S = null; menueZeigen(); } };
+  $('ende-nochmal').onclick = () => { $('ov-ende').hidden = true; levelSicher(levelInfo(L, hf)); };
   $('ende-menue').hidden = !naechst; $('ende-menue').onclick = () => { $('ov-ende').hidden = true; S = null; gewLv = Math.min(L + (sieg ? 1 : 0), SP.frei, MAXLV); menueZeigen(); };
   $('ov-ende').hidden = false; meldungZeigen();
 }
@@ -564,7 +592,8 @@ function zeichnen() {
 document.addEventListener('keydown', (e) => {
   if (!S || $('spiel').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
-  if (!$('ov-wahl').hidden) { const n = +k; if (n >= 1 && n <= 3) { const b = $('wahl').children[n - 1]; if (b) { e.preventDefault(); b.click(); } } return; }
+  if (!$('ov-wahl').hidden) { const n = +k; if (n >= 1 && n <= 4) { const b = $('wahl').children[n - 1]; if (b && b.classList.contains('karte-wahl')) { e.preventDefault(); b.click(); } }
+    else if (k === 'escape' || k === 'l') { e.preventDefault(); $('wahl-spaeter').click(); } return; }
   if (!$('ov-hilfe').hidden) { if (k === 'escape' || k === '?' || k === 'h' || k === 'enter') { e.preventDefault(); $('hilfe-zu').click(); } return; }
   if (!$('ov-pause').hidden) { if (k === 'escape' || k === 'p') { e.preventDefault(); $('weiter').click(); } return; }
   if (!$('ov-ende').hidden || !$('ov-meldung').hidden) return;
@@ -572,6 +601,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'f') faehigkeit();
   else if (k === 'k') kaffeeTrinken();
   else if (k === 'a') $('auto').click();
+  else if (k === 'l') aufstiegZeigen();
   else if (k === '1' || k === '2' || k === '3') { SP.opt.tempo = +k; if (k !== '3') S.tempo3 = false; tempoZeigen(); speichern(); }
   else if (k === 'p') $('pause').click();
   else if (k === 'u' && S.tuerme.has(S.pad)) $('t-auf').click();
