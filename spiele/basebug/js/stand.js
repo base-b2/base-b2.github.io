@@ -88,7 +88,7 @@ function standReparieren(roh) {
 
   /* Einstellungen */
   const o = obj(roh.opt);
-  s.opt = { ton: wahr(o.ton, true), vib: wahr(o.vib, true), tempo: ganz(o.tempo, 1, 3, 1), auto: wahr(o.auto, false) };
+  s.opt = { ton: wahr(o.ton, true), vib: wahr(o.vib, true), tempo: ganz(o.tempo, 1, MAX_TEMPO, 1), auto: wahr(o.auto, false) };
 
   /* Spielerstufe: fehlt sie, wird sie später aus der Statistik nachgerechnet */
   if (istObj(roh.konto)) s.konto = { st: ganz(roh.konto.st, 1, 999, 1), ep: zahl(roh.konto.ep, 0, 1e15, 0) };

@@ -18,6 +18,8 @@ const WACHS = {
 /* Karten neu ziehen beim Aufstieg: so oft gratis pro Level (plus Bonus aus der Spielerstufe),
    danach kostet es Bits, jedes Mal doppelt so viel: 25, 50, 100, 200 ... */
 const NEU_ZIEHEN = { gratis: 2, bits: 25, faktor: 2 };
+/* Höchste Spielgeschwindigkeit. Zum Testen 5, vor der Veröffentlichung wieder auf 3 setzen. */
+const MAX_TEMPO = 5;
 const BOSSMULT = { 5: 0.7, 10: 1.0, 15: 1.25, 20: 1.6 };
 const FESTUNG_HP = 250;          // Grund-HP der Mauer
 const KAFFEE_MAX = 3, KAFFEE_HEIL = 0.25;  // Kaffee: Tasse antippen heilt 25 %
@@ -221,7 +223,7 @@ const ERFOLGE = [
   { id: 'handbetrieb', n: 'Handbetrieb', t: 'Ein Level ohne Spezialfähigkeit schaffen.', b: 50 },
   { id: 'ente', n: 'Quietschfidel', t: 'Eine Gummiente besiegen.', b: 50 },
   { id: 'stufe5', n: 'Voll ausgebaut', t: 'Einen Turm auf Stufe 5 bringen.', b: 40 },
-  { id: 'zeitraffer', n: 'Zeitraffer', t: 'Ein Level auf dreifacher Geschwindigkeit schaffen.', b: 40 },
+  { id: 'zeitraffer', n: 'Zeitraffer', t: 'Ein Level auf mindestens dreifacher Geschwindigkeit schaffen.', b: 40 },
   { id: 'g42', n: 'Die Antwort', t: 'Eine Welle mit genau 42 Gold beenden.', b: 42 },
   { id: 'voll', n: 'Gut gerüstet', t: 'Alle vier Ausrüstungsplätze belegen.', b: 60 },
   { id: 'fusion', n: 'Verschmolzen', t: 'Zum ersten Mal Ausrüstung fusionieren.', b: 40 },

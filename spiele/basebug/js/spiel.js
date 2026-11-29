@@ -71,7 +71,7 @@ function starteLevel(info) {
   const hp = Math.round((FESTUNG_HP + b.netzteil) * (1 + kontoWert('festung') / 100));
   S = { info, welle: 1, gold: 120 + kontoWert('startgold'), kaffeeMax: KAFFEE_MAX + kontoWert('kaffee'), reroll: NEU_ZIEHEN.gratis + kontoWert('reroll'), rerollBezahlt: 0, hp, hpMax: hp, hpBasis: hp, tuerme: new Map(), bugs: [], schuesse: [], effekte: [], partikel: [], feuer: [], laeuft: false, spawn: [], pause: false, ende: false,
     boni: {}, zahl: {}, ep: 0, stufe: 1, aufstiege: 0, pad: null, bauWahl: null, schiebe: null, kills: 0, t: 0, frierT: 0, wackel: 0,
-    beute: { bits: 0, items: [] }, kaffee: 1, schaden: false, faehigGenutzt: false, maxTuerme: 0, tempo3: SP.opt.tempo === 3, turmBonus: 1 + b.kopfhoerer / 100,
+    beute: { bits: 0, items: [] }, kaffee: 1, schaden: false, faehigGenutzt: false, maxTuerme: 0, tempo3: SP.opt.tempo >= 3, turmBonus: 1 + b.kopfhoerer / 100,
     held: { id: SP.held, atk: hw.atk, rate: hw.rate, krit: hw.krit, cdMax: h.f.cd, cd: 5, schild: 0, turbo: 0, sudo: 0, frost: 0, feuer: 0, schuss: 0 } };
   S.aufstiege = kontoWert('aufstieg'); S.boni = ausrBoni(); S.buch = {}; for (const art of ['off', 'def']) { const id = SP.buchAn[art]; if (id && SP.buchR[id] != null && buchFrei(id)) S.buch[id] = SP.buchR[id]; }
   const bw = (id, k) => BUECHER[id].v[k][S.buch[id]];
@@ -102,7 +102,7 @@ function anzeige() { if (!S) return;
   const z = epZiel(S.stufe); $('xp-i').style.width = Math.min(100, S.ep / z * 100) + '%'; $('xp-t').textContent = 'Stufe ' + S.stufe + ' | ' + Math.floor(S.ep) + '/' + z + ' EP'; }
 const cdMax = () => S.held.cdMax * Math.max(0.3, 1 - B('cd') / 100);
 function tempoZeigen() { $('tempo').textContent = SP.opt.tempo + 'x'; }
-$('tempo').onclick = () => { SP.opt.tempo = SP.opt.tempo % 3 + 1; if (SP.opt.tempo !== 3 && S) S.tempo3 = false; tempoZeigen(); speichern(); };
+$('tempo').onclick = () => { SP.opt.tempo = SP.opt.tempo % MAX_TEMPO + 1; if (SP.opt.tempo < 3 && S) S.tempo3 = false; tempoZeigen(); speichern(); };
 
 /* ---------- Wellen ---------- */
 function bossFuer(w) { if (w === 20) return 'kernel'; if (w % 10 === 0) return 'bluescreen'; return (S.info.L + w / 5) % 2 ? 'speicherleck' : 'schleife'; }
@@ -411,7 +411,7 @@ function levelEnde(sieg) {
       if (L % 5 === 0 && !SP.garantie[L]) { SP.garantie[L] = 1; const r = L >= 25 ? 3 : L >= 15 ? 2 : 1; const it = neuesItem(r); bits += 20 * L;
         extra.push('Garantiert: ' + RAR[r].n + ': ' + itemName(it)); }
       if (L === MAXLV) erfolg('kapitel'); }
-    erfolg('erster'); if (!S.schaden) erfolg('fehlerfrei'); if (S.maxTuerme <= 3) erfolg('sparfuchs'); if (!S.faehigGenutzt) erfolg('handbetrieb'); if (S.tempo3 && SP.opt.tempo === 3) erfolg('zeitraffer');
+    erfolg('erster'); if (!S.schaden) erfolg('fehlerfrei'); if (S.maxTuerme <= 3) erfolg('sparfuchs'); if (!S.faehigGenutzt) erfolg('handbetrieb'); if (S.tempo3 && SP.opt.tempo >= 3) erfolg('zeitraffer');
     ton('sieg');
   } else { stat('niederlagen'); bits = (S.welle - 1) * 4 + Math.floor(S.kills / 8); ton('niederlage'); vib([100, 50, 100]); }
   if (sieg && kontoWert('bitsPlus')) bits = Math.round(bits * (1 + kontoWert('bitsPlus') / 100));
@@ -667,7 +667,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'k') kaffeeTrinken();
   else if (k === 'a') $('auto').click();
   else if (k === 'l') aufstiegZeigen();
-  else if (k === '1' || k === '2' || k === '3') { SP.opt.tempo = +k; if (k !== '3') S.tempo3 = false; tempoZeigen(); speichern(); }
+  else if (+k >= 1 && +k <= MAX_TEMPO) { SP.opt.tempo = +k; if (+k < 3) S.tempo3 = false; tempoZeigen(); speichern(); }
   else if (k === 'p') $('pause').click();
   else if (k === 'u' && S.tuerme.has(S.pad)) $('t-auf').click();
   else if (k === 'v' && S.tuerme.has(S.pad)) $('t-schieb').click();

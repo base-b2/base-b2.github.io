@@ -350,7 +350,7 @@ function schleife(n) {
   try {
     if (S) { if (!S.pause && !S.ende && $('ov-wahl').hidden && $('ov-meldung').hidden) {
         SP.stat.zeit = (SP.stat.zeit || 0) + roh;
-        let rest = roh * Math.min(3, Math.max(1, SP.opt.tempo || 1)); while (rest > 0) { const d = Math.min(0.033, rest); schritt(d); rest -= d; if (!S || S.ende) break; }
+        let rest = roh * Math.min(MAX_TEMPO, Math.max(1, SP.opt.tempo || 1)); while (rest > 0) { const d = Math.min(0.033, rest); schritt(d); rest -= d; if (!S || S.ende) break; }
         anz += roh; if (anz > 0.1 && S) { anz = 0; anzeige(); if (S && S.pad != null && S.tuerme.has(S.pad)) turmBlatt(); } }
       if (S) zeichnen(); }
     else if (!$('menue').hidden && tab === 'spielen') vorschau();
