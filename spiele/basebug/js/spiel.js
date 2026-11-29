@@ -31,11 +31,18 @@ function turmSymbol(c, a, cx, cy, s) {
 }
 function zeichneTurm(c, a, cx, cy, s, lv, opt = {}) {
   const k = 'turm_' + a, y = cy - (opt.rueck ? s * 0.06 : 0);
+  /* Evolution: leuchtender Kranz, der sich langsam dreht */
+  if (opt.evo) { const t = opt.zeit || 0, r = s * 0.56;
+    c.save(); c.globalAlpha = 0.3 + (reduziert ? 0 : 0.12 * Math.sin(t * 4)); kreis(c, cx, cy, r, GP.gelb); c.globalAlpha = 1;
+    c.translate(cx, cy); if (!reduziert) c.rotate(t * 0.8); c.strokeStyle = GP.orange; c.lineWidth = Math.max(2, s * 0.06); c.setLineDash([s * 0.14, s * 0.1]);
+    c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); c.restore(); }
   if (svgFertig(k)) c.drawImage(IMG[k], cx - s / 2, y - s / 2, s, s); else rr(c, cx - s / 2, cy - s / 2, s, s, s * 0.3, F[TUERME[a].farbe]);
   if (opt.eis) { c.globalAlpha = 0.55; kreis(c, cx, cy + s * 0.03, s * 0.4, GP.tuerkis); c.globalAlpha = 1; }
   if (lv) { const pw = s * 0.11, gap = s * 0.04, gesamt = lv * pw + (lv - 1) * gap; rr(c, cx - gesamt / 2 - 4, cy + s * 0.42, gesamt + 8, s * 0.13, s * 0.065, F.flaeche, F.linie, 1);
-    for (let i = 0; i < lv; i++) rr(c, cx - gesamt / 2 + i * (pw + gap), cy + s * 0.445, pw, s * 0.08, s * 0.04, i >= 3 || opt.spez ? GP.orange : GP.tinte); }
-  if (opt.spez) { kreis(c, cx + s * 0.36, cy - s * 0.36, s * 0.11, GP.orange); }
+    for (let i = 0; i < lv; i++) rr(c, cx - gesamt / 2 + i * (pw + gap), cy + s * 0.445, pw, s * 0.08, s * 0.04, opt.evo ? GP.gelb : i >= 3 ? GP.orange : GP.tinte); }
+  if (opt.evo) { const sx = cx + s * 0.38, sy = cy - s * 0.38, rs = s * 0.15; c.beginPath();
+    for (let i = 0; i < 10; i++) { const w = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? rs * 0.45 : rs; c.lineTo(sx + Math.cos(w) * q, sy + Math.sin(w) * q); }
+    c.closePath(); c.fillStyle = GP.gelb; c.fill(); c.strokeStyle = GP.tinte; c.lineWidth = 1.5; c.stroke(); }
 }
 
 /* ---------- Spielfeld ---------- */
@@ -59,8 +66,20 @@ addEventListener('resize', () => { if (!$('spiel').hidden) groesse(); });
 const gruppe = (b) => b.art === 'luft' ? 'luft' : 'boden';
 let S = null;
 const B = (k) => (S && S.boni[k]) || 0;
-const spezAktiv = (t) => t.lv >= 4 || B('t_' + t.a + '_spez') > 0;
-const preis = (k) => Math.max(1, Math.round(k * Math.max(0.5, 1 - B('rabatt') / 100)));
+/* Turmstufen gelten je Turmart (über Aufstiegskarten), Evolution ebenso */
+const tlv = (a) => (S && S.tlv && S.tlv[a]) || 1;
+const istEvo = (a) => !!(S && S.evo && S.evo[a]);
+const stufenListe = (a, lv) => TURM_STUFEN[a].slice(0, Math.max(0, lv - 1));
+const stufenSumme = (a, k, lv = tlv(a)) => stufenListe(a, lv).reduce((s, x) => s + (x[k] || 0), 0);
+const stufenFaktor = (a, k, lv = tlv(a)) => stufenListe(a, lv).reduce((s, x) => s * (1 + (x[k] || 0) / 100), 1);
+const spezAktiv = (t) => stufenListe(t.a, t.lv || tlv(t.a)).some((x) => x.spez);
+const kosten = (id) => TUERME[id].s;
+/* Strom: Obergrenze und Ladeleistung pro Sekunde */
+function stromMax() { return STROM.max + B('smax') + (hatBuch('katalog') ? bv('katalog', 'smax') : 0) + (istEvo('mine') ? 3 : 0); }
+function stromRate() { let r = STROM.laden * (1 + B('sladen') / 100); const gen = generatorLeistung();
+  for (const t of S.tuerme.values()) if (t.a === 'mine') r += gen; return r; }
+const generatorLeistung = () => (STROM.gen * stufenFaktor('mine', 'gen') * (istEvo('mine') ? 2 : 1) + B('t_mine_extra')) * (hatBuch('zinseszins') ? 1 + bv('zinseszins', 'gen') / 100 : 1);
+function stromDazu(n) { const vor = S.strom; S.strom = Math.min(stromMax(), S.strom + n); S.geladen += S.strom - vor; }
 
 function levelInfo(L, hf) {
   if (hf != null) return { L: (hf + 1) * 10, wellen: 20, hf, mult: HAERTE.mult, kap: hf };
@@ -69,17 +88,17 @@ function levelInfo(L, hf) {
 function starteLevel(info) {
   const hw = heldWerte(), h = HELDEN[SP.held], b = ausrBonus();
   const hp = Math.round((FESTUNG_HP + b.netzteil) * (1 + kontoWert('festung') / 100));
-  S = { info, welle: 1, gold: 120 + kontoWert('startgold'), kaffeeMax: KAFFEE_MAX + kontoWert('kaffee'), reroll: NEU_ZIEHEN.gratis + kontoWert('reroll'), rerollBezahlt: 0, hp, hpMax: hp, hpBasis: hp, tuerme: new Map(), bugs: [], schuesse: [], effekte: [], partikel: [], feuer: [], laeuft: false, spawn: [], pause: false, ende: false,
+  S = { info, welle: 1, strom: STROM.start + kontoWert('startstrom'), geladen: 0, verbaut: 0, tlv: {}, evo: {}, evoT: {}, kaffeeMax: KAFFEE_MAX + kontoWert('kaffee'), reroll: NEU_ZIEHEN.gratis + kontoWert('reroll'), rerollBezahlt: 0, hp, hpMax: hp, hpBasis: hp, tuerme: new Map(), bugs: [], schuesse: [], effekte: [], partikel: [], feuer: [], laeuft: false, spawn: [], pause: false, ende: false,
     boni: {}, zahl: {}, ep: 0, stufe: 1, aufstiege: 0, pad: null, bauWahl: null, schiebe: null, kills: 0, t: 0, frierT: 0, wackel: 0,
     beute: { bits: 0, items: [] }, kaffee: 1, schaden: false, faehigGenutzt: false, maxTuerme: 0, tempo3: SP.opt.tempo >= 3, turmBonus: 1 + b.kopfhoerer / 100,
     held: { id: SP.held, atk: hw.atk, rate: hw.rate, krit: hw.krit, cdMax: h.f.cd, cd: 5, schild: 0, turbo: 0, sudo: 0, frost: 0, feuer: 0, schuss: 0 } };
   S.aufstiege = kontoWert('aufstieg'); S.boni = ausrBoni(); S.buch = {}; for (const art of ['off', 'def']) { const id = SP.buchAn[art]; if (id && SP.buchR[id] != null && buchFrei(id)) S.buch[id] = SP.buchR[id]; }
   const bw = (id, k) => BUECHER[id].v[k][S.buch[id]];
   S.kaffeeHeil = KAFFEE_HEIL;
-  if ('katalog' in S.buch) S.boni.rabatt = B('rabatt') + bw('katalog', 'rabatt');
   if ('bollwerk' in S.buch) S.boni.hpmax = B('hpmax') + bw('bollwerk', 'hp');
   if ('wartung' in S.buch) S.boni.regen = B('regen') + bw('wartung', 'regen');
-  if ('startkapital' in S.buch) S.gold += bw('startkapital', 'gold');
+  if ('startkapital' in S.buch) S.strom += bw('startkapital', 'strom');
+  S.strom = Math.min(S.strom, stromMax());
   if ('kochbuch' in S.buch) { S.kaffeeMax += bw('kochbuch', 'tasse'); S.kaffeeHeil = bw('kochbuch', 'heil') / 100; } S.ausr = { ...S.boni }; S.set = aktivesSet();
   if (B('hpmax')) { S.hpMax = Math.round(S.hpBasis * (1 + B('hpmax') / 100)); S.hp = S.hpMax; }
   S.karte = karteBauen(info); PADS = []; S.padIdx = new Array(W * 12).fill(-1);
@@ -89,17 +108,24 @@ function starteLevel(info) {
   const fb = $('faehig-bild').getContext('2d'); fb.clearRect(0, 0, 56, 56); bild(fb, h.bild, 0, 0, 56); $('faehig-name').textContent = h.f.n;
   $('faehig-tipp').innerHTML = `<b>${h.f.n}</b>${h.f.t}<br><span>Abklingzeit ${h.f.cd} s. Lädt während der Wellen.</span>`;
   $('s-level').textContent = info.hf != null ? 'HÄRTETEST ' + (info.hf + 1) : 'LEVEL ' + info.L;
-  tempoZeigen(); autoZeigen(); groesse(); blattZu(); leisteZeigen(); anzeige(); boniZeigen();
+  stromAlt = ''; tempoZeigen(); autoZeigen(); groesse(); blattZu(); leisteZeigen(); anzeige(); boniZeigen();
 }
 function anzeige() { if (!S) return;
   $('s-welle').textContent = 'Welle ' + Math.min(S.welle, S.info.wellen) + '/' + S.info.wellen + (S.welle % 5 === 0 ? ' | Boss' : '');
-  $('s-gold').textContent = Math.floor(S.gold); $('s-hp').textContent = Math.max(0, Math.ceil(S.hp));
+  stromZeigen(); $('s-hp').textContent = Math.max(0, Math.ceil(S.hp));
   $('start').disabled = S.laeuft; $('start').textContent = S.laeuft ? 'Welle läuft ...' : S.autoT > 0 && SP.opt.auto ? 'Nächste Welle in ' + Math.ceil(S.autoT) + ' s' : (S.welle % 5 === 0 ? 'Boss-Welle ' : 'Welle ') + S.welle + ' starten';
   const h = S.held, cdm = cdMax(); $('faehig-cd').style.height = (h.cd > 0 ? Math.min(1, h.cd / cdm) * 100 : 0) + '%'; $('faehig').classList.toggle('bereit', h.cd <= 0 && S.laeuft);
   const af = $('aufstieg'), offen = S.aufstiege > 0 && !S.ende; if (af.hidden === offen) af.hidden = !offen;
   if (offen) { $('aufstieg-n').textContent = S.aufstiege; af.setAttribute('aria-label', 'Aufstieg: ' + S.aufstiege + ' Verbesserung' + (S.aufstiege > 1 ? 'en' : '') + ' wählen'); }
-  leisteGold(); if (S.bauWahl) bauTipp();
+  if (S.bauWahl) bauTipp();
   const z = epZiel(S.stufe); $('xp-i').style.width = Math.min(100, S.ep / z * 100) + '%'; $('xp-t').textContent = 'Stufe ' + S.stufe + ' | ' + Math.floor(S.ep) + '/' + z + ' EP'; }
+/* Strom-Anzeige: wird auch jedes Bild aufgerufen, ändert das DOM aber nur bei neuem Wert */
+let stromAlt = '';
+function stromZeigen() { if (!S) return; const m = stromMax(), n = Math.floor(S.strom), k = n + '/' + m;
+  $('s-strom-i').style.width = Math.min(100, S.strom / m * 100) + '%';
+  if (k === stromAlt) return; stromAlt = k; $('s-strom').textContent = k; $('s-strom-p').classList.toggle('voll', S.strom >= m);
+  $('s-strom-p').title = 'Strom ' + k + ' | lädt ' + stromRate().toFixed(2).replace('.', ',') + '/s während der Wellen'; leisteStrom();
+  if (S.bauWahl) bauTipp(); if (!$('blatt-bau').hidden) bauBlatt(); }
 const cdMax = () => S.held.cdMax * Math.max(0.3, 1 - B('cd') / 100);
 function tempoZeigen() { $('tempo').textContent = SP.opt.tempo + 'x'; }
 $('tempo').onclick = () => { SP.opt.tempo = SP.opt.tempo % MAX_TEMPO + 1; if (SP.opt.tempo < 3 && S) S.tempo3 = false; tempoZeigen(); speichern(); };
@@ -110,7 +136,7 @@ function starteWelle() {
   if (S.laeuft || S.ende) return; S.laeuft = true; if (!S.tuerme.has(S.pad)) blattZu();
   const w = S.welle, L = S.info.L, boss = w % 5 === 0, hf = S.info.hf != null;
   const pool = ['bug']; for (const id of ['motte', 'wurm', 'kaefer', 'virus', 'schild']) if (hf || L >= GEGNER[id].ab) pool.push(id);
-  let n = Math.min(28, 6 + w + Math.floor(L / 3)); if (boss) n = Math.ceil(n / 2);
+  let n = Math.round(Math.min(28, 6 + w + Math.floor(L / 3)) * WELLEN_LAENGE); if (boss) n = Math.ceil(n / 2);
   const liste = [];
   for (let i = 0; i < n; i++) liste.push(Math.random() < 0.4 ? 'bug' : pool[Math.random() * pool.length | 0]);
   if (boss) liste.push(bossFuer(w));
@@ -130,7 +156,7 @@ function erzeuge(id, x, y, eltern) {
   const hp = id === 'ente' ? 1 : gg.hp * fh;
   const tempoPfad = pfad ? Math.min(1.6, Math.sqrt(S.karte.laenge[S.karte.wege.indexOf(pfad)] / 13)) : 1;
   S.bugs.push({ id, art: gg.art, x, y, wx: x, hp, max: hp, hpAnz: hp, schild: id === 'schild' ? hp * 0.5 : 0,
-    atk: gg.atk * fa * (gg.boss ? BOSSMULT[w] || 1 : 1), v: gg.v * (1 + L * 0.008), gr: gg.gr, gold: gg.gold * (1 + 0.05 * (L - 1)),
+    atk: gg.atk * fa * (gg.boss ? BOSSMULT[w] || 1 : 1), v: gg.v * (1 + L * 0.008), gr: gg.gr,
     pfad, wi, off, tempoPfad, lahm: 0, stop: 0, phase: Math.random() * 6, t: 0, ft: 0, ft2: 0, dir: Math.random() < 0.5 ? -1 : 1, unten: false, beiss: 0, treffT: 0, gift: 0, giftT: 0 });
   if (gg.boss) S.effekte.push({ t: 1.8, art: 'ansage', text: 'BOSS: ' + gg.n });
 }
@@ -139,10 +165,12 @@ function erzeuge(id, x, y, eltern) {
 const buchFuer = (turm) => S && S.buch && Object.keys(S.buch).find((b) => BUECHER[b].turm === turm);
 const hatBuch = (id) => !!(S && S.buch && id in S.buch);
 const bv = (id, k) => BUECHER[id].v[k][S.buch[id]];
-function turmWerte(t) { const a = TUERME[t.a], l = t.lv, s = S.held.sudo > 0 ? 2 : 1;
-  let rw = a.rw ? a.rw + B('rw') + 0.15 * (l - 1) : 0; if (t.a === 'flak') rw += B('t_flak_extra');
-  let atk = a.atk * S.turmBonus * (1 + B('tatk') / 100) * (1 + B('t_' + t.a + '_atk') / 100) * Math.pow(WACHS.turm, l - 1) * s;
-  let rate = a.rate * (1 + B('trate') / 100) * (1 + 0.1 * (l - 1)) * s;
+/* Werte eines Turms. t.lv/t.evo dürfen fehlen (dann gelten Stufe und Evolution der Turmart im Level). */
+function turmWerte(t) { const a = TUERME[t.a], l = t.lv || tlv(t.a), evo = t.evo != null ? t.evo : istEvo(t.a), s = S.held.sudo > 0 ? 2 : 1;
+  let rw = a.rw ? a.rw + B('rw') + stufenSumme(t.a, 'rw', l) : 0; if (t.a === 'flak') rw += B('t_flak_extra');
+  let atk = a.atk * S.turmBonus * (1 + B('tatk') / 100) * (1 + B('t_' + t.a + '_atk') / 100) * stufenFaktor(t.a, 'atk', l) * s;
+  let rate = a.rate * (1 + B('trate') / 100) * stufenFaktor(t.a, 'rate', l) * s;
+  if (evo) { if (t.a === 'pfeil') atk *= 2.5; if (t.a === 'kanone') { atk *= 1.8; rw += 1; } if (t.a === 'flak') atk *= 1.5; }
   if (t.a === 'pfeil' && hatBuch('scharf')) { rw = GANZE_KARTE; rate *= 1 + bv('scharf', 'rate') / 100; atk *= 1 + bv('scharf', 'atk') / 100; }
   if (t.a === 'flak' && hatBuch('radar')) { rw = GANZE_KARTE; atk *= 1 + bv('radar', 'atk') / 100; }
   if (t.a === 'laser' && hatBuch('orbital')) { rw = GANZE_KARTE; atk *= 1 + bv('orbital', 'atk') / 100; }
@@ -167,11 +195,13 @@ function partikel(x, y, n, f, v = 2) { if (reduziert) return; for (let i = 0; i 
 function schritt(dt) {
   S.t += dt; const h = S.held;
   if (S.laeuft) { S.zeit += dt; while (S.spawn.length && S.spawn[0].t <= S.zeit) erzeuge(S.spawn.shift().a); }
+  if (S.laeuft) stromDazu(stromRate() * dt);
+  stromZeigen();
   if (S.laeuft && h.cd > 0) h.cd -= dt;
   for (const k of ['schild', 'turbo', 'sudo', 'frost', 'schuss']) if (h[k] > 0) h[k] -= dt;
   if (S.frierT > 0) S.frierT -= dt; if (S.wackel > 0) S.wackel -= dt;
   if (B('regen') && S.laeuft) S.hp = Math.min(S.hpMax, S.hp + B('regen') * dt);
-  const lahmF = Math.max(0.15, 0.5 - B('t_frost_extra') / 100);
+  const lahmF = Math.max(0.15, 0.5 - (B('t_frost_extra') + stufenSumme('frost', 'lahm')) / 100);
   /* Bugs */
   for (const b of S.bugs) {
     b.phase += dt * 8; b.t += dt; b.lahm -= dt; b.stop -= dt; b.treffT -= dt; b.hpAnz += (b.hp - b.hpAnz) * Math.min(1, dt * 10);
@@ -207,20 +237,29 @@ function schritt(dt) {
   /* Türme */
   for (const t of S.tuerme.values()) {
     const a = TUERME[t.a]; t.rueck = Math.max(0, (t.rueck || 0) - dt); if (!a.rw) continue; t.strahl = null; if (S.frierT > 0) continue;
-    const w = turmWerte(t), p = PADS[t.p], tx = p.x + 0.5, ty = p.y + 0.5, sp = spezAktiv(t); t.cd -= dt;
-    if (t.a === 'laser') { const z = ziel(tx, ty, w.rw, a.ziele); t.strahl = z; if (!z) continue;
+    const w = turmWerte(t), p = PADS[t.p], tx = p.x + 0.5, ty = p.y + 0.5, sp = spezAktiv(t), evo = istEvo(t.a); t.cd -= dt;
+    if (t.a === 'laser') { const ziele = [], aus = new Set();
+      for (let i = 0; i < (evo ? 3 : 1); i++) { const z = ziel(tx, ty, w.rw, a.ziele, aus); if (!z) break; ziele.push(z); aus.add(z); }
+      t.strahl = ziele.length ? ziele : null; if (!ziele.length) continue;
       const brand = B('t_laser_extra');
-      if (sp) { const dx = z.x - tx, dy = z.y - ty, l = Math.hypot(dx, dy) || 1;
-        for (const b of S.bugs) { if (b.unten) continue; const q = ((b.x - tx) * dx + (b.y - ty) * dy) / l; if (q < 0 || q > w.rw) continue;
-          if (Math.abs((b.x - tx) * dy - (b.y - ty) * dx) / l < 0.4) { schaden(b, w.atk * w.rate * dt, 'turm'); if (brand) { b.gift = Math.max(b.gift, w.atk * brand / 100); b.giftT = 3; } } } }
-      else { schaden(z, w.atk * w.rate * dt, 'turm'); if (brand) { z.gift = Math.max(z.gift, w.atk * brand / 100); z.giftT = 3; } } continue; }
+      for (const z of ziele) {
+        if (sp) { const dx = z.x - tx, dy = z.y - ty, l = Math.hypot(dx, dy) || 1;
+          for (const b of S.bugs) { if (b.unten) continue; const q = ((b.x - tx) * dx + (b.y - ty) * dy) / l; if (q < 0 || q > w.rw) continue;
+            if (Math.abs((b.x - tx) * dy - (b.y - ty) * dx) / l < 0.4) { schaden(b, w.atk * w.rate * dt, 'turm'); if (brand) { b.gift = Math.max(b.gift, w.atk * brand / 100); b.giftT = 3; } } } }
+        else { schaden(z, w.atk * w.rate * dt, 'turm'); if (brand) { z.gift = Math.max(z.gift, w.atk * brand / 100); z.giftT = 3; } } }
+      continue; }
     if (t.cd > 0) continue; const z = ziel(tx, ty, w.rw, a.ziele); if (!z) continue; t.cd = 1 / w.rate; t.rueck = 0.12;
-    if (t.a === 'blitz') { kette({ x: tx, y: ty }, z, w.atk, (sp ? 5 : 3) + B('t_blitz_extra') + (hatBuch('tesla') ? bv('tesla', 'spr') : 0), a.ziele, 'turm', hatBuch('tesla') ? bv('tesla', 'weite') : 1.8); continue; }
-    const fl = t.a === 'kanone' ? a.fl + B('t_kanone_extra') + (hatBuch('artillerie') ? bv('artillerie', 'fl') : 0) : (t.a === 'flak' && sp ? 0.8 : 0);
-    S.schuesse.push({ x: tx, y: ty - 0.2, z, atk: w.atk, fl, flZiele: a.ziele, frost: t.a === 'frost', eiszeit: t.a === 'frost' && hatBuch('eiszeit'), eis: t.a === 'frost' && sp, gift: t.a === 'pfeil' ? B('t_pfeil_extra') : 0,
-      brand: t.a === 'kanone' && sp, v: t.a === 'kanone' ? 6 : 10, a: t.a, spur: [] });
-    if (t.a === 'pfeil' && sp) { const z2 = ziel(tx, ty, w.rw, a.ziele, new Set([z])); if (z2) S.schuesse.push({ x: tx, y: ty - 0.2, z: z2, atk: w.atk, v: 10, a: 'pfeil', gift: B('t_pfeil_extra'), spur: [] }); }
+    if (t.a === 'blitz') { kette({ x: tx, y: ty }, z, w.atk, (sp ? 5 : 3) + B('t_blitz_extra') + stufenSumme('blitz', 'kette') + (hatBuch('tesla') ? bv('tesla', 'spr') : 0), a.ziele, 'turm', hatBuch('tesla') ? bv('tesla', 'weite') : 1.8); continue; }
+    let fl = t.a === 'kanone' ? a.fl + B('t_kanone_extra') + stufenSumme('kanone', 'fl') + (hatBuch('artillerie') ? bv('artillerie', 'fl') : 0) : (t.a === 'flak' && sp ? 0.8 : 0);
+    if (t.a === 'kanone' && evo) fl *= 2;
+    const schuss = (zz) => S.schuesse.push({ x: tx, y: ty - 0.2, z: zz, atk: w.atk, fl, flZiele: a.ziele, frost: t.a === 'frost', eiszeit: t.a === 'frost' && hatBuch('eiszeit'), eis: t.a === 'frost' && sp,
+      gift: t.a === 'pfeil' ? B('t_pfeil_extra') : 0, brand: t.a === 'kanone' && sp, v: t.a === 'kanone' ? 6 : 10, a: t.a, evo, spur: [] });
+    schuss(z);
+    /* weitere Ziele: Schütze mit Doppelschuss (2) oder als Scharfschütze (3), Flak als Abwehrschirm (alle Flieger in Reichweite) */
+    const mehr = t.a === 'pfeil' ? (evo ? 2 : sp ? 1 : 0) : t.a === 'flak' && evo ? 7 : 0;
+    if (mehr) { const aus = new Set([z]); for (let i = 0; i < mehr; i++) { const z2 = ziel(tx, ty, w.rw, a.ziele, aus); if (!z2) break; aus.add(z2); schuss(z2); } }
   }
+  evoWirkung(dt);
   /* Geschosse */
   for (const s of S.schuesse) { const dx = s.z.x - s.x, dy = s.z.y - s.y, d = Math.hypot(dx, dy); const q = s.held ? 'held' : 'turm';
     if (d < 0.2 || (s.z.hp <= 0 && d < 0.6) || s.z.weg) { s.weg = true;
@@ -247,6 +286,19 @@ function schritt(dt) {
   else if (S.laeuft && !S.spawn.length && !S.bugs.length && !S.ende) welleFertig();
   if (S.autoT > 0 && !S.laeuft) { S.autoT -= dt; if (S.autoT <= 0 && SP.opt.auto) starteWelle(); }
 }
+/* Flächenwirkung evolvierter Türme: einmal je Turmart, solange eine Welle läuft und Bugs da sind */
+function evoWirkung(dt) {
+  if (!S.laeuft || S.frierT > 0) return;
+  for (const a of ['frost', 'blitz']) { if (!istEvo(a)) continue;
+    let turm = null; for (const t of S.tuerme.values()) if (t.a === a) { turm = t; break; } if (!turm) continue;
+    S.evoT[a] = (S.evoT[a] ?? EVOS[a].cd) - dt; if (S.evoT[a] > 0) continue;
+    const ziele = S.bugs.filter((b) => b.hp > 0 && !b.unten && b.id !== 'ente'); if (!ziele.length) { S.evoT[a] = 0; continue; }
+    S.evoT[a] = EVOS[a].cd;
+    if (a === 'frost') { for (const b of ziele) { b.stop = Math.max(b.stop, 1.5); b.lahm = Math.max(b.lahm, 3); }
+      S.effekte.push({ t: 0.7, art: 'eis' }); S.effekte.push({ t: 1.2, art: 'ansage', text: 'Permafrost!', hell: true }); ton('faehig'); }
+    if (a === 'blitz') { const w = turmWerte(turm); ziele.sort((x, y) => y.y - x.y);
+      for (const b of ziele.slice(0, 8)) { schaden(b, w.atk * 3, 'turm'); S.effekte.push({ x: b.x + (Math.random() - 0.5), y: -0.5, x2: b.x, y2: b.y, t: 0.3, art: 'blitz' }); partikel(b.x, b.y, 5, F.akzent, 2.5); }
+      S.effekte.push({ t: 0.25, art: 'licht' }); S.wackel = 0.2; ton('treffer'); } } }
 /* Bugs folgen dem Weg von Wegpunkt zu Wegpunkt (Feldmitte + eigener kleiner Versatz) */
 function pfadSchritt(b, s) {
   for (let n = 0; s > 0 && n < 8; n++) { const p = b.pfad[b.wi]; if (!p) { b.y += s; return; }
@@ -254,11 +306,10 @@ function pfadSchritt(b, s) {
     if (d <= s) { b.x = tx; b.y = ty; s -= d; b.wi++; } else { b.x += dx / d * s; b.y += dy / d * s; s = 0; } } }
 function besiegt(b) {
   b.tot = true; const gg = GEGNER[b.id], L = S.info.L, w = S.welle;
-  const gd = Math.round(b.gold * (1 + B('gold') / 100)); S.gold += gd; S.kills++;
-  stat('kills'); stat('gold', gd); if (b.art === 'luft') stat('kills_luft');
+  S.kills++;
+  stat('kills'); if (b.art === 'luft') stat('kills_luft');
   if (gg.boss) stat('bosse'); if (b.id === 'ente') { stat('enten'); erfolg('ente'); ton('quak'); }
   SP.gesehen.gegner[b.id] = 1;
-  S.effekte.push({ x: b.x, y: b.y, t: 0.7, art: 'gold', w: gd });
   partikel(b.x, b.y, gg.boss ? 24 : 8, b.id === 'virus' || gg.boss ? F.akzent : F.text, gg.boss ? 4 : 2.2);
   /* Erfahrung */
   S.ep += (EP[b.id] || 1) * (1 + B('xp') / 100);
@@ -299,34 +350,37 @@ $('faehig').onclick = faehigkeit;
 /* ---------- Aufstieg mit Verbesserungen ---------- */
 function rollSelten() { const sum = SELTEN.reduce((a, s) => a + s.w, 0) ; let x = Math.random() * sum;
   for (let i = 0; i < SELTEN.length; i++) { x -= SELTEN[i].w; if (x < 0) return i; } return 0; }
+const KARTEN_MAX = 3;
+/* Angebot beim Aufstieg: höchstens drei Karten. Turmstufen nur für freigeschaltete Türme,
+   Evolution erst ab Stufe 5 und nur bei epischem oder legendärem Zug. */
 function angebote() {
-  const typen = [...new Set([...S.tuerme.values()].map((t) => t.a))], out = [], ids = new Set(), anzahl = 3 + kontoWert('karten');
-  for (let g2 = 0; out.length < anzahl && g2 < 200; g2++) {
+  const gebaut = new Set([...S.tuerme.values()].map((t) => t.a)), out = [], ids = new Set();
+  for (let g2 = 0; out.length < KARTEN_MAX && g2 < 200; g2++) {
     const r = rollSelten(), pool = [];
-    for (const u of UPGRADES) if (r >= (u.minR || 0) && !(u.max && B(u.id) >= u.max) && !((u.id === 'heal' || u.id === 'regen') && S.hp >= S.hpMax * 0.9 && u.id === 'heal')) pool.push({ ...u, key: u.id, w: 1 });
-    for (const a of typen) { const tn = TUERME[a].n;
-      pool.push({ ...TURM_ATK, n: TURM_ATK.n.replace('{t}', tn), z: TURM_ATK.z.replace('{t}', tn), key: 't_' + a + '_atk', turm: a, w: 1.4 });
-      if (r >= 1 && !B('t_' + a + '_spez')) pool.push({ n: tn + ': Geheimtechnik', z: 'Spezialfähigkeit sofort: ' + TUERME[a].spez, v: [1, 1, 1, 1], key: 't_' + a + '_spez', turm: a, einmal: true, spez: true, w: 1.2 });
-      const x = TURM_EXTRA[a]; if (r >= 2 && !(x.max && B('t_' + a + '_extra') >= x.max)) pool.push({ ...x, n: tn + ': ' + x.n, key: 't_' + a + '_extra', turm: a, w: 1.5 });
+    for (const u of UPGRADES) if (r >= (u.minR || 0) && !(u.max && B(u.id) >= u.max) && !(u.id === 'heal' && S.hp >= S.hpMax * 0.9)) pool.push({ ...u, key: u.id, w: 1 });
+    for (const a in TUERME) { if (!turmFrei(a)) continue; const tn = TUERME[a].n, lv = tlv(a), da = gebaut.has(a);
+      if (lv < TURM_MAX) pool.push({ n: tn + ' | Stufe ' + (lv + 1), z: stufeText(a, lv + 1), key: 'stufe_' + a, turm: a, stufe: lv + 1, fest: STUFE_SELTEN[lv - 1], w: da ? 2.2 : 0.6 });
+      else if (!istEvo(a) && r >= 2) pool.push({ n: 'Evolution: ' + EVOS[a].n, z: EVOS[a].t, key: 'evo_' + a, turm: a, evo: true, fest: 3, w: da ? 4 : 1 });
+      const x = TURM_EXTRA[a]; if (da && r >= 2 && !(x.max && B('t_' + a + '_extra') >= x.max)) pool.push({ ...x, n: tn + ': ' + x.n, key: 't_' + a + '_extra', turm: a, w: 1.2 });
     }
-    const frei = pool.filter((p) => !ids.has(p.key) && p.v[r] > 0); if (!frei.length) continue;
+    const frei = pool.filter((p) => !ids.has(p.key) && (p.fest != null || p.v[r] > 0)); if (!frei.length) continue;
     let sum = frei.reduce((s, p) => s + p.w, 0), x = Math.random() * sum, c = frei[0];
     for (const p of frei) { x -= p.w; if (x < 0) { c = p; break; } }
-    ids.add(c.key); out.push({ ...c, r, wert: c.v[r] });
+    ids.add(c.key); out.push({ ...c, r: c.fest != null ? c.fest : r, wert: c.fest != null ? 0 : c.v[r] });
   }
   return out;
 }
 const fz = (v, e, neg) => (neg ? '-' : '+') + (Math.round(v * 100) / 100).toLocaleString('de-DE') + (e ? ' ' + e : '');
 /* Bild auf der Karte: für welche Einheit gilt die Verbesserung? */
 function kartenBild(k) {
-  if (k.turm) return svg('turm_' + k.turm, 40);
+  if (k.turm) return k.evo ? `<span class="evo-bild">${svg('turm_' + k.turm, 40)}</span>` : svg('turm_' + k.turm, 40);
   const f = FUER[k.key] || '';
   if (f === 'HELD') return `<canvas data-b="held:${S.held.id}" width="80" height="80" style="width:36px;height:36px"></canvas>`;
   if (/TÜRME/.test(f)) { const typen = [...new Set([...S.tuerme.values()].map((t) => t.a))];
     return `<span class="bild-gruppe">${(typen.length ? typen : TURM_START).slice(0, 4).map((a) => svg('turm_' + a, 22)).join('')}</span>`; }
   if (f === 'FESTUNG') return svg('sym_hp', 36);
   if (f === 'ERFAHRUNG') return svg('sym_xp', 36);
-  return svg('sym_gold', 36);
+  return svg('sym_strom', 36);
 }
 /* Aufstieg: der Spieler öffnet die Auswahl selbst (Knopf oder L). Das Angebot bleibt bis zur Wahl gleich,
    „Später wählen“ zieht also keine neuen Karten. */
@@ -337,11 +391,14 @@ function aufstiegZeigen(neuZiehen) {
   $('wahl-et').textContent = 'AUFSTIEG | STUFE ' + (S.stufe - S.aufstiege + 1) + (S.aufstiege > 1 ? ' | NOCH ' + (S.aufstiege - 1) + ' DANACH' : '');
   $('wahl-h').textContent = 'Verbesserung wählen';
   for (const k of S.angebot) {
-    const vor = B(k.key), n = S.zahl[k.key] || 0, b = document.createElement('button'); b.className = 'karte-wahl s' + k.r;
-    const wertZeile = k.spez ? 'Dauerhaft für dieses Level' : k.einmal ? k.z + ': ' + fz(k.wert, k.e) :
+    const vor = B(k.key), n = S.zahl[k.key] || 0, b = document.createElement('button'); b.className = 'karte-wahl s' + k.r + (k.evo ? ' evo' : '');
+    const anzahl = [...S.tuerme.values()].filter((t) => t.a === k.turm).length;
+    const wertZeile = k.stufe ? `<span class="alt">Stufe ${k.stufe - 1}</span> -> <b class="neu">Stufe ${k.stufe}</b>: ${k.z}`
+      : k.evo ? k.z : k.einmal ? k.z + ': ' + fz(k.wert, k.e) :
       `${k.z}: ${vor ? '<span class="alt">' + fz(vor, k.e, k.neg) + '</span>' : '0'} -> <b class="neu">${fz(vor + k.wert, k.e, k.neg)}</b>`;
-    const fuer = k.turm ? TUERME[k.turm].n.toUpperCase() : FUER[k.key] || '';
-    b.innerHTML = `<span class="karte-bild">${kartenBild(k)}</span><span class="karte-text"><span class="seltenheit">${SELTEN[k.r].n}${fuer ? ' | ' + fuer : ''}</span><b>${k.n}</b><span>${k.spez ? k.z : wertZeile}</span>${k.spez ? '<span>' + wertZeile + '</span>' : ''}${n ? `<span class="stapel">${n}x gewählt</span>` : ''}</span>`;
+    const fuer = k.evo ? 'EVOLUTION' : k.turm ? TUERME[k.turm].n.toUpperCase() : FUER[k.key] || '';
+    const hinweis = k.stufe || k.evo ? `<span class="stapel">${anzahl ? 'Gilt für ' + (anzahl > 1 ? 'alle ' + anzahl + ' gebauten' : 'den gebauten') + ' und alle neuen' : 'Noch keiner gebaut | gilt für alle neuen'}</span>` : n ? `<span class="stapel">${n}x gewählt</span>` : '';
+    b.innerHTML = `<span class="karte-bild">${kartenBild(k)}</span><span class="karte-text"><span class="seltenheit">${SELTEN[k.r].n}${fuer ? ' | ' + fuer : ''}</span><b>${k.n}</b><span>${wertZeile}</span>${hinweis}</span>`;
     b.onclick = () => { waehle(k); S.aufstiege--; S.angebot = null; ton('klick'); boniZeigen();
       if (S.aufstiege > 0) aufstiegZeigen(); else $('ov-wahl').hidden = true; anzeige(); };
     w.appendChild(b);
@@ -369,10 +426,13 @@ function boniZeigen() { if (!S) return;
     const n = S.zahl[k] || 0, a = S.ausr[k] ? ' | davon Ausrüstung ' + (Math.round(S.ausr[k] * 100) / 100).toLocaleString('de-DE') : '';
     return `<span class="chip" title="${txt}${a}"><b>${boniName(k)}</b>${n ? ' ' + n + 'x' : ''}<i>${txt}</i></span>`; };
   const set = S.set ? `<span class="chip set" title="${SETS[S.set].t}"><b>Set ${SETS[S.set].n}</b><i>${SETS[S.set].t}</i></span>` : '';
-  const html = set + l.map(chip).join('');
+  const stufen = Object.keys(TUERME).filter((a) => tlv(a) > 1 || istEvo(a));
+  const stufeChip = (a) => `<span class="chip${istEvo(a) ? ' set' : ''}" title="${TUERME[a].n} Stufe ${tlv(a)}${istEvo(a) ? ' | ' + EVOS[a].t : ''}"><b>${istEvo(a) ? EVOS[a].n : TUERME[a].n}</b> St. ${tlv(a)}<i>${istEvo(a) ? 'Evolution' : stufeText(a, tlv(a))}</i></span>`;
+  const html = set + stufen.map(stufeChip).join('') + l.map(chip).join('');
   $('boni').innerHTML = html || '<span class="leer">Noch keine Boni. Aufstiege bringen Verbesserungen.</span>';
-  const gruppen = { HELD: [], 'TÜRME': [], FESTUNG: [], 'GOLD UND ERFAHRUNG': [] };
-  for (const [k, w] of l) { const f = /^t_/.test(k) ? 'TÜRME' : FUER[k] === 'HELD' ? 'HELD' : FUER[k] === 'FESTUNG' ? 'FESTUNG' : /TÜRME/.test(FUER[k] || '') ? 'TÜRME' : 'GOLD UND ERFAHRUNG';
+  const gruppen = { HELD: [], 'TÜRME': [], FESTUNG: [], 'STROM UND ERFAHRUNG': [] };
+  for (const a of stufen) gruppen['TÜRME'].push(`<span class="mini-chip${istEvo(a) ? ' set' : ''}" title="${istEvo(a) ? EVOS[a].t : stufeText(a, tlv(a))}">${svg('turm_' + a, 16)}<b>${istEvo(a) ? EVOS[a].n : TUERME[a].n}</b> <i>St. ${tlv(a)}</i></span>`);
+  for (const [k, w] of l) { const f = /^t_/.test(k) ? 'TÜRME' : FUER[k] === 'HELD' ? 'HELD' : FUER[k] === 'FESTUNG' ? 'FESTUNG' : /TÜRME/.test(FUER[k] || '') ? 'TÜRME' : 'STROM UND ERFAHRUNG';
     const m = k.match(/^t_(\w+)_(atk|spez|extra)$/), wert = m ? (m[2] === 'spez' ? 'aktiv' : m[2] === 'atk' ? '+' + w + ' %' : (TURM_EXTRA[m[1]].e ? '+' + w + ' %' : '+' + w)) : bonusText(k, w).replace(/^.*? ([+-][^ ]+( %)?)$/, '$1');
     const n = S.zahl[k] || 0, tip = m ? boniName(k) : bonusText(k, w);
     gruppen[f].push(`<span class="mini-chip" title="${tip}">${m ? svg('turm_' + m[1], 16) : ''}<b>${boniName(k).replace(/^.*?: /, m ? '' : '')}</b> <i>${wert}</i>${n > 1 ? `<em>${n}x</em>` : ''}</span>`); }
@@ -380,8 +440,15 @@ function boniZeigen() { if (!S) return;
     (Object.entries(gruppen).filter(([, a]) => a.length).map(([n, a]) => `<div class="bgruppe"><span class="etikett">${n}</span><div class="mini-chips">${a.join('')}</div></div>`).join('') || '<p class="leer">Noch keine Boni. Aufstiege bringen Verbesserungen.</p>'); }
 function waehle(k) {
   S.zahl[k.key] = (S.zahl[k.key] || 0) + 1;
+  if (k.stufe || k.evo) { const a = k.turm;
+    if (k.stufe) { S.tlv[a] = k.stufe; stat('ausgebaut'); if (k.stufe >= TURM_MAX) erfolg('stufe5');
+      S.effekte.push({ t: 1.4, art: 'ansage', text: TUERME[a].n + ': Stufe ' + k.stufe, hell: true }); }
+    else { S.evo[a] = true; stat('evos'); erfolg('evo'); S.evoT[a] = 2;
+      S.effekte.push({ t: 1.8, art: 'ansage', text: 'Evolution: ' + EVOS[a].n + '!', hell: true }); S.wackel = 0.25; vib([40, 30, 80]); }
+    for (const t of S.tuerme.values()) if (t.a === a) { const p = PADS[t.p]; S.effekte.push({ x: p.x + 0.5, y: p.y + 0.5, t: 0.5, art: 'bau' }); partikel(p.x + 0.5, p.y + 0.5, k.evo ? 22 : 12, k.evo ? GP.orange : F.akzent, k.evo ? 3 : 2); }
+    ton(k.evo ? 'sieg' : 'bau'); leisteZeigen(); if (S.pad != null && S.tuerme.has(S.pad)) turmBlatt(); stromAlt = ''; return; }
   if (k.key === 'heal') { S.hp = Math.min(S.hpMax, S.hp + S.hpMax * k.wert / 100); return; }
-  if (k.key === 'spende') { S.gold += k.wert; return; }
+  if (k.key === 'spende') { stromDazu(k.wert); return; }
   S.boni[k.key] = B(k.key) + k.wert;
   if (k.key === 'hpmax') { const neu = Math.round(S.hpBasis * (1 + B('hpmax') / 100)); S.hp += neu - S.hpMax; S.hpMax = neu; }
 }
@@ -390,17 +457,18 @@ function welleFertig() {
   S.laeuft = false; stat('wellen');
   if (S.info.hf != null && S.welle >= 11) erfolg('b11');
   if (S.welle >= S.info.wellen) { S.ende = true; levelEnde(true); return; }
-  let bonus = 15 + S.welle * 3, z = 0;
-  for (const t of S.tuerme.values()) if (t.a === 'mine') { bonus += (TUERME.mine.gold * (1 + 0.6 * (t.lv - 1)) + B('t_mine_extra')) * (hatBuch('zinseszins') ? 1 + bv('zinseszins', 'gold') / 100 : 1); if (spezAktiv(t)) z += 0.05; }
-  bonus += Math.floor(S.gold * z); bonus = Math.round(bonus); S.gold += bonus; stat('gold', bonus); S.welle++;
-  if (Math.floor(S.gold) === 42) erfolg('g42');
-  S.effekte.push({ t: 1.6, art: 'ansage', text: 'Welle ' + (S.welle - 1) + ' geschafft | +' + bonus + ' Gold', hell: true });
+  /* Strom-Schub nach der Welle, Generatoren mit Überladung (Stufe 4) geben je +1 */
+  let schub = STROM.welle; for (const t of S.tuerme.values()) if (t.a === 'mine' && spezAktiv(t)) schub++;
+  const vor = S.strom; stromDazu(schub); const plus = Math.round((S.strom - vor) * 10) / 10;
+  stat('strom', Math.round(S.geladen)); S.geladen = 0; S.welle++;
+  S.effekte.push({ t: 1.6, art: 'ansage', text: 'Welle ' + (S.welle - 1) + ' geschafft' + (plus > 0 ? ' | +' + String(plus).replace('.', ',') + ' Strom' : ''), hell: true });
   ton('muenze'); anzeige(); speichern();
   if (SP.opt.auto) S.autoT = 2.5;
 }
 function levelEnde(sieg) {
   blattZu(); $('ov-wahl').hidden = true; const info = S.info, L = info.L, hf = info.hf; let st = 0, bits = 0, extra = [];
   if (S.beute.bits) bitsDazu(S.beute.bits);
+  if (S.geladen) { stat('strom', Math.round(S.geladen)); S.geladen = 0; }
   if (sieg) {
     stat('siege'); const q = S.hp / S.hpMax; st = q >= 0.7 ? 3 : q >= 0.35 ? 2 : 1;
     if (hf != null) { const erst = !SP.herausf[hf]; stat('hf'); erfolg('haerte'); SP.herausf[hf] = 1;
@@ -452,16 +520,21 @@ cv.addEventListener('pointerleave', () => { if (S && !zug) S.hover = null; });
 function leisteZeigen() { if (!S) return; const n = $('turmleiste'); n.innerHTML = '';
   for (const id in TUERME) { const t = TUERME[id], frei = turmFrei(id), b = document.createElement('button');
     b.className = 'leiste-turm' + (S.bauWahl === id ? ' gewaehlt' : '') + (frei ? '' : ' gesperrt'); b.dataset.t = id;
-    b.innerHTML = `${svg('turm_' + id, 40)}<span class="k">${frei ? '<i class="sym">' + svg('sym_gold', 12) + '</i>' + preis(t.k) : 'St. ' + turmAb(id)}</span>`;
-    b.setAttribute('aria-label', frei ? t.n + ', ' + preis(t.k) + ' Gold. Auf ein Feld ziehen oder antippen.' : t.n + ', ab Spielerstufe ' + turmAb(id));
+    const lv = tlv(id), stufe = frei && (lv > 1 || istEvo(id)) ? `<i class="lv${istEvo(id) ? ' evo' : ''}">${istEvo(id) ? 'EVO' : lv}</i>` : '';
+    b.innerHTML = `${svg('turm_' + id, 40)}${stufe}<span class="k">${frei ? '<i class="sym">' + svg('sym_strom', 12) + '</i>' + kosten(id) : 'St. ' + turmAb(id)}</span>`;
+    b.setAttribute('aria-label', frei ? t.n + ', Stufe ' + lv + ', ' + kosten(id) + ' Strom. Auf ein Feld ziehen oder antippen.' : t.n + ', ab Spielerstufe ' + turmAb(id));
     b.title = frei ? t.n + ' | ' + t.info : t.n + ' | ab Spielerstufe ' + turmAb(id);
     if (frei) b.addEventListener('pointerdown', (e) => zugStart(e, id));
     n.appendChild(b); }
-  leisteGold(); bauTipp(); }
-function leisteGold() { if (!S) return; for (const b of $('turmleiste').children) { if (b.classList.contains('gesperrt')) continue; b.classList.toggle('zu-teuer', S.gold < preis(TUERME[b.dataset.t].k)); } }
+  leisteStrom(); bauTipp(); }
+function leisteStrom() { if (!S) return; for (const b of $('turmleiste').children) { if (b.classList.contains('gesperrt')) continue; b.classList.toggle('zu-teuer', S.strom < kosten(b.dataset.t)); } }
+/* Wie lange es bis zum Bauen noch dauert (nur während einer Welle lädt Strom) */
+function stromWarten(id) { const fehlt = kosten(id) - S.strom; if (fehlt <= 0) return '';
+  if (kosten(id) > stromMax()) return '✗ Mehr als die Strom-Obergrenze.';
+  return '✗ Zu wenig Strom' + (S.laeuft ? ' | noch ca. ' + Math.ceil(fehlt / stromRate()) + ' s' : ' | lädt während der nächsten Welle') + '.'; }
 function bauTipp() { const tp = $('bau-tipp'), id = S && S.bauWahl;
   if (!id) { tp.hidden = true; return; }
-  tp.innerHTML = turmDaten(id) + `<br><span class="hinweis">${S.gold < preis(TUERME[id].k) ? '✗ Zu wenig Gold.' : 'Auf ein freies Feld ziehen oder Feld antippen.'}</span>`; tp.hidden = false; }
+  tp.innerHTML = turmDaten(id) + `<br><span class="hinweis">${stromWarten(id) || 'Auf ein freies Feld ziehen oder Feld antippen.'}</span>`; tp.hidden = false; }
 let zug = null;
 function zugStart(e, id) {
   if (!S || S.ende) return; e.preventDefault();
@@ -482,9 +555,10 @@ function zugEnde() { if (!zug) return; const z = zug; zugAufraeumen();
 function zugAbbruch() { if (zug && S) { S.hover = null; S.bauWahl = null; } zugAufraeumen(); leisteZeigen(); }
 function zugAufraeumen() { if (zug && zug.geist) zug.geist.remove(); zug = null;
   document.removeEventListener('pointermove', zugBewegen); document.removeEventListener('pointerup', zugEnde); document.removeEventListener('pointercancel', zugAbbruch); }
-function bauen(id, i) { const k = preis(TUERME[id].k);
-  if (S.gold < k) { S.effekte.push({ x: PADS[i].x + 0.5, y: PADS[i].y + 0.3, t: 0.9, art: 'text', text: 'Zu wenig Gold' }); ton('treffer'); return; }
-  S.gold -= k; S.tuerme.set(i, { a: id, p: i, lv: 1, cd: 0, wert: k }); S.maxTuerme = Math.max(S.maxTuerme, S.tuerme.size); SP.gesehen.tuerme[id] = 1; stat('gebaut');
+function bauen(id, i) { const k = kosten(id);
+  if (S.strom < k) { S.effekte.push({ x: PADS[i].x + 0.5, y: PADS[i].y + 0.3, t: 0.9, art: 'text', text: 'Zu wenig Strom' }); ton('treffer'); return; }
+  S.strom -= k; S.verbaut += k; if (S.verbaut >= 42) erfolg('g42');
+  S.tuerme.set(i, { a: id, p: i, cd: 0 }); S.maxTuerme = Math.max(S.maxTuerme, S.tuerme.size); SP.gesehen.tuerme[id] = 1; stat('gebaut');
   S.effekte.push({ x: PADS[i].x + 0.5, y: PADS[i].y + 0.5, t: 0.3, art: 'bau' }); partikel(PADS[i].x + 0.5, PADS[i].y + 0.5, 8, F.erfolg, 2); ton('bau');
   S.bauWahl = null; S.hover = null; S.pad = i; leisteZeigen(); turmBlatt(); anzeige(); }
 
@@ -506,15 +580,16 @@ function verschieben(von, nach) {
   S.effekte.push({ x: PADS[nach].x + 0.5, y: PADS[nach].y + 0.5, t: 0.3, art: 'bau' }); ton('bau');
   S.schiebe = null; S.pad = nach; turmBlatt();
 }
-function turmDaten(id) { const t = TUERME[id];
-  if (id === 'mine') return `<b>${t.n}</b> ${t.info}<br>Ertrag ${t.gold} Gold je Welle | Stufe 4: ${t.spez}`;
-  const w = turmWerte({ a: id, lv: 1 });
-  return `<b>${t.n}</b> ${t.info}<br>Atk. ${w.atk.toFixed(0)}${id === 'laser' ? '/s' : ''} | ${id === 'laser' ? 'Dauerstrahl' : 'Rate ' + w.rate.toFixed(1) + '/s'} | Reichw. ${w.rw >= GANZE_KARTE ? 'ganze Karte' : w.rw.toFixed(1)} | Ziele: ${t.ziele.map((z) => z === 'luft' ? 'Luft' : 'Boden').join(' + ')}<br>Stufe 4: ${t.spez}${buchFuer(id) ? '<br><b>Skill-Buch:</b> ' + buchText(buchFuer(id), S.buch[buchFuer(id)]) : ''}`; }
+const zk = (v, n = 2) => (Math.round(v * 10 ** n) / 10 ** n).toLocaleString('de-DE');
+function turmDaten(id) { const t = TUERME[id], kopf = `<b>${istEvo(id) ? EVOS[id].n : t.n}</b> <span class="etikett">STUFE ${tlv(id)} | ${kosten(id)} STROM</span> ${t.info}`;
+  if (id === 'mine') return `${kopf}<br>+${zk(generatorLeistung())} Strom/s je Generator | Stufe 4: ${t.spez}${istEvo(id) ? '<br><b>Evolution:</b> ' + EVOS[id].t : ''}`;
+  const w = turmWerte({ a: id });
+  return `${kopf}<br>Atk. ${w.atk.toFixed(0)}${id === 'laser' ? '/s' : ''} | ${id === 'laser' ? 'Dauerstrahl' : 'Rate ' + w.rate.toFixed(1) + '/s'} | Reichw. ${w.rw >= GANZE_KARTE ? 'ganze Karte' : w.rw.toFixed(1)} | Ziele: ${t.ziele.map((z) => z === 'luft' ? 'Luft' : 'Boden').join(' + ')}<br>${tlv(id) >= 4 ? '<b>Aktiv:</b>' : 'Stufe 4:'} ${t.spez}${istEvo(id) ? '<br><b>Evolution:</b> ' + EVOS[id].t : ''}${buchFuer(id) ? '<br><b>Skill-Buch:</b> ' + buchText(buchFuer(id), S.buch[buchFuer(id)]) : ''}`; }
 function bauBlatt() { $('blatt-turm').hidden = true; const n = $('bauwahl'); n.innerHTML = '';
-  for (const id in TUERME) { const t = TUERME[id], k = preis(t.k), b = document.createElement('button');
+  for (const id in TUERME) { const t = TUERME[id], k = kosten(id), b = document.createElement('button');
     if (!turmFrei(id)) { b.disabled = true; b.className = 'gesperrt-turm'; b.innerHTML = `<span class="ico blur">${svg('turm_' + id, 38)}</span><span class="n">${t.n}</span><span class="k">ab St. ${turmAb(id)}</span>`;
       b.title = 'Wird ab Spielerstufe ' + turmAb(id) + ' freigeschaltet.'; n.appendChild(b); continue; }
-    b.className = S.bauWahl === id ? 'gewaehlt' : ''; b.disabled = S.gold < k;
+    b.className = S.bauWahl === id ? 'gewaehlt' : ''; b.disabled = S.strom < k;
     b.innerHTML = `${svg('turm_' + id, 38)}<span class="n">${t.n}</span><span class="k">${k}</span>`;
     b.onclick = () => { S.bauWahl = id; ton('klick'); bauBlatt(); };
     b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') $('bau-info').innerHTML = turmDaten(id); });
@@ -522,39 +597,33 @@ function bauBlatt() { $('blatt-turm').hidden = true; const n = $('bauwahl'); n.i
     n.appendChild(b); }
   const id = S.bauWahl;
   $('bau-info').innerHTML = id ? turmDaten(id) : 'Turm antippen, um zu sehen, was er kann.';
-  $('bau-ok').hidden = !id; if (id) { const k = preis(TUERME[id].k); $('bau-ok').textContent = 'Bauen | ' + k + ' Gold'; $('bau-ok').disabled = S.gold < k; }
+  $('bau-ok').hidden = !id; if (id) { const k = kosten(id); $('bau-ok').textContent = 'Bauen | ' + k + ' Strom'; $('bau-ok').disabled = S.strom < k; }
   $('blatt-bau').hidden = false; }
-$('bau-ok').onclick = () => { const id = S.bauWahl; if (!id || S.pad == null) return; const k = preis(TUERME[id].k); if (S.gold < k) return;
-  S.gold -= k; S.tuerme.set(S.pad, { a: id, p: S.pad, lv: 1, cd: 0, wert: k }); S.maxTuerme = Math.max(S.maxTuerme, S.tuerme.size); SP.gesehen.tuerme[id] = 1; stat('gebaut');
-  S.effekte.push({ x: PADS[S.pad].x + 0.5, y: PADS[S.pad].y + 0.5, t: 0.3, art: 'bau' }); partikel(PADS[S.pad].x + 0.5, PADS[S.pad].y + 0.5, 8, F.erfolg, 2); ton('bau'); S.bauWahl = null; turmBlatt(); anzeige(); };
-const aufKosten = (t) => preis(Math.round(TUERME[t.a].k * 0.75 * t.lv));
+$('bau-ok').onclick = () => { const id = S.bauWahl; if (!id || S.pad == null || S.strom < kosten(id)) return; bauen(id, S.pad); };
+const verkaufWert = (t) => Math.max(1, Math.floor(kosten(t.a) * STROM.verkauf));
 let infoAuf = false;
 function schnellZeigen(t) {
   const q = $('schnell'); if (!t || S.schiebe != null) { q.hidden = true; return; }
-  const p = PADS[t.p], k = aufKosten(t);
+  const p = PADS[t.p];
   q.hidden = false; const qb = q.offsetWidth / 2 || 90; q.style.left = (cv.offsetLeft + Math.min(W * Z - qb - 2, Math.max(qb + 2, (p.x + 0.5) * Z))) + 'px';
   const oben = p.y > 1.5; q.style.top = (cv.offsetTop + (oben ? p.y * Z - 6 : (p.y + 1) * Z + 6)) + 'px'; q.classList.toggle('unter', !oben);
-  $('q-auf-k').textContent = t.lv >= TURM_MAX ? 'Max' : k; $('q-auf').disabled = t.lv >= TURM_MAX || S.gold < k;
-  $('q-weg-k').textContent = '+' + Math.floor(t.wert * 0.6); $('q-info').setAttribute('aria-pressed', infoAuf);
+  $('q-weg-k').textContent = '+' + verkaufWert(t); $('q-info').setAttribute('aria-pressed', infoAuf);
   q.hidden = false; }
 function turmBlatt() { const t = S.tuerme.get(S.pad); if (!t) return blattZu(); $('blatt-bau').hidden = true; schnellZeigen(t); const a = TUERME[t.a], w = turmWerte(t);
-  $('t-name').textContent = a.n + ' | Stufe ' + t.lv;
-  const nx = t.lv < TURM_MAX ? turmWerte({ a: t.a, lv: t.lv + 1 }) : null;
-  $('t-info').innerHTML = (t.a === 'mine' ? `+${Math.round(a.gold * (1 + 0.6 * (t.lv - 1)) + B('t_mine_extra'))} Gold je Welle.` :
-    `Atk. ${w.atk.toFixed(0)}${nx ? ' <span class="plus">-> ' + nx.atk.toFixed(0) + '</span>' : ''} | Rate ${w.rate.toFixed(1)}/s | Reichw. ${w.rw >= GANZE_KARTE ? 'ganze Karte' : w.rw.toFixed(1)}`) +
-    `<br>${spezAktiv(t) ? '<b>Aktiv:</b>' : '<b>Stufe 4:</b>'} ${a.spez}` + (buchFuer(t.a) ? '<br><b>Skill-Buch:</b> ' + buchText(buchFuer(t.a), S.buch[buchFuer(t.a)]) : '') ;
-  const k = aufKosten(t); $('t-auf').textContent = t.lv >= TURM_MAX ? 'Maximum' : 'Ausbauen ' + k; $('t-auf').disabled = t.lv >= TURM_MAX || S.gold < k;
+  const lv = tlv(t.a), evo = istEvo(t.a);
+  $('t-name').textContent = (evo ? EVOS[t.a].n : a.n) + ' | Stufe ' + lv;
+  const naechst = lv < TURM_MAX ? `<br><b>Stufe ${lv + 1} (Aufstiegskarte):</b> ${stufeText(t.a, lv + 1)}` : evo ? `<br><b>Evolution:</b> ${EVOS[t.a].t}` : `<br><b>Evolution möglich:</b> ${EVOS[t.a].n}. ${EVOS[t.a].t} Kommt als seltene Aufstiegskarte.`;
+  $('t-info').innerHTML = (t.a === 'mine' ? `+${zk(generatorLeistung())} Strom/s während der Wellen.` :
+    `Atk. ${w.atk.toFixed(0)} | Rate ${w.rate.toFixed(1)}/s | Reichw. ${w.rw >= GANZE_KARTE ? 'ganze Karte' : w.rw.toFixed(1)}`) +
+    `<br>${spezAktiv(t) ? '<b>Aktiv:</b>' : '<b>Stufe 4:</b>'} ${a.spez}` + naechst + (buchFuer(t.a) ? '<br><b>Skill-Buch:</b> ' + buchText(buchFuer(t.a), S.buch[buchFuer(t.a)]) : '') ;
   $('t-schieb').setAttribute('aria-pressed', S.schiebe != null);
-  $('t-weg').textContent = 'Verkaufen ' + Math.floor(t.wert * 0.6); $('blatt-turm').hidden = !(BREIT.matches || infoAuf); }
-$('q-auf').onclick = () => $('t-auf').click();
+  $('t-weg').textContent = 'Verkaufen | +' + verkaufWert(t) + ' Strom'; $('blatt-turm').hidden = !(BREIT.matches || infoAuf); }
 $('q-schieb').onclick = () => $('t-schieb').click();
 $('q-weg').onclick = () => $('t-weg').click();
 $('q-info').onclick = () => { infoAuf = !infoAuf; turmBlatt(); };
-$('t-auf').onclick = () => { const t = S.tuerme.get(S.pad); if (!t) return; const k = aufKosten(t); if (t.lv >= TURM_MAX || S.gold < k) return; S.gold -= k; t.wert += k; t.lv++;
-  stat('ausgebaut'); if (t.lv >= 5) erfolg('stufe5'); S.effekte.push({ x: PADS[t.p].x + 0.5, y: PADS[t.p].y + 0.5, t: 0.3, art: 'bau' }); partikel(PADS[t.p].x + 0.5, PADS[t.p].y + 0.5, 10, F.akzent, 2); ton('bau'); turmBlatt(); anzeige(); };
 $('t-schieb').onclick = () => { if (S.pad == null) return; S.schiebe = S.pad; ton('klick'); $('blatt-turm').hidden = true; $('schnell').hidden = true;
   S.effekte.push({ t: 1.8, art: 'ansage', text: 'Ziel-Bauplatz antippen', hell: true }); };
-$('t-weg').onclick = () => { const t = S.tuerme.get(S.pad); if (!t) return; S.gold += Math.floor(t.wert * 0.6); S.tuerme.delete(S.pad); stat('verkauft'); blattZu(); anzeige(); };
+$('t-weg').onclick = () => { const t = S.tuerme.get(S.pad); if (!t) return; S.strom = Math.min(stromMax(), S.strom + verkaufWert(t)); S.tuerme.delete(S.pad); stat('verkauft'); blattZu(); anzeige(); };
 $('start').onclick = starteWelle;
 function autoZeigen() { $('auto').setAttribute('aria-pressed', !!SP.opt.auto); }
 $('auto').onclick = () => { SP.opt.auto = !SP.opt.auto; autoZeigen(); speichern(); ton('klick'); if (SP.opt.auto && S && !S.laeuft && S.welle > 1) S.autoT = 1; };
@@ -625,10 +694,11 @@ function zeichnen() {
     g.strokeStyle = F.akzent; g.setLineDash([5, 5]); g.lineWidth = 1.5; g.beginPath(); g.arc((rwP.x + 0.5) * Z, (rwP.y + 0.5) * Z, rw * Z, 0, 7); g.stroke(); g.setLineDash([]); }
   for (const f of S.feuer) { g.globalAlpha = Math.min(0.8, f.t * 0.5); kreis(g, f.x * Z, f.y * Z, 0.65 * Z, F.aprikose); g.globalAlpha = 1; }
   for (const t of S.tuerme.values()) { const p = PADS[t.p], ts = Z * 0.9;
-    zeichneTurm(g, t.a, (p.x + 0.5) * Z, (p.y + 0.5) * Z, ts, t.lv, { eis: S.frierT > 0, rueck: t.rueck > 0, spez: B('t_' + t.a + '_spez') > 0 && t.lv < 4 });
+    zeichneTurm(g, t.a, (p.x + 0.5) * Z, (p.y + 0.5) * Z, ts, tlv(t.a), { eis: S.frierT > 0, rueck: t.rueck > 0, evo: istEvo(t.a), zeit: S.t });
     if (buchFuer(t.a) && svgFertig('sym_buch')) g.drawImage(IMG.sym_buch, p.x * Z + Z * 0.66, p.y * Z - Z * 0.02, Z * 0.34, Z * 0.34);
     if (S.pad === t.p || S.schiebe === t.p) rr(g, p.x * Z + 1, p.y * Z + 1, Z - 2, Z - 2, Z * 0.25, null, F.akzent, 2.5);
-    if (t.strahl && t.strahl.hp > 0) { g.strokeStyle = F.akzent; g.lineCap = 'round'; g.lineWidth = spezAktiv(t) ? 5 : 3; g.globalAlpha = 0.85; g.beginPath(); g.moveTo((p.x + 0.5) * Z, (p.y + 0.2) * Z); g.lineTo(t.strahl.x * Z, t.strahl.y * Z); g.stroke(); g.globalAlpha = 1; g.lineCap = 'butt'; } }
+    if (t.strahl) for (const z of t.strahl) { if (z.hp <= 0) continue; g.strokeStyle = istEvo('laser') ? GP.orange : F.akzent; g.lineCap = 'round'; g.lineWidth = spezAktiv(t) ? 5 : 3; g.globalAlpha = 0.85;
+      g.beginPath(); g.moveTo((p.x + 0.5) * Z, (p.y + 0.2) * Z); g.lineTo(z.x * Z, z.y * Z); g.stroke(); g.globalAlpha = 1; g.lineCap = 'butt'; } }
   for (const b of S.bugs) if (b.art !== 'luft') zeichneBug(b);
   for (const b of S.bugs) if (b.art === 'luft') zeichneBug(b);
   for (const s of S.schuesse) { const r = s.a === 'kanone' ? Z * 0.13 : s.held ? Z * 0.1 : Z * 0.075, f = s.frost ? F.eisblau : s.a === 'kanone' ? F.text : F.akzent;
@@ -640,7 +710,7 @@ function zeichnen() {
     if (e.art === 'boom') { const k = 1 - e.t / 0.8, r = (e.r || 0.5) * Z * (0.3 + k); g.globalAlpha = e.t * 1.5; g.strokeStyle = F.akzent; g.lineWidth = 3; g.beginPath(); g.arc(e.x * Z, e.y * Z, r, 0, 7); g.stroke(); g.globalAlpha = 1; }
     if (e.art === 'blitz') { g.strokeStyle = F.akzent; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); g.moveTo(e.x * Z, e.y * Z);
       g.lineTo((e.x * 2 + e.x2) / 3 * Z + 5, (e.y * 2 + e.y2) / 3 * Z - 4); g.lineTo((e.x + e.x2 * 2) / 3 * Z - 5, (e.y + e.y2 * 2) / 3 * Z + 4); g.lineTo(e.x2 * Z, e.y2 * Z); g.stroke(); }
-    if (e.art === 'gold') { g.globalAlpha = Math.min(1, e.t * 2); text('+' + e.w, e.x * Z, (e.y - (0.7 - e.t) * 0.8) * Z, Math.round(Z * 0.28), F.nebentext, true); g.globalAlpha = 1; }
+    if (e.art === 'eis') { g.fillStyle = GP.tuerkis; g.globalAlpha = reduziert ? 0.15 : e.t * 0.45; g.fillRect(0, 0, W * Z, WAND * Z); g.globalAlpha = 1; }
     if (e.art === 'text') { g.globalAlpha = Math.min(1, e.t * 2); text(e.text, e.x * Z, (e.y - (1 - e.t) * 0.6) * Z, Math.round(Z * 0.34), F.akzent); g.globalAlpha = 1; }
     if (e.art === 'treffer') { g.globalAlpha = Math.min(1, e.t * 2); kreis(g, e.x * Z, WAND * Z + Z * 0.2, Z * 0.35, F.fehler); g.globalAlpha = 1; }
     if (e.art === 'bau') { const r = Z * 0.55 * (1 + (0.3 - e.t)); g.globalAlpha = e.t * 3; rr(g, e.x * Z - r, e.y * Z - r, r * 2, r * 2, r * 0.4, null, F.erfolg, 2.5); g.globalAlpha = 1; }
@@ -669,7 +739,6 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'l') aufstiegZeigen();
   else if (+k >= 1 && +k <= MAX_TEMPO) { SP.opt.tempo = +k; if (+k < 3) S.tempo3 = false; tempoZeigen(); speichern(); }
   else if (k === 'p') $('pause').click();
-  else if (k === 'u' && S.tuerme.has(S.pad)) $('t-auf').click();
   else if (k === 'v' && S.tuerme.has(S.pad)) $('t-schieb').click();
   else if ((k === 'delete' || k === 'backspace') && S.tuerme.has(S.pad)) $('t-weg').click();
   else if (k === 'h' || k === '?') $('hilfe').click();

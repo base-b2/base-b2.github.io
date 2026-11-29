@@ -45,7 +45,7 @@
 <header class="hud-oben" id="s-kopf">
 <div class="hud-reihe">
 <div class="hud-pille hud-level"><span class="etikett" id="s-level">LEVEL 1</span><b id="s-welle">Welle 1/10</b></div>
-<span class="pille gold" title="Gold"><i class="sym" data-sym="sym_gold"></i><span id="s-gold">100</span></span>
+<span class="pille strom" id="s-strom-p" title="Strom"><i class="sym" data-sym="sym_strom"></i><span id="s-strom">7/10</span><i class="strom-balken" aria-hidden="true"><i id="s-strom-i"></i></i></span>
 <span class="pille hp" title="Festung"><i class="sym" data-sym="sym_hp"></i><span id="s-hp">100</span></span>
 <div class="rechts">
 <button class="ikon" id="hilfe" aria-label="Tastenkürzel">?</button>
@@ -59,7 +59,6 @@
 <main class="buehne" id="buehne">
 <canvas class="feld" id="feld" aria-label="Spielfeld"></canvas>
 <div class="schnell" id="schnell" hidden role="toolbar" aria-label="Turm">
-<button id="q-auf" title="Ausbauen (U)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6,14 12,8 18,14"/><line x1="12" y1="8" x2="12" y2="20"/></svg><span id="q-auf-k"></span></button>
 <button id="q-schieb" title="Verschieben (V)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5,9 2,12 5,15"/><polyline points="19,9 22,12 19,15"/><polyline points="9,5 12,2 15,5"/><polyline points="9,19 12,22 15,19"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg><span>Zug</span></button>
 <button id="q-weg" title="Verkaufen (Entf)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4,7 20,7"/><path d="M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span id="q-weg-k"></span></button>
 <button id="q-info" class="nur-schmal" title="Infos" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16"/><circle cx="12" cy="8" r=".6" fill="currentColor"/></svg><span>Info</span></button>
@@ -73,7 +72,7 @@
 <div class="blatt" id="blatt-turm" hidden>
 <div class="blatt-kopf"><b id="t-name"></b><button class="zu" data-zu aria-label="Schließen">x</button></div>
 <p class="turminfo" id="t-info"></p>
-<div class="reihe"><button class="prim" id="t-auf">Ausbauen</button><button id="t-schieb" aria-pressed="false">Verschieben</button><button id="t-weg">Verkaufen</button></div>
+<div class="reihe"><button id="t-schieb" aria-pressed="false">Verschieben</button><button id="t-weg">Verkaufen</button></div>
 </div>
 </main>
 <div class="hud-unten" id="s-unten">
@@ -89,7 +88,7 @@
 </div>
 <div class="boni" id="boni" aria-label="Aktive Verbesserungen"></div>
 <aside class="seite" id="seite" aria-label="Bauen und Infos">
-<div id="seite-blatt"><div class="platzhalter"><div class="etikett">BAUEN</div><p>Turm aus der Leiste unten auf ein freies Feld ziehen oder Turm anklicken und dann ein Feld. Gebaute Türme anklicken zum Ausbauen, Verschieben oder Verkaufen.</p></div></div>
+<div id="seite-blatt"><div class="platzhalter"><div class="etikett">BAUEN</div><p>Turm aus der Leiste unten auf ein freies Feld ziehen oder Turm anklicken und dann ein Feld. Gebaute Türme anklicken zum Verschieben oder Verkaufen. Strom lädt während der Wellen, Turmstufen gibt es über Aufstiegskarten.</p></div></div>
 <div class="etikett" style="margin-top:16px">AKTIVE BONI</div>
 <div id="boni-seite" class="boni-liste"></div>
 <p class="leer tipp-tasten">Tastenkürzel: <b>?</b> drücken.</p>
@@ -125,7 +124,7 @@
 <table class="werte tasten">
 <tr><th><kbd>Leertaste</kbd></th><td>Welle starten</td></tr><tr><th><kbd>F</kbd></th><td>Spezialfähigkeit</td></tr><tr><th><kbd>K</kbd></th><td>Kaffee trinken</td></tr>
 <tr><th><kbd>L</kbd></th><td>Aufstieg: Verbesserung wählen</td></tr><tr><th><kbd>A</kbd></th><td>Auto-Start an/aus</td></tr><tr><th><kbd>1</kbd> bis <kbd>5</kbd></th><td>Tempo, beim Aufstieg: Karte wählen</td></tr>
-<tr><th><kbd>U</kbd></th><td>Gewählten Turm ausbauen</td></tr><tr><th><kbd>V</kbd></th><td>Gewählten Turm verschieben</td></tr><tr><th><kbd>Entf</kbd></th><td>Gewählten Turm verkaufen</td></tr>
+<tr><th><kbd>V</kbd></th><td>Gewählten Turm verschieben</td></tr><tr><th><kbd>Entf</kbd></th><td>Gewählten Turm verkaufen</td></tr>
 <tr><th><kbd>P</kbd></th><td>Pause</td></tr><tr><th><kbd>Esc</kbd></th><td>Auswahl aufheben, sonst Pause</td></tr><tr><th><kbd>?</kbd></th><td>Diese Hilfe</td></tr>
 </table><button class="knopf" id="hilfe-zu">Verstanden</button></div></div>
 <div class="ueberlagerung" id="ov-opt" hidden><div class="karte">

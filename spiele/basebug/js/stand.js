@@ -246,9 +246,8 @@ function turmAb(id) { if (TURM_START.includes(id)) return 1; for (const st in KO
 const turmFrei = (id) => SP.konto.st >= turmAb(id);
 function kontoText(b, ohneItem) { const t = [];
   if (b.turm) t.push('Neuer Turm: ' + TUERME[b.turm].n);
-  if (b.startgold) t.push('Start-Gold +' + b.startgold);
+  if (b.startstrom) t.push('Start-Strom +' + b.startstrom);
   if (b.kaffee) t.push('Kaffee-Vorrat +' + b.kaffee);
-  if (b.karten) t.push('4. Karte beim Aufstieg');
   if (b.reroll) t.push('Karten neu ziehen: +1 gratis pro Level');
   if (b.bitsPlus) t.push('Bits aus Leveln +' + b.bitsPlus + ' %');
   if (b.festung) t.push('Festung +' + b.festung + ' % HP');

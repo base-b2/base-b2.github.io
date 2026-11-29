@@ -16,7 +16,7 @@ button:focus-visible{outline:2px solid var(--bb-text);outline-offset:2px}
 .bm-q{fill:var(--bb-text)} .bm-c{fill:var(--bb-akzent)}
 .rechts{margin-left:auto;display:flex;gap:6px;align-items:center}
 .pille{font-family:var(--bb-font-mono);font-weight:700;font-size:15px;padding:4px 10px;border-radius:999px;background:var(--bb-eisblau);white-space:nowrap;display:inline-flex;gap:6px;align-items:center}
-.pille.gold{background:var(--bb-aprikose)} .pille.hp{background:var(--bb-lavendel)}
+.pille.strom{background:var(--bb-aprikose)} .pille.hp{background:var(--bb-lavendel)}
 .bitsym{display:inline-block;width:10px;height:10px;background:var(--bb-akzent)}
 .ikon{width:44px;height:44px;border:1px solid var(--bb-linie);background:var(--bb-flaeche);border-radius:8px;display:grid;place-items:center;flex:none}
 .ikon:disabled{opacity:.35}
@@ -237,7 +237,7 @@ canvas.feld{border-radius:16px}
 /* Moderne Symbole und Seltenheitsfarben */
 .sym{display:inline-flex;width:18px;height:18px} .sym svg{width:18px;height:18px}
 .pille{background:var(--bb-flaeche);border:1px solid var(--bb-linie);border-radius:999px;padding:4px 12px 4px 6px}
-.pille.gold,.pille.hp{background:var(--bb-flaeche)}
+.pille.strom,.pille.hp{background:var(--bb-flaeche)}
 .ico{display:inline-flex;align-items:center;justify-content:center;flex:none}
 .ico svg{display:block}
 .slot,.item,.item-gross{border-radius:14px;border-width:2px}
@@ -280,7 +280,6 @@ canvas.feld{border-radius:16px}
 .schnell.unter::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:var(--bb-text)}
 .schnell button{min-width:48px;min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--bb-grund);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px 6px;font-family:var(--bb-font-mono);font-size:11px;font-weight:700}
 .schnell button:hover:not(:disabled){background:rgba(255,255,255,.15)}
-.schnell #q-auf:not(:disabled){background:var(--bb-akzent);color:var(--bb-akzent-text)}
 .schnell button:disabled{opacity:.4}
 .schnell button[aria-pressed="true"]{background:rgba(255,255,255,.2)}
 @media (min-width:1000px){.nur-schmal{display:none!important}}
@@ -373,3 +372,54 @@ canvas.feld{border-radius:16px}
 .leiste-turm{flex:1 0 46px;width:auto;max-width:72px}
 .leiste-turm svg{width:36px;height:36px}
 .schnell::after{display:none}
+
+/* ---------- Strom ---------- */
+.pille.strom{position:relative;overflow:hidden;padding-bottom:6px}
+.strom-balken{position:absolute;left:8px;right:8px;bottom:2px;height:3px;border-radius:2px;background:rgba(28,46,74,.15)}
+.strom-balken i{display:block;height:100%;width:0;border-radius:2px;background:#F2B705;transition:width .2s linear}
+.pille.strom.voll .strom-balken i{background:#3FB984}
+.pille.strom.voll{box-shadow:0 0 0 2px #3FB984 inset}
+.leiste-turm{position:relative}
+.leiste-turm .lv{position:absolute;top:3px;right:4px;font-style:normal;font-family:var(--bb-font-mono);font-size:10px;font-weight:700;line-height:1;padding:2px 4px;border-radius:6px;background:#1C2E4A;color:#fff}
+.leiste-turm .lv.evo{background:#F29E4C;color:#1C2E4A}
+
+/* ---------- Evolutionskarte ---------- */
+.wahl .karte-wahl.evo{background:linear-gradient(135deg,rgba(247,201,72,.28),rgba(242,158,76,.22));border:2px solid #F29E4C;box-shadow:0 0 0 3px rgba(247,201,72,.35)}
+.karte-wahl .evo-bild{display:flex;border-radius:50%;box-shadow:0 0 0 3px #F7C948,0 0 14px 4px rgba(242,158,76,.7);animation:evo-glanz 1.6s ease-in-out infinite alternate}
+@keyframes evo-glanz{from{box-shadow:0 0 0 3px #F7C948,0 0 6px 2px rgba(242,158,76,.5)}to{box-shadow:0 0 0 3px #F29E4C,0 0 18px 6px rgba(247,201,72,.8)}}
+
+/* ---------- Fusions-Werkbank ---------- */
+.werkbank{margin-top:12px;padding:12px 12px 4px;border-radius:14px;background:var(--bb-flaeche);border:1px solid var(--bb-linie);text-align:left}
+.werkbank .etikett{display:flex;align-items:center;gap:6px}
+.werkbank .etikett svg{width:16px;height:16px}
+.werkbank .r0{--rf:#A9AEBB} .werkbank .r1{--rf:#4C8DF2} .werkbank .r2{--rf:#8E6CF2} .werkbank .r3{--rf:#F29E4C}
+.fus-zeile{display:flex;align-items:center;gap:8px;padding:10px 6px;margin:0 -6px;border-top:1px solid var(--bb-linie);flex-wrap:wrap;border-radius:10px}
+.fus-zeile:first-of-type{border-top:0}
+.fus-teile{display:flex;gap:4px}
+.fus-teil,.fus-ziel{position:relative;flex:none;width:42px;height:48px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:var(--bb-grund);border:2px solid var(--rf)}
+.fus-teil i,.fus-ziel i{font-style:normal;font-family:var(--bb-font-mono);font-size:10px;font-weight:700;color:var(--bb-nebentext)}
+.fus-ziel{border-style:dashed;opacity:.75}
+.fus-ziel i{color:var(--rf);font-size:12px}
+.fus-pfeil{font-size:18px;color:var(--bb-nebentext);transition:opacity .2s}
+.fus-text{flex:1;min-width:110px}
+.fus-text b{display:block;font-size:15px}
+.fus-text p{margin:0;font-size:13px;color:var(--bb-nebentext)}
+.fus-r{color:var(--rf);font-weight:700}
+.fus-alle{margin:8px 0 4px}
+.fus-zeile.laeuft .fus-teil{transition:transform .6s cubic-bezier(.55,0,.8,.3),opacity .6s ease-in;transform:translate(var(--dx),var(--dy)) scale(.25) rotate(30deg);opacity:0}
+.fus-zeile.laeuft .fus-pfeil{opacity:0}
+.fus-zeile.laeuft:not(.fertig) .fus-ziel{animation:fus-lade .6s ease-in forwards}
+@keyframes fus-lade{0%{transform:scale(1)}70%{transform:scale(.9) rotate(-4deg)}100%{transform:scale(1.12);opacity:1;box-shadow:0 0 0 6px var(--rf)}}
+.fus-ziel.fertig{border-style:solid;opacity:1;animation:fus-pop .65s cubic-bezier(.2,1.7,.4,1)}
+.fus-ziel.fertig::before{content:"";position:absolute;inset:-4px;border-radius:14px;background:radial-gradient(circle,var(--rf) 0,transparent 70%);opacity:0;animation:fus-licht .9s ease-out;pointer-events:none;z-index:-1}
+.fus-ziel.fertig::after{content:"";position:absolute;inset:-6px;border-radius:14px;border:3px solid var(--rf);opacity:0;animation:fus-ring .9s ease-out;pointer-events:none}
+.fus-zeile.fertig{animation:fus-blitz .9s ease-out}
+.fus-zeile.fertig .fus-text b{animation:fus-pop .5s cubic-bezier(.2,1.7,.4,1)}
+@keyframes fus-pop{0%{transform:scale(.3)}100%{transform:scale(1)}}
+@keyframes fus-ring{0%{opacity:1;transform:scale(.7)}100%{opacity:0;transform:scale(1.9)}}
+@keyframes fus-licht{0%{opacity:.9;transform:scale(.5)}100%{opacity:0;transform:scale(2.6)}}
+@keyframes fus-blitz{0%{background:color-mix(in srgb,var(--rf) 35%,transparent)}100%{background:transparent}}
+@media (prefers-reduced-motion:reduce){
+  .fus-zeile.laeuft .fus-teil{transition:none}
+  .fus-zeile.laeuft:not(.fertig) .fus-ziel,.fus-ziel.fertig,.fus-ziel.fertig::before,.fus-ziel.fertig::after,.fus-zeile.fertig,.fus-zeile.fertig .fus-text b,.karte-wahl .evo-bild{animation:none}
+}

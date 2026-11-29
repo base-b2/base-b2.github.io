@@ -112,7 +112,7 @@ function tabAusruestung() {
   s += `<div class="etikett" style="margin-top:12px">SETS</div><div class="sets">` + Object.entries(SETS).map(([id, st]) => { const n = l.filter((i) => i.set === id).length;
     return `<div class="set-zeile ${akt === id ? 'aktiv' : ''}"><b>${st.n}</b> <span class="etikett">${n} / 4${akt === id ? ' | AKTIV' : ''}</span><p>${st.t}</p></div>`; }).join('') + '</div>';
   const fg = fusionsGruppen();
-  if (fg.length) s += `<button class="knopf" data-akt="fusionliste">${IK.fusion}Fusionieren möglich | ${fg.length}</button>`;
+  if (fg.length) s += werkbank(fg);
   s += `<div class="etikett" style="margin-top:16px">INVENTAR | ${SP.items.length} TEILE</div><p class="leer">${FUSION_ANZAHL} gleiche Teile (gleicher Platz, gleiche Seltenheit) lassen sich zur nächsten Seltenheit fusionieren.</p>`;
   if (!SP.items.length) return s + '<p class="leer">Noch leer. Bosse, Gummienten und jedes fünfte Level lassen Ausrüstung fallen.</p>';
   const angelegt = new Set(Object.values(SP.angelegt));
@@ -121,6 +121,38 @@ function tabAusruestung() {
     s += `<button class="item r${it.r}" data-akt="item" data-wert="${it.id}" aria-label="${esc(itemName(it))}">${cvs('item:' + it.slot, 36)}<span>St. ${it.lv}</span><i class="set-mark">${SETS[it.set].n}</i>${angelegt.has(it.id) ? '<i class="an-mark">✓</i>' : ''}</button>`;
   return s + '</div>';
 }
+/* Fusions-Werkbank im Ausrüstungs-Tab: drei Teile fliegen zusammen, das neue Teil erscheint an Ort und Stelle */
+const fusTeile = (gr) => [...gr].sort((a, b) => a.lv - b.lv || a.inv - b.inv).slice(0, FUSION_ANZAHL);
+function werkbank(fg) {
+  return `<div class="werkbank"><div class="etikett">${IK.fusion}FUSION | ${fg.length} MÖGLICH</div>` + fg.map((gr, i) => { const r = gr[0].r, sl = gr[0].slot;
+    return `<div class="fus-zeile r${r + 1}" data-fz="${i}">
+      <div class="fus-teile">${fusTeile(gr).map((it) => `<span class="fus-teil r${it.r}">${cvs('item:' + sl, 30)}<i>St. ${it.lv}</i></span>`).join('')}</div>
+      <span class="fus-pfeil" aria-hidden="true">→</span>
+      <span class="fus-ziel r${r + 1}">${cvs('item:' + sl, 30, true)}<i>?</i></span>
+      <div class="fus-text"><b>${SLOTS[sl].n}</b><p>${RAR[r].n} → <span class="fus-r">${RAR[r + 1].n}</span>${gr.length > FUSION_ANZAHL ? ' | ' + gr.length + ' Stück' : ''}</p></div>
+      <button class="knopf-klein" data-akt="fusion" data-wert="${i}">Fusionieren</button></div>`; }).join('') +
+    (fg.length > 1 ? `<button class="knopf2 fus-alle" data-akt="fusionalle">Alle fusionieren</button>` : '') +
+    `<p class="leer">Die schwächsten Teile werden zuerst verwendet, 50 % der investierten Bits gibt es zurück.</p></div>`; }
+let fusLaeuft = false;
+const warte = (ms) => new Promise((ok) => setTimeout(ok, ms));
+async function fusionAnimieren(zeile, gr, bevorzugt) {
+  const ziel = zeile.querySelector('.fus-ziel'), zr = ziel.getBoundingClientRect();
+  for (const t of zeile.querySelectorAll('.fus-teil')) { const r = t.getBoundingClientRect();
+    t.style.setProperty('--dx', (zr.left + zr.width / 2 - r.left - r.width / 2) + 'px'); t.style.setProperty('--dy', (zr.top + zr.height / 2 - r.top - r.height / 2) + 'px'); }
+  for (const b of zeile.querySelectorAll('button')) b.disabled = true;
+  zeile.classList.add('laeuft'); ton('bau');
+  await warte(reduziert ? 0 : 600);
+  const e = fusioniere(gr, bevorzugt);
+  ziel.className = 'fus-ziel r' + e.neu.r + ' fertig'; ziel.innerHTML = cvs('item:' + e.neu.slot, 30) + '<i>St. 1</i>'; malen(ziel);
+  zeile.querySelector('.fus-text').innerHTML = `<b>${esc(itemName(e.neu))}</b><p><span class="fus-r">${RAR[e.neu.r].n}</span> | Set ${SETS[e.neu.set].n}${e.rueck ? ' | +' + e.rueck + ' Bits' : ''}</p>`;
+  zeile.classList.add('fertig'); ton('drop'); vib(40);
+  return e; }
+async function fusionStarten(zeilen, gruppen, bevorzugt) {
+  if (fusLaeuft) return; fusLaeuft = true;
+  try { for (const b of document.querySelectorAll('.werkbank button')) b.disabled = true;
+    for (let i = 0; i < gruppen.length; i++) { if (!zeilen[i] || !zeilen[i].isConnected) continue; await fusionAnimieren(zeilen[i], gruppen[i], bevorzugt); if (i < gruppen.length - 1) await warte(reduziert ? 0 : 180); }
+    erfolg('fusion'); speichern(); await warte(reduziert ? 700 : 1500);
+  } finally { fusLaeuft = false; if (!S) menueZeigen(); } }
 function itemZeigen(id) {
   const it = itemById(id); if (!it) return; const sl = SLOTS[it.slot], an = SP.angelegt[it.slot] === it.id, k = itemKosten(it), max = RAR[it.r].max;
   const fusGr = fusionsGruppen().find((gr) => gr.includes(it));
@@ -142,8 +174,10 @@ function itemZeigen(id) {
     const a = b.dataset.iakt; ton('klick');
     if (a === 'an') SP.angelegt[it.slot] = it.id;
     if (a === 'ab') SP.angelegt[it.slot] = null;
-    if (a === 'fusion') { const { neu, rueck } = fusioniere(fusGr, it); erfolg('fusion'); ton('drop'); itemZeigen(neu.id); menueZeigen();
-      melde('Fusioniert', RAR[neu.r].n + ': ' + itemName(neu) + ' (Set ' + SETS[neu.set].n + ')' + (rueck ? ' | +' + rueck + ' Bits zurück' : '')); return; }
+    if (a === 'fusion') { $('ov-item').hidden = true; tab = 'ausruestung'; menueZeigen();
+      const i = fusionsGruppen().findIndex((gr) => gr.includes(it)), zeile = document.querySelector(`.fus-zeile[data-fz="${i}"]`);
+      if (!zeile) return; zeile.scrollIntoView({ block: 'center', behavior: reduziert ? 'auto' : 'smooth' });
+      setTimeout(() => fusionStarten([zeile], [fusionsGruppen()[i]], it), reduziert ? 0 : 400); return; }
     if (a === 'auf') { if (!bitsWeg(k)) return; it.inv += k; it.lv++; stat('itemauf'); ton('bau'); itemZeigen(id); menueZeigen(); return; }
     if (a === 'zerlegen') { if (b.dataset.sicher !== '1') { b.dataset.sicher = '1'; b.textContent = 'Wirklich zerlegen?'; return; }
       bitsDazu(itemZerlegen(it)); stat('zerlegt'); if (an) SP.angelegt[it.slot] = null; SP.items = SP.items.filter((x) => x.id !== it.id); ton('muenze'); }
@@ -198,9 +232,10 @@ function tabArchiv() {
       [['Atk.', fmt(h.atk) + ' (+10 % je Stufe)'], ['Feuerrate', fmt(h.rate, 2) + '/s'], ['Krit.', Math.round(h.krit * 100) + ' %'], ['Angriff', h.artT], [h.f.n, h.f.t + ' (' + h.f.cd + ' s)'], ['Freischalten', h.preis ? h.preis + ' Bits' : 'von Anfang an']]); }
   if (unter.archiv === 'tuerme') for (const k in TUERME) { const t = TUERME[k], ges = !SP.gesehen.tuerme[k];
     s += eintrag('turm:' + k, ges, t.n, 'TURM', ges ? (turmFrei(k) ? 'Noch nie gebaut.' : 'Ab Spielerstufe ' + turmAb(k) + '.') : t.info,
-      k === 'mine' ? [['Kosten', t.k + ' Gold'], ['Ertrag', t.gold + ' Gold je Welle (+60 % je Stufe)'], ['Stufe 4', t.spez]]
-        : [['Atk.', t.atk + (k === 'laser' ? '/s' : '') + ' (+35 % je Stufe)'], ['Feuerrate', k === 'laser' ? 'Dauerstrahl' : fmt(t.rate, 2) + '/s'], ['Reichweite', fmt(t.rw)], ['Kosten', t.k + ' Gold'],
-          ['Freigeschaltet', 'ab Spielerstufe ' + turmAb(k)], ['Ziele', t.ziele.map((z) => z === 'luft' ? 'Luft' : 'Boden').join(' und ')], ['Stufe 4', t.spez]]); }
+      (k === 'mine' ? [['Kosten', t.s + ' Strom'], ['Ladung', '+' + fmt(STROM.gen, 2) + ' Strom/s je Generator']]
+        : [['Atk.', t.atk + (k === 'laser' ? '/s' : '')], ['Feuerrate', k === 'laser' ? 'Dauerstrahl' : fmt(t.rate, 2) + '/s'], ['Reichweite', fmt(t.rw)], ['Kosten', t.s + ' Strom'],
+          ['Freigeschaltet', 'ab Spielerstufe ' + turmAb(k)], ['Ziele', t.ziele.map((z) => z === 'luft' ? 'Luft' : 'Boden').join(' und ')]])
+        .concat([2, 3, 4, 5].map((st) => ['Stufe ' + st, stufeText(k, st)]), [['Evolution', EVOS[k].n + ': ' + EVOS[k].t]])); }
   if (unter.archiv === 'gegner') { const artN = { boden: 'BODEN', luft: 'LUFT', tunnel: 'UNTERGRUND', spezial: 'SPEZIAL', boss: 'BOSS', ei: 'EASTER EGG' };
     for (const k in GEGNER) { const e = GEGNER[k], ges = !SP.gesehen.gegner[k];
       s += eintrag('gegner:' + k, ges, e.n, ges ? '' : (e.boss ? 'BOSS | ' : '') + artN[e.art], ges ? 'Noch nicht besiegt.' : e.info,
@@ -231,16 +266,8 @@ const AKTION = {
   item: (id) => itemZeigen(+id),
   slotleer: (sl) => { const best = SP.items.filter((i) => i.slot === sl).sort((a, b) => itemWert(b) - itemWert(a))[0];
     if (best) { SP.angelegt[sl] = best.id; menueZeigen(); } else melde('Kein Teil', 'Für ' + SLOTS[sl].n + ' hast du noch nichts gefunden.'); },
-  fusionliste: () => { const fg = fusionsGruppen(); const o = $('ov-item-inhalt');
-    o.innerHTML = `<div class="etikett">FUSION</div><h2>Fusionieren</h2><p>Je ${FUSION_ANZAHL} gleiche Teile werden zu einem Teil der nächsten Seltenheit (Stufe 1). Die schwächsten Teile werden zuerst verwendet, 50 % der investierten Bits gibt es zurück.</p>
-      <div class="liste">${fg.map((gr, i) => `<div class="zeile r${gr[0].r}">${cvs('item:' + gr[0].slot, 36)}<div style="flex:1;text-align:left"><b>${itemName(gr[0])}</b><p>${gr.length} Stück | ${RAR[gr[0].r].n} -> ${RAR[gr[0].r + 1].n}</p></div><button class="knopf-klein" data-fus="${i}">Fusion</button></div>`).join('')}</div>
-      <button class="knopf" data-fus="alle">Alle fusionieren</button><button class="knopf2" data-fus="zu">Schließen</button>`;
-    malen(o); $('ov-item').hidden = false;
-    for (const b of o.querySelectorAll('[data-fus]')) b.onclick = () => { const w = b.dataset.fus;
-      if (w === 'zu') { $('ov-item').hidden = true; return; }
-      const erg = []; if (w === 'alle') { let gr; let n = 0; while ((gr = fusionsGruppen()[0]) && n++ < 50) erg.push(fusioniere(gr)); } else erg.push(fusioniere(fg[+w]));
-      erfolg('fusion'); ton('drop'); $('ov-item').hidden = true; menueZeigen();
-      melde('Fusioniert', erg.map((e) => RAR[e.neu.r].n + ': ' + itemName(e.neu)).join(' | ')); }; },
+  fusion: (i, btn) => { const gr = fusionsGruppen()[+i]; if (gr) fusionStarten([btn.closest('.fus-zeile')], [gr]); },
+  fusionalle: () => fusionStarten([...document.querySelectorAll('.fus-zeile')], fusionsGruppen()),
   buecher: (art) => buecherZeigen(art),
   zuaufgaben: () => { tab = 'aufgaben'; menueZeigen(); },
   abholen: (key, btn) => abholen(key, btn),

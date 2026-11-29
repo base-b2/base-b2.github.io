@@ -18,6 +18,8 @@ const WACHS = {
 /* Karten neu ziehen beim Aufstieg: so oft gratis pro Level (plus Bonus aus der Spielerstufe),
    danach kostet es Bits, jedes Mal doppelt so viel: 25, 50, 100, 200 ... */
 const NEU_ZIEHEN = { gratis: 2, bits: 25, faktor: 2 };
+/* Länge der Wellen: Faktor auf die Zahl der Bugs je Welle (1 = ursprünglich, z. B. 7 bis 28 Bugs). */
+const WELLEN_LAENGE = 1.5;
 /* Höchste Spielgeschwindigkeit. Zum Testen 5, vor der Veröffentlichung wieder auf 3 setzen. */
 const MAX_TEMPO = 5;
 const BOSSMULT = { 5: 0.7, 10: 1.0, 15: 1.25, 20: 1.6 };
@@ -51,61 +53,96 @@ const HELDEN = {
 const HELD_MAX = 30;
 const heldKosten = (lv) => Math.round(30 * Math.pow(1.22, lv - 1));
 
+/* Türme. s = Kosten in Strom. Stufen gibt es nur über Aufstiegskarten (TURM_STUFEN), sie gelten für alle Türme einer Art. */
 const TUERME = {
-  pfeil: { n: 'Schütze', k: 40, atk: 9, rate: 1.6, rw: 2.6, ziele: ['boden', 'luft'], farbe: 'eisblau',
+  pfeil: { n: 'Schütze', s: 3, atk: 9, rate: 1.6, rw: 2.6, ziele: ['boden', 'luft'], farbe: 'eisblau',
     info: 'Schnelle Einzelschüsse.', spez: 'Doppelschuss: trifft zwei Ziele.' },
-  kanone: { n: 'Kanone', k: 70, atk: 24, rate: 0.55, rw: 2.3, fl: 0.9, ziele: ['boden'], farbe: 'aprikose',
+  kanone: { n: 'Kanone', s: 5, atk: 24, rate: 0.55, rw: 2.3, fl: 0.9, ziele: ['boden'], farbe: 'aprikose',
     info: 'Flächenschaden, nur Bodenziele.', spez: 'Brand: der Boden brennt 2 s nach.' },
-  frost: { n: 'Frost', k: 50, atk: 3, rate: 1.1, rw: 2.2, ziele: ['boden', 'luft'], farbe: 'lavendel',
+  frost: { n: 'Frost', s: 3, atk: 3, rate: 1.1, rw: 2.2, ziele: ['boden', 'luft'], farbe: 'lavendel',
     info: 'Verlangsamt um 50 %.', spez: 'Eisblock: 20 % Chance auf 1 s Stillstand.' },
-  flak: { n: 'Flak', k: 60, atk: 15, rate: 1.8, rw: 3.0, ziele: ['luft'], farbe: 'eisblau',
+  flak: { n: 'Flak', s: 4, atk: 15, rate: 1.8, rw: 3.0, ziele: ['luft'], farbe: 'eisblau',
     info: 'Holt Flieger vom Himmel, nur Luftziele.', spez: 'Splitter: Flächenschaden in der Luft.' },
-  blitz: { n: 'Blitz', k: 90, atk: 13, rate: 0.8, rw: 2.4, kette: 3, ziele: ['boden', 'luft'], farbe: 'lavendel',
+  blitz: { n: 'Blitz', s: 6, atk: 13, rate: 0.8, rw: 2.4, kette: 3, ziele: ['boden', 'luft'], farbe: 'lavendel',
     info: 'Kettenblitz: trifft drei Gegner nacheinander.', spez: 'Überspannung: Kettenblitz trifft fünf Gegner.' },
-  laser: { n: 'Laser', k: 110, atk: 30, rate: 1, rw: 3.4, ziele: ['boden', 'luft'], farbe: 'lavendel',
+  laser: { n: 'Laser', s: 7, atk: 30, rate: 1, rw: 3.4, ziele: ['boden', 'luft'], farbe: 'lavendel',
     info: 'Dauerstrahl, Angriff pro Sekunde.', spez: 'Durchbohren: trifft alles auf der Linie.' },
-  mine: { n: 'Goldmine', k: 60, atk: 0, rate: 0, rw: 0, gold: 15, ziele: [], farbe: 'aprikose',
-    info: 'Bringt Gold nach jeder Welle.', spez: 'Zinsen: +5 % auf dein Gold je Welle.' },
+  mine: { n: 'Generator', s: 4, atk: 0, rate: 0, rw: 0, ziele: [], farbe: 'aprikose',
+    info: 'Strom lädt während der Wellen schneller.', spez: 'Überladung: +1 Strom nach jeder Welle.' },
 };
 const TURM_MAX = 5;
 
+/* Strom: Bau-Währung im Level. Lädt nur, solange eine Welle läuft, und ist gedeckelt.
+   laden/gen = Strom pro Sekunde, welle = Schub nach jeder geschafften Welle, verkauf = Anteil beim Verkaufen. */
+const STROM = { max: 10, start: 7, laden: 0.35, gen: 0.12, welle: 2, verkauf: 0.5 };
+
+/* Turmstufen 2 bis 5 (Index 0 = Stufe 2). Jede Stufe hebt einen Wert deutlich an.
+   atk/rate/gen in %, rw/fl/kette/lahm absolut, spez = Spezialfähigkeit des Turms wird aktiv. */
+const TURM_STUFEN = {
+  pfeil: [{ atk: 50 }, { rate: 40 }, { spez: true }, { atk: 60, rw: 0.4 }],
+  kanone: [{ atk: 50 }, { fl: 0.3 }, { spez: true }, { atk: 70 }],
+  frost: [{ lahm: 10 }, { rw: 0.6 }, { spez: true }, { rate: 50 }],
+  flak: [{ atk: 50 }, { rw: 0.8 }, { spez: true }, { rate: 50 }],
+  blitz: [{ atk: 50 }, { kette: 1 }, { spez: true }, { atk: 60 }],
+  laser: [{ atk: 40 }, { rw: 0.6 }, { spez: true }, { atk: 60 }],
+  mine: [{ gen: 50 }, { gen: 50 }, { spez: true }, { gen: 100 }],
+};
+/* Seltenheit der Stufenkarten (Stufe 2, 3, 4, 5) */
+const STUFE_SELTEN = [0, 0, 1, 2];
+const STUFE_NAMEN = { atk: 'Angriff', rate: 'Feuerrate', rw: 'Reichweite', fl: 'Explosionsradius', kette: 'Kettenziel', lahm: 'Verlangsamung', gen: 'Ladeleistung' };
+function stufeText(a, st) { const s = TURM_STUFEN[a][st - 2]; if (!s) return '';
+  return Object.entries(s).map(([k, v]) => k === 'spez' ? 'Spezialfähigkeit: ' + TUERME[a].spez
+    : '+' + String(v).replace('.', ',') + (['atk', 'rate', 'gen', 'lahm'].includes(k) ? ' %' : '') + ' ' + STUFE_NAMEN[k]).join(', '); }
+
+/* Evolution: ab Stufe 5 kann beim Aufstieg eine seltene Evolutionskarte erscheinen (nur bei epischen Zügen).
+   cd = Abklingzeit der Flächenwirkung in Sekunden (gilt einmal je Turmart). */
+const EVOS = {
+  pfeil: { n: 'Scharfschütze', t: 'Schießt auf drei Ziele gleichzeitig, +150 % Angriff.' },
+  kanone: { n: 'Mörser', t: 'Doppelter Explosionsradius, +80 % Angriff, +1 Reichweite.' },
+  frost: { n: 'Permafrost', t: 'Friert alle 12 s alle Bugs auf der ganzen Karte für 1,5 s ein.', cd: 12 },
+  flak: { n: 'Abwehrschirm', t: 'Jede Salve trifft alle Flieger in Reichweite, +50 % Angriff.' },
+  blitz: { n: 'Gewitter', t: 'Alle 8 s schlagen Blitze in bis zu acht Bugs auf der ganzen Karte ein (dreifacher Angriff).', cd: 8 },
+  laser: { n: 'Prisma', t: 'Drei Strahlen gleichzeitig auf verschiedene Ziele.' },
+  mine: { n: 'Kraftwerk', t: 'Doppelte Ladeleistung und Strom-Obergrenze +3.' },
+};
+
 /* Gegner. art: boden | luft | tunnel | spezial | boss | ei */
 const GEGNER = {
-  bug: { n: 'Krabbler', art: 'boden', hp: 20, atk: 5, v: 0.8, gold: 4, gr: 0.32, ab: 1,
+  bug: { n: 'Krabbler', art: 'boden', hp: 20, atk: 5, v: 0.8, gr: 0.32, ab: 1,
     faeh: 'Keine. Kommt in Massen.', info: 'Der gewöhnliche Bug. Steht in jedem Ticket.',
     bild: ['.T...T.', '..TTT..', 'TTTTTTT', '.TGTGT.', 'TTTTTTT', '.TTTTT.', 'T.....T'] },
-  kaefer: { n: 'Panzerkäfer', art: 'boden', hp: 80, atk: 12, v: 0.45, gold: 10, gr: 0.42, ab: 4,
+  kaefer: { n: 'Panzerkäfer', art: 'boden', hp: 80, atk: 12, v: 0.45, gr: 0.42, ab: 4,
     faeh: 'Viel HP, langsam.', info: 'Lässt sich nicht hetzen. Auch nicht reparieren.',
     bild: ['..TTT..', '.TTTTT.', 'TTTATTT', 'TGTATGT', 'TTTATTT', '.TTTTT.', 'T.T.T.T'] },
-  motte: { n: 'Motte', art: 'luft', hp: 14, atk: 4, v: 1.2, gold: 4, gr: 0.32, ab: 2,
-    faeh: 'Fliegt: Kanone und Goldmine treffen sie nicht.', info: 'Der erste echte Bug der Geschichte war eine Motte. Sie ist stolz darauf.',
+  motte: { n: 'Motte', art: 'luft', hp: 14, atk: 4, v: 1.2, gr: 0.32, ab: 2,
+    faeh: 'Fliegt: die Kanone trifft sie nicht.', info: 'Der erste echte Bug der Geschichte war eine Motte. Sie ist stolz darauf.',
     bild: ['T.....T', 'TT...TT', 'TTTGTTT', 'ETTTTTE', 'EETTTEE', '.E.T.E.', '...T...'] },
-  wurm: { n: 'Wurm', art: 'tunnel', hp: 26, atk: 6, v: 0.9, gold: 5, gr: 0.3, ab: 3,
+  wurm: { n: 'Wurm', art: 'tunnel', hp: 26, atk: 6, v: 0.9, gr: 0.3, ab: 3,
     faeh: 'Gräbt sich immer wieder ein und ist dann nicht angreifbar.', info: 'Kommt durch jede Hintertür.',
     bild: ['..TTT..', '.TGTGT.', '.TTTTT.', '..TTT..', '.TTT...', 'TTT....', 'TT.....'] },
-  virus: { n: 'Virus', art: 'spezial', hp: 28, atk: 5, v: 0.7, gold: 5, gr: 0.34, ab: 6,
+  virus: { n: 'Virus', art: 'spezial', hp: 28, atk: 5, v: 0.7, gr: 0.34, ab: 6,
     faeh: 'Teilt sich beim Besiegen in zwei Mini-Bugs.', info: 'Weiterleiten auf eigene Gefahr.',
     bild: ['A..A..A', '.AAAAA.', '.AGAGA.', 'AAAAAAA', '.AAAAA.', '.A.A.A.', 'A.....A'] },
-  schild: { n: 'Schildwanze', art: 'spezial', hp: 34, atk: 7, v: 0.65, gold: 7, gr: 0.36, ab: 8,
+  schild: { n: 'Schildwanze', art: 'spezial', hp: 34, atk: 7, v: 0.65, gr: 0.36, ab: 8,
     faeh: 'Trägt einen Schild mit 50 % Extra-HP.', info: 'Hat eine Firewall. Eine kleine.',
     bild: ['EEEEEEE', 'ETTTTTE', 'ETGTGTE', 'ETTTTTE', 'ETTTTTE', '.T...T.', 'T.....T'] },
-  mini: { n: 'Mini-Bug', art: 'boden', hp: 8, atk: 2, v: 1.2, gold: 1, gr: 0.22, ab: 6,
+  mini: { n: 'Mini-Bug', art: 'boden', hp: 8, atk: 2, v: 1.2, gr: 0.22, ab: 6,
     faeh: 'Schnell und klein.', info: 'Entsteht aus einem Virus. Fühlt sich unterschätzt.',
     bild: ['.T...T.', '..TTT..', '.TTTTT.', '.TGTGT.', '.TTTTT.', '..TTT..', '.T...T.'] },
-  ente: { n: 'Gummiente', art: 'ei', hp: 1, atk: 0, v: 0.6, gold: 25, gr: 0.38, ab: 1,
+  ente: { n: 'Gummiente', art: 'ei', hp: 1, atk: 0, v: 0.6, gr: 0.38, ab: 1,
     faeh: 'Taucht selten auf, watschelt weg, wenn man sie lässt. Droppt immer etwas.',
     info: 'Der beste Debugger der Welt. Hört zu, sagt nichts, quietscht manchmal.',
     bild: ['..AAA..', '.AAGAT.', '.AAAATT', '..AAA..', 'AAAAAA.', 'AAAAAA.', '.AAAA..'] },
-  speicherleck: { n: 'Speicherleck', art: 'boss', hp: 320, atk: 20, v: 0.3, gold: 60, gr: 0.6, ab: 5, boss: true,
+  speicherleck: { n: 'Speicherleck', art: 'boss', hp: 320, atk: 20, v: 0.3, gr: 0.6, ab: 5, boss: true,
     faeh: 'Verliert alle 3 s einen Mini-Bug.', info: 'Wird mit der Zeit nicht kleiner. Nur alles andere voller.',
     bild: ['..AAAAA..', '.AAAAAAA.', 'AAGAAAGAA', 'AAAAAAAAA', 'AATTTTTAA', 'AAAAAAAAA', '.AAAAAAA.', '.A..A..A.', '.A.....A.'] },
-  schleife: { n: 'Endlosschleife', art: 'luft', hp: 240, atk: 15, v: 0.5, gold: 60, gr: 0.55, ab: 5, boss: true,
+  schleife: { n: 'Endlosschleife', art: 'luft', hp: 240, atk: 15, v: 0.5, gr: 0.55, ab: 5, boss: true,
     faeh: 'Fliegt in Schlangenlinien über das ganze Feld.', info: 'while (true) { nerven(); }',
     bild: ['...TTT...', '..T...T..', '.T.GTG.T.', 'T...T...T', '.T.....T.', '..TTATT..', '...T.T...', '..T...T..', '...TTT...'] },
-  bluescreen: { n: 'Bluescreen', art: 'boss', hp: 620, atk: 35, v: 0.25, gold: 120, gr: 0.65, ab: 10, boss: true,
+  bluescreen: { n: 'Bluescreen', art: 'boss', hp: 620, atk: 35, v: 0.25, gr: 0.65, ab: 10, boss: true,
     faeh: 'Friert alle 7 s sämtliche Türme für 1,5 s ein.', info: 'Ein Problem ist aufgetreten. Es ist dieser Boss.',
     bild: ['EEEEEEEEE', 'ETTTTTTTE', 'ETGTTTGTE', 'ETTTTTTTE', 'ETTTTTTTE', 'ETTGGGTTE', 'EEEEEEEEE', '...TTT...', '.TTTTTTT.'] },
-  kernel: { n: 'Kernel Panic', art: 'boss', hp: 900, atk: 50, v: 0.22, gold: 200, gr: 0.7, ab: 99, boss: true,
+  kernel: { n: 'Kernel Panic', art: 'boss', hp: 900, atk: 50, v: 0.22, gr: 0.7, ab: 99, boss: true,
     faeh: 'Verliert Mini-Bugs und friert Türme ein. Nur im Härtetest.', info: 'Der Endgegner. Niemand weiß, wer ihn kompiliert hat.',
     bild: ['A.AAAAA.A', '.AAAAAAA.', 'AAGAAAGAA', 'AAAAAAAAA', 'AATATATAA', 'AAAAAAAAA', '.AAAAAAA.', 'A.A...A.A', 'A.......A'] },
 };
@@ -127,7 +164,7 @@ const SLOTS = {
 };
 /* Sets: alle vier Plätze mit demselben Set = Set-Bonus (Schlüssel wie bei den Verbesserungen) */
 const SETS = {
-  buero: { n: 'Büro', t: 'Gold pro Bug +25 % und Erfahrung +15 %', boni: { gold: 25, xp: 15 } },
+  buero: { n: 'Büro', t: 'Strom lädt 25 % schneller und Erfahrung +15 %', boni: { sladen: 25, xp: 15 } },
   gaming: { n: 'Gaming', t: 'Helden-Angriff +25 % und Helden-Feuerrate +15 %', boni: { hatk: 25, hrate: 15 } },
   server: { n: 'Server', t: 'Angriff aller Türme +20 % und Feuerrate aller Türme +10 %', boni: { tatk: 20, trate: 10 } },
   retro: { n: 'Retro', t: 'Max. HP der Festung +30 % und Selbstheilung 1 HP/s', boni: { hpmax: 30, regen: 1 } },
@@ -136,7 +173,7 @@ const SETS = {
 const NEBEN = {
   tastatur: [{ k: 'krit', w: 3 }, { k: 'kritx', w: 30 }, { k: 'xp', w: 15 }],
   maus: [{ k: 'cd', w: 5 }, { k: 'krit', w: 4 }, { k: 'hrate', w: 10 }],
-  kopfhoerer: [{ k: 'rw', w: 0.2 }, { k: 'trate', w: 8 }, { k: 'rabatt', w: 10 }],
+  kopfhoerer: [{ k: 'rw', w: 0.2 }, { k: 'trate', w: 8 }, { k: 'sladen', w: 10 }],
   netzteil: [{ k: 'regen', w: 0.5 }, { k: 'dorn', w: 4 }, { k: 'hpmax', w: 10 }],
 };
 const FUSION_ANZAHL = 3;
@@ -165,21 +202,20 @@ const UPGRADES = [
   { id: 'tatk', n: 'Schärfere Bits', z: 'Angriff aller Türme', v: [8, 14, 24, 40], e: '%' },
   { id: 'trate', n: 'Übertaktet', z: 'Feuerrate aller Türme', v: [6, 11, 18, 30], e: '%' },
   { id: 'rw', n: 'Weitblick', z: 'Reichweite aller Türme', v: [0.15, 0.3, 0.5, 0.8], e: '' },
-  { id: 'rabatt', n: 'Großeinkauf', z: 'Rabatt auf Bauen und Ausbauen', v: [5, 8, 12, 18], e: '%', neg: true, max: 50 },
-  { id: 'gold', n: 'Kopfgeld', z: 'Gold pro Bug', v: [10, 18, 30, 50], e: '%' },
+  { id: 'sladen', n: 'Schnellladung', z: 'Strom lädt schneller', v: [10, 18, 30, 50], e: '%' },
+  { id: 'smax', n: 'Größerer Akku', z: 'Strom-Obergrenze', v: [1, 2, 3, 5], e: '', max: 15 },
   { id: 'xp', n: 'Lernkurve', z: 'Erfahrung pro Bug', v: [10, 18, 30, 50], e: '%' },
   { id: 'hpmax', n: 'Neues Netzteil', z: 'Max. HP der Festung', v: [10, 18, 30, 50], e: '%' },
   { id: 'regen', n: 'Selbstheilung', z: 'Festung heilt HP pro Sekunde', v: [0.5, 1, 1.8, 3], e: '' },
   { id: 'dorn', n: 'Stromzaun', z: 'Schaden/s an Bugs an der Mauer', v: [3, 6, 10, 18], e: '' },
   { id: 'heal', n: 'Reparatur', z: 'Festung sofort heilen (% der max. HP)', v: [20, 35, 55, 100], e: '%', einmal: true },
-  { id: 'spende', n: 'Spende', z: 'Gold sofort', v: [40, 80, 140, 250], e: '', einmal: true },
+  { id: 'spende', n: 'Notstrom', z: 'Strom sofort', v: [3, 5, 8, 10], e: '', einmal: true },
 ];
 /* Für wen gilt eine Verbesserung (Etikett auf der Karte) */
 const FUER = { hatk: 'HELD', hrate: 'HELD', krit: 'HELD', kritx: 'HELD', multi: 'HELD', cd: 'HELD',
-  tatk: 'ALLE TÜRME', trate: 'ALLE TÜRME', rw: 'ALLE TÜRME', rabatt: 'TÜRME',
-  gold: 'GOLD', xp: 'ERFAHRUNG', spende: 'GOLD', hpmax: 'FESTUNG', regen: 'FESTUNG', dorn: 'FESTUNG', heal: 'FESTUNG' };
-/* Karten für Turmarten, die im Level gebaut wurden ({t} = Turmname) */
-const TURM_ATK = { n: '{t}-Training', z: 'Angriff aller {t}-Türme', v: [15, 25, 40, 65], e: '%' };
+  tatk: 'ALLE TÜRME', trate: 'ALLE TÜRME', rw: 'ALLE TÜRME',
+  sladen: 'STROM', smax: 'STROM', spende: 'STROM', xp: 'ERFAHRUNG', hpmax: 'FESTUNG', regen: 'FESTUNG', dorn: 'FESTUNG', heal: 'FESTUNG' };
+/* Zusatzkarten für Turmarten, die im Level gebaut wurden (ab Episch) */
 const TURM_EXTRA = {
   pfeil: { n: 'Giftpfeile', z: 'Gift: Schaden/s für 3 s (% vom Angriff)', v: [0, 0, 40, 70], e: '%' },
   kanone: { n: 'Splitterbombe', z: 'Explosionsradius', v: [0, 0, 0.3, 0.5], e: '' },
@@ -187,7 +223,7 @@ const TURM_EXTRA = {
   flak: { n: 'Radar', z: 'Reichweite der Flak', v: [0, 0, 0.6, 1], e: '' },
   blitz: { n: 'Überladung', z: 'Zusätzlich getroffene Gegner pro Kettenblitz', v: [0, 0, 1, 2], e: '' },
   laser: { n: 'Brennglas', z: 'Brand: Schaden/s für 3 s (% vom Angriff)', v: [0, 0, 25, 45], e: '%' },
-  mine: { n: 'Goldader', z: 'Gold je Welle pro Mine', v: [0, 0, 10, 20], e: '' },
+  mine: { n: 'Hochspannung', z: 'Zusätzlicher Strom/s je Generator', v: [0, 0, 0.05, 0.1], e: '' },
 };
 
 /* Tägliche Aufgaben (id = Statistik-Schlüssel) */
@@ -198,7 +234,7 @@ const AUFGABEN = [
   { id: 'faehig', t: 'Spezialfähigkeit {z}-mal einsetzen', z: [5, 10], b: 40 },
   { id: 'bosse', t: '{z} Bosse besiegen', z: [2, 4], b: 60 },
   { id: 'kills_luft', t: '{z} Flieger besiegen', z: [30, 60], b: 50 },
-  { id: 'ausgebaut', t: 'Türme {z}-mal ausbauen', z: [10, 20], b: 40 },
+  { id: 'ausgebaut', t: 'Türme {z}-mal aufwerten', z: [3, 6], b: 40 },
   { id: 'wellen', t: '{z} Wellen überstehen', z: [15, 30], b: 50 },
 ];
 
@@ -224,7 +260,8 @@ const ERFOLGE = [
   { id: 'ente', n: 'Quietschfidel', t: 'Eine Gummiente besiegen.', b: 50 },
   { id: 'stufe5', n: 'Voll ausgebaut', t: 'Einen Turm auf Stufe 5 bringen.', b: 40 },
   { id: 'zeitraffer', n: 'Zeitraffer', t: 'Ein Level auf mindestens dreifacher Geschwindigkeit schaffen.', b: 40 },
-  { id: 'g42', n: 'Die Antwort', t: 'Eine Welle mit genau 42 Gold beenden.', b: 42 },
+  { id: 'g42', n: 'Die Antwort', t: 'In einem Level 42 Strom verbauen.', b: 42 },
+  { id: 'evo', n: 'Evolution', t: 'Einen Turm evolvieren.', b: 100 },
   { id: 'voll', n: 'Gut gerüstet', t: 'Alle vier Ausrüstungsplätze belegen.', b: 60 },
   { id: 'fusion', n: 'Verschmolzen', t: 'Zum ersten Mal Ausrüstung fusionieren.', b: 40 },
   { id: 'set', n: 'Komplett im Set', t: 'Vier Teile desselben Sets anlegen.', b: 120 },
@@ -240,7 +277,7 @@ const ERFOLGE = [
 const STATS = [
   ['kills', 'Bugs besiegt'], ['bosse', 'Bosse besiegt'], ['kills_luft', 'Flieger besiegt'], ['enten', 'Gummienten besiegt'],
   ['siege', 'Level geschafft'], ['niederlagen', 'Level verloren'], ['wellen', 'Wellen überstanden'], ['hf', 'Härtetests geschafft'],
-  ['gebaut', 'Türme gebaut'], ['ausgebaut', 'Türme ausgebaut'], ['verkauft', 'Türme verkauft'], ['gold', 'Gold verdient'],
+  ['gebaut', 'Türme gebaut'], ['ausgebaut', 'Türme aufgewertet'], ['verkauft', 'Türme verkauft'], ['strom', 'Strom geladen'], ['evos', 'Evolutionen'],
   ['dmg_held', 'Schaden durch Helden'], ['dmg_turm', 'Schaden durch Türme'], ['krit', 'Kritische Treffer'], ['faehig', 'Fähigkeiten eingesetzt'],
   ['bits_ein', 'Bits verdient'], ['bits_aus', 'Bits ausgegeben'], ['items', 'Ausrüstung gefunden'], ['itemauf', 'Ausrüstung verbessert'],
   ['zerlegt', 'Ausrüstung zerlegt'], ['fusionen', 'Fusionen'], ['aufgaben', 'Tägliche Aufgaben erledigt'], ['zeit', 'Spielzeit'],
@@ -253,9 +290,9 @@ const kontoBits = (st) => 40 + st * 10;
 const RAENGE = [[1, 'Praktikant:in'], [5, 'Junior-Dev'], [10, 'Entwickler:in'], [15, 'Senior-Dev'], [20, 'Architekt:in'], [30, 'CTO'], [40, 'Legende']];
 const TURM_START = ['pfeil', 'kanone'];
 const KONTO = {
-  2: { turm: 'frost' }, 3: { turm: 'flak' }, 4: { turm: 'mine' }, 5: { startgold: 20 }, 6: { turm: 'blitz' }, 7: { kaffee: 1 },
-  8: { turm: 'laser' }, 9: { item: 1 }, 10: { karten: 1 }, 11: { bitsPlus: 10 }, 12: { reroll: 1 }, 13: { item: 1 }, 14: { startgold: 30 },
-  15: { item: 2 }, 16: { festung: 10 }, 17: { bitsPlus: 10 }, 18: { startgold: 30 }, 19: { item: 2 }, 20: { kaffee: 1, item: 3 },
+  2: { turm: 'frost' }, 3: { turm: 'flak' }, 4: { turm: 'mine' }, 5: { startstrom: 1 }, 6: { turm: 'blitz' }, 7: { kaffee: 1 },
+  8: { turm: 'laser' }, 9: { item: 1 }, 10: { reroll: 1 }, 11: { bitsPlus: 10 }, 12: { reroll: 1 }, 13: { item: 1 }, 14: { startstrom: 1 },
+  15: { item: 2 }, 16: { festung: 10 }, 17: { bitsPlus: 10 }, 18: { startstrom: 1 }, 19: { item: 2 }, 20: { kaffee: 1, item: 3 },
   22: { festung: 10 }, 24: { reroll: 1 }, 25: { item: 3 }, 27: { bitsPlus: 15 }, 30: { aufstieg: 1, item: 3 }, 35: { festung: 15 }, 40: { item: 3, bitsPlus: 15 },
 };
 
@@ -275,16 +312,16 @@ const BUECHER = {
     t: (r, v) => `Frost: Reichweite ${bp(v.rw[r])}, Treffer verlangsamen alle Bugs im Umkreis von ${bp(v.fl[r]).slice(1)}.` },
   tesla: { art: 'off', n: 'Tesla-Tagebuch', turm: 'blitz', preis: 600, v: { spr: [1, 2, 3, 4], weite: [2.3, 2.8, 3.2, 3.6] },
     t: (r, v) => `Blitz: Kettenblitz trifft ${v.spr[r]} Gegner mehr und erreicht Gegner bis ${String(v.weite[r]).replace('.', ',')} Felder entfernt.` },
-  zinseszins: { art: 'def', n: 'Zinseszins für Dummies', turm: 'mine', preis: 500, v: { gold: [30, 50, 75, 100] },
-    t: (r, v) => `Goldmine: ${bp(v.gold[r])} % Gold je Welle.` },
-  katalog: { art: 'def', n: 'Großhändler-Katalog', preis: 350, sym: 'sym_gold', v: { rabatt: [5, 10, 15, 20] },
-    t: (r, v) => `Türme bauen und ausbauen ${v.rabatt[r]} % günstiger.` },
+  zinseszins: { art: 'def', n: 'Generator-Handbuch', turm: 'mine', preis: 500, v: { gen: [30, 50, 75, 100] },
+    t: (r, v) => `Generator: ${bp(v.gen[r])} % Ladeleistung.` },
+  katalog: { art: 'def', n: 'Akku-Katalog', preis: 350, sym: 'sym_strom', v: { smax: [1, 2, 3, 4] },
+    t: (r, v) => `Strom-Obergrenze ${bp(v.smax[r])}.` },
   bollwerk: { art: 'def', n: 'Bauplan Bollwerk', preis: 400, sym: 'sym_hp', v: { hp: [10, 20, 30, 45] },
     t: (r, v) => `Festung ${bp(v.hp[r])} % max. HP.` },
   kochbuch: { art: 'def', n: 'Kaffee-Kochbuch', preis: 300, sym: 'sym_kaffee', v: { tasse: [1, 1, 2, 2], heil: [25, 30, 35, 45] },
     t: (r, v) => `Kaffee-Vorrat ${bp(v.tasse[r])}, eine Tasse heilt ${v.heil[r]} %.` },
-  startkapital: { art: 'def', n: 'Startkapital-Ratgeber', preis: 300, sym: 'sym_gold', v: { gold: [40, 70, 100, 150] },
-    t: (r, v) => `Start-Gold ${bp(v.gold[r])}.` },
+  startkapital: { art: 'def', n: 'Powerbank-Ratgeber', preis: 300, sym: 'sym_strom', v: { strom: [2, 3, 4, 6] },
+    t: (r, v) => `Start-Strom ${bp(v.strom[r])}.` },
   wartung: { art: 'def', n: 'Wartungsheft', preis: 450, sym: 'sym_hp', v: { regen: [0.5, 1, 1.5, 2.5] },
     t: (r, v) => `Festung heilt ${String(v.regen[r]).replace('.', ',')} HP pro Sekunde.` },
 };
