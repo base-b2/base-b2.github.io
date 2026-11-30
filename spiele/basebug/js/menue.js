@@ -110,36 +110,50 @@ function tabAusruestung() {
   const b = ausrBonus();
   let s = `<div class="etikett">AUSRÜSTUNG</div><h2>Kampfkraft ${zahl(kampfkraft())}</h2><div class="ausr">`;
   const slotKnopf = (sl) => { const it = itemById(SP.angelegt[sl]);
-    return `<button class="slot ${it ? 'r' + it.r : ''}" data-akt="${it ? 'item' : 'slotleer'}" data-wert="${it ? it.id : sl}">${cvs('item:' + sl + (it ? ':' + it.set : ''), 40, !it)}${it ? rarSym(it.r, 13) : ''}<span>${it ? 'St. ' + it.lv : SLOTS[sl].n}</span></button>`; };
+    const sst = it && setStufen()[it.set];
+    return `<button class="slot ${it ? 'r' + it.r : ''}${sst ? ' set-an' : ''}" ${sst ? `style="--sf:${SETS[it.set].f}"` : ''} data-akt="${it ? 'item' : 'slotleer'}" data-wert="${it ? it.id : sl}">${cvs('item:' + sl + (it ? ':' + it.set : ''), 40, !it)}${it ? rarSym(it.r, 13) : ''}<span>${it ? 'St. ' + it.lv : SLOTS[sl].n}</span></button>`; };
   s += `<div class="ausr-spalte">${slotKnopf('tastatur')}${slotKnopf('maus')}</div>${cvs('held:' + SP.held, 110)}<div class="ausr-spalte">${slotKnopf('kopfhoerer')}${slotKnopf('netzteil')}</div></div>
   <div class="ausr-werte">${Object.keys(SLOTS).map((sl) => `<div class="wert-kachel${b[sl] ? '' : ' null'}"><span>${SLOTS[sl].stat}</span><b>+${fmt(b[sl])}${SLOTS[sl].einh ? ' ' + SLOTS[sl].einh : ''}</b></div>`).join('')}</div>
   `;
-  const ab = ausrBoni(), akt = aktivesSet(), l = angelegteItems();
+  const ab = ausrBoni(), stufen = setStufen(), l = angelegteItems();
   /* Zusatzboni stehen ganz unten im Tab */
   const zusatz = `<div class="etikett" style="margin-top:20px">ZUSATZBONI IM LEVEL</div>` + (Object.keys(ab).length ? '<div class="chips">' + Object.entries(ab).map(([k, w]) => `<span class="chip">${bonusText(k, w)}</span>`).join('') + '</div>'
     : '<p class="leer">Seltene, epische und legendäre Teile bringen Zusatzboni. Vier Teile desselben Sets bringen einen Set-Bonus.</p>');
-  s += `<div class="etikett" style="margin-top:12px">SETS</div><div class="sets">` + Object.entries(SETS).map(([id, st]) => { const n = l.filter((i) => i.set === id).length;
-    return `<div class="set-zeile ${akt === id ? 'aktiv' : ''}"><b>${st.n}</b> <span class="etikett">${n} / 4${akt === id ? ' | AKTIV' : ''}</span><p>${st.t}</p></div>`; }).join('') + '</div>';
+  /* Sets: Fortschritt in Punkten, aktive Stufen in der Farbe des Sets */
+  s += `<div class="etikett" style="margin-top:12px">SETS</div><div class="sets">` + Object.entries(SETS).filter(([id, st]) => !st.exklusiv || l.some((i) => i.set === id) || SP.items.some((i) => i.set === id)).map(([id, st]) => {
+    const n = l.filter((i) => i.set === id).length, stf = stufen[id] || 0;
+    return `<div class="set-zeile ${stf ? 'aktiv s' + stf : ''}" style="--sf:${st.f}"><div class="set-kopf"><b>${st.n}</b><span class="set-punkte">${[1, 2, 3, 4].map((i) => `<i class="${i <= n ? 'an' : ''}"></i>`).join('')}</span></div>
+      <p class="${stf >= 2 ? 'an' : ''}"><span class="set-stufe">2</span>${st.b2.t}</p><p class="${stf >= 4 ? 'an' : ''}"><span class="set-stufe">4</span>${st.b4.t}</p></div>`; }).join('') + '</div>';
   const fg = fusionsGruppen();
   if (fg.length) s += werkbank(fg);
   s += `<div class="etikett" style="margin-top:16px">INVENTAR | ${SP.items.length} TEILE</div><p class="leer">${FUSION_ANZAHL} gleiche Teile (gleicher Platz, gleiche Seltenheit) lassen sich zur nächsten Seltenheit fusionieren.</p>`;
   if (!SP.items.length) return s + '<p class="leer">Noch leer. Bosse, Gummienten und jedes fünfte Level lassen Ausrüstung fallen.</p>' + skinHtml() + zusatz;
   const angelegt = new Set(Object.values(SP.angelegt));
   s += '<div class="inventar">';
+  /* angelegte Teile eines aktiven Sets leuchten in der Set-Farbe */
+  const leuchtet = (it) => angelegt.has(it.id) && stufen[it.set] ? ` set-an" style="--sf:${SETS[it.set].f}` : '';
   for (const it of [...SP.items].sort((a, c) => c.r - a.r || c.lv - a.lv))
-    s += `<button class="item r${it.r}" data-akt="item" data-wert="${it.id}" aria-label="${esc(itemName(it))}">${cvs('item:' + it.slot + ':' + it.set, 36)}<span>St. ${it.lv}</span>${rarSym(it.r, 13)}<i class="set-mark">${SETS[it.set].n}</i>${angelegt.has(it.id) ? '<i class="an-mark">✓</i>' : ''}</button>`;
+    s += `<button class="item r${it.r}${leuchtet(it)}" data-akt="item" data-wert="${it.id}" aria-label="${esc(itemName(it))}">${cvs('item:' + it.slot + ':' + it.set, 36)}<span>St. ${it.lv}</span>${rarSym(it.r, 13)}<i class="set-mark">${SETS[it.set].n}</i>${angelegt.has(it.id) ? '<i class="an-mark">✓</i>' : ''}</button>`;
   return s + '</div>' + skinHtml() + zusatz;
 }
 /* Fusions-Werkbank im Ausrüstungs-Tab: drei Teile fliegen zusammen, das neue Teil erscheint an Ort und Stelle */
 const fusTeile = (gr) => [...gr].sort((a, b) => a.lv - b.lv || a.inv - b.inv).slice(0, FUSION_ANZAHL);
+/* Ziel-Set je Fusionsgruppe (Platz:Seltenheit). Ohne Wahl: das häufigste Set der eingesetzten Teile. */
+const fusWahl = new Map();
+function fusZielSet(gr) { const teile = fusTeile(gr), k = gr[0].slot + ':' + gr[0].r, w = fusWahl.get(k);
+  if (w && teile.some((i) => i.set === w)) return w;
+  const z = {}; for (const i of teile) z[i.set] = (z[i.set] || 0) + 1; return Object.keys(z).sort((a, b) => z[b] - z[a])[0]; }
 function werkbank(fg) {
-  return `<div class="werkbank"><div class="etikett">${IK.fusion}FUSION | ${fg.length} MÖGLICH</div>` + fg.map((gr, i) => { const r = gr[0].r, sl = gr[0].slot;
+  return `<div class="werkbank"><div class="etikett">${IK.fusion}FUSION | ${fg.length} MÖGLICH</div>` + fg.map((gr, i) => { const r = gr[0].r, sl = gr[0].slot, teile = fusTeile(gr), ziel = fusZielSet(gr);
+    const sets = [...new Set(teile.map((t) => t.set))];
     return `<div class="fus-zeile r${r + 1}" data-fz="${i}">
-      <div class="fus-teile">${fusTeile(gr).map((it) => `<span class="fus-teil r${it.r}">${cvs('item:' + sl + ':' + it.set, 30)}${rarSym(it.r, 11)}<i>St. ${it.lv}</i></span>`).join('')}</div>
+      <div class="fus-teile">${teile.map((it) => `<span class="fus-teil r${it.r}">${cvs('item:' + sl + ':' + it.set, 30)}${rarSym(it.r, 11)}<i>St. ${it.lv}</i></span>`).join('')}</div>
       <span class="fus-pfeil" aria-hidden="true">→</span>
-      <span class="fus-ziel r${r + 1}">${cvs('item:' + sl, 30, true)}<i>?</i></span>
+      <span class="fus-ziel r${r + 1}">${cvs('item:' + sl + ':' + ziel, 30)}<i>?</i></span>
       <div class="fus-text"><b>${SLOTS[sl].n}</b><p>${RAR[r].n} → <span class="fus-r">${RAR[r + 1].n}</span>${gr.length > FUSION_ANZAHL ? ' | ' + gr.length + ' Stück' : ''}</p></div>
-      <button class="knopf-klein" data-akt="fusion" data-wert="${i}">Fusionieren</button></div>`; }).join('') +
+      <button class="knopf-klein" data-akt="fusion" data-wert="${i}">Fusionieren</button>
+      <div class="fus-sets"><span class="etikett">ERGEBNIS-SET</span>${sets.map((s) => `<button class="fus-set${s === ziel ? ' an' : ''}" style="--sf:${SETS[s].f}" data-akt="fusset" data-wert="${sl}:${r}:${s}" ${sets.length < 2 ? 'disabled' : ''}>${SETS[s].n}</button>`).join('')}
+        <p>${setBonusText(ziel)}</p></div></div>`; }).join('') +
     (fusionenGesamt() > 1 ? `<button class="knopf2 fus-alle" data-akt="fusionalle">${IK.fusion}Alle fusionieren | ${fusionenGesamt()} Fusionen</button>` : '') +
     `<p class="leer">Die schwächsten Teile werden zuerst verwendet, 50 % der investierten Bits gibt es zurück.</p></div>`; }
 /* Wie viele Fusionen „Alle fusionieren“ insgesamt macht, wenn neue Teile gleich weiterfusioniert werden */
@@ -157,7 +171,7 @@ async function fusionAnimieren(zeile, gr, bevorzugt) {
   for (const b of zeile.querySelectorAll('button')) b.disabled = true;
   zeile.classList.add('laeuft'); ton('bau');
   await warte(reduziert ? 0 : 600);
-  const e = fusioniere(gr, bevorzugt);
+  const e = fusioniere(gr, bevorzugt, fusZielSet(gr));
   ziel.className = 'fus-ziel r' + e.neu.r + ' fertig'; ziel.innerHTML = cvs('item:' + e.neu.slot + ':' + e.neu.set, 30) + '<i>St. 1</i>'; malen(ziel);
   zeile.querySelector('.fus-text').innerHTML = `<b>${esc(itemName(e.neu))}</b><p><span class="fus-r">${RAR[e.neu.r].n}</span> | Set ${SETS[e.neu.set].n}${e.rueck ? ' | +' + e.rueck + ' Bits' : ''}</p>`;
   zeile.classList.add('fertig'); ton('drop'); vib(40);
@@ -189,7 +203,7 @@ function itemZeigen(id) {
    <div class="etikett" style="text-align:left">SELTENHEITS-BONI</div>
    <div class="etikett" style="text-align:left;margin-top:-4px">SET ${SETS[it.set].n.toUpperCase()} | ${SLOTS[it.slot].n.toUpperCase()}</div>
    <ul class="neben">${NEBEN[it.slot][it.set].map((n, i) => `<li class="${i < it.r ? 'an' : ''}"><span class="rar-punkt r${i + 1}"></span>${i < it.r ? '✓' : RAR[i + 1].n + ':'} ${bonusText(n.k, n.w)}</li>`).join('')}</ul>
-   <p class="set-info"><b>Set ${SETS[it.set].n} (4 Teile):</b> ${SETS[it.set].t}</p>
+   <p class="set-info" style="--sf:${SETS[it.set].f}">${setBonusText(it.set)}</p>
    ${fusGr ? `<button class="knopf2" data-iakt="fusion">${IK.fusion}Fusionieren (${fusGr.length}/${FUSION_ANZAHL}) -> ${RAR[it.r + 1].n}</button>` : it.r < RAR_MAX ? `<p class="leer">Fusion: ${SP.items.filter((x) => x.slot === it.slot && x.r === it.r).length} / ${FUSION_ANZAHL} gleiche Teile</p>` : ''}
    <button class="knopf" data-iakt="${an ? 'ab' : 'an'}">${an ? 'Ablegen' : 'Anlegen'}</button>
    <button class="knopf2" data-iakt="auf" ${it.lv >= max || SP.bits < k ? 'disabled' : ''}>${it.lv >= max ? 'Höchste Stufe' : 'Verbessern | ' + k + ' Bits'}</button>
@@ -477,13 +491,18 @@ function buecherZeigen(art) { if (art) buchTab = art; const o = $('ov-item-inhal
 
 /* ---------- Datenvolumen: Kontingent zum Spielen ---------- */
 const datenKostenHtml = () => `<small class="kosten">${svg('sym_daten', 14)}${DATENVOL.kosten}</small>`;
-function datenZeigen() { datenAktualisieren(); const n = SP.daten.n; $('m-daten').textContent = n + '/' + DATENVOL.max; $('daten').classList.toggle('knapp', n < DATENVOL.kosten); }
+/* Anzeige oben im Menü: Stand und sekundengenauer Countdown bis zur nächsten ganzen Einheit */
+const uhrText = (ms) => { const s = Math.ceil(ms / 1000), m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
+function datenZeigen() { const n = (datenAktualisieren(), SP.daten.n), rest = datenNaechste();
+  $('m-daten').textContent = n + '/' + DATENVOL.max; $('daten').classList.toggle('knapp', n < DATENVOL.kosten);
+  const u = $('m-daten-uhr'); u.hidden = !rest; if (rest) u.textContent = '+1 in ' + uhrText(rest);
+  $('daten').title = rest ? 'Datenvolumen: nächste Einheit in ' + uhrText(rest) + ' (mm:ss)' : 'Datenvolumen ist voll'; }
 const minText = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; };
 function datenInfo() { const n = SP.daten.n, naechst = datenNaechste(), bisVoll = naechst ? naechst + (DATENVOL.max - n - 1) * DATENVOL.minuten * 60000 : 0;
   return `Du hast ${n} von ${DATENVOL.max} Einheiten. Ein Level oder eine Herausforderung kostet ${DATENVOL.kosten}.` +
     (naechst ? ` Nächste Einheit in ${minText(naechst)}, voll in ${minText(bisVoll)}.` : ' Das Volumen ist voll.') + ' Ein Aufstieg der Spielerstufe füllt es ganz auf.'; }
 $('daten').onclick = () => { ton('klick'); melde('Datenvolumen', datenInfo()); };
-setInterval(() => { if (!$('menue').hidden) datenZeigen(); }, 15000);
+setInterval(() => { if (!$('menue').hidden) datenZeigen(); }, 1000);
 /* Level starten und dabei Datenvolumen abziehen; reicht es nicht, zurück ins Menü mit Hinweis */
 function levelStarten(info) {
   if (!datenAbziehen(DATENVOL.kosten)) { S = null; for (const id of ['ov-ende', 'ov-pause']) $(id).hidden = true; menueZeigen();
@@ -541,13 +560,13 @@ function miniStarten() { miniPruefen(); if (SP.mini.versuche >= MINI.versuche) r
   const zeige = () => { const frei = felder.filter((f) => !belegt.has(f)); if (!frei.length) return; const f = frei[Math.random() * frei.length | 0], ente = Math.random() < 0.18;
     const g = ente ? 'ente' : ['bug', 'motte', 'wurm', 'virus', 'kaefer'][Math.random() * 5 | 0];
     f.querySelector('span').innerHTML = cvs('gegner:' + g, 26); malen(f); f.classList.add(ente ? 'ente' : 'bug');
-    belegt.set(f, { ente, bis: setTimeout(() => { leeren(f); }, Math.max(450, 1100 - (MINI.dauer - zeit) * 25)) }); };
+    belegt.set(f, { ente, bis: setTimeout(() => { leeren(f); }, Math.max(450, 1100 - (MINI.dauer - zeit) * 25) * MINI.sicht) }); };
   const leeren = (f) => { const b = belegt.get(f); if (b) clearTimeout(b.bis); belegt.delete(f); f.classList.remove('bug', 'ente', 'treffer'); f.querySelector('span').innerHTML = ''; };
   for (const f of felder) f.onclick = () => { const b = belegt.get(f); if (!b) return; punkte = Math.max(0, punkte + (b.ente ? -2 : 1)); ton(b.ente ? 'quak' : 'treffer'); f.classList.add('treffer');
     $('mini-p').textContent = punkte; setTimeout(() => leeren(f), 120); };
   const takt = setInterval(zeige, 420), uhr = setInterval(() => { zeit--; $('mini-z').textContent = zeit; if (zeit <= 0) ende(); }, 1000);
   const ende = () => { clearInterval(takt); clearInterval(uhr); for (const f of [...belegt.keys()]) leeren(f);
-    const bits = punkte * MINI.bitsJePunkt, rekord = punkte > SP.mini.best; if (rekord) SP.mini.best = punkte; stat('mini');
+    const bits = punkte * MINI.bitsJePunkt, rekord = punkte > SP.mini.best; if (rekord) SP.mini.best = punkte; stat('mini'); if (punkte >= 30) erfolg('mini30');
     if (bits) kisteDazu('Debugging: ' + punkte + ' Punkte', bits);
     if (punkte >= MINI.datenAb) { datenAktualisieren(); SP.daten.n += MINI.datenPlus; }
     ov.querySelector('.karte').innerHTML = `<div class="etikett">MINI-GAME | ERGEBNIS</div><h2>${punkte} Punkte${rekord ? ' | Rekord!' : ''}</h2>
@@ -573,7 +592,8 @@ Object.assign(AKTION, {
   event: () => levelStarten(eventLevel()),
   endlos: () => levelStarten(endlosLevel()),
   mini: () => miniStarten(),
-  shop: (w) => shopKaufen(w),
+  shop: (w) => shopVorschau(w),
+  fusset: (w) => { const [sl, r, s] = w.split(':'); fusWahl.set(sl + ':' + r, s); menueZeigen(); },
   skin: (k) => { SP.skin = k && SP.skins[k] ? k : ''; speichern(); menueZeigen(); },
   wocheab: (id, btn) => { wochePruefen(); const z = WOCHENZIELE.find((x) => x.id === id); if (!z || SP.woche.abgeholt[id] || wocheFort(id) < z.z) return;
     SP.woche.abgeholt[id] = 1; bitsDazu(z.b); flieg(btn.getBoundingClientRect(), z.b, 0); ton('muenze'); menueZeigen(); },
@@ -581,6 +601,22 @@ Object.assign(AKTION, {
     SP.woche.bonus = true; bitsDazu(WOCHE_BONUS.bits); const it = neuesItem(WOCHE_BONUS.item); flieg(btn.getBoundingClientRect(), WOCHE_BONUS.bits, 1); ton('drop');
     melde('Wochenbonus', '+' + WOCHE_BONUS.bits + ' Bits und ' + RAR[it.r].n + ': ' + itemName(it)); menueZeigen(); },
 });
+
+
+/* Event-Shop: erst ansehen, dann kaufen */
+function shopVorschau(wert) { eventPruefen(); const [id, sl] = wert.split(':'), s = EVENT.shop.find((x) => x.id === id); if (!s) return;
+  const m = SP.event.marken, genug = m >= s.preis, o = $('ov-item-inhalt'); let kopf = '', mitte = `<p>${s.t}</p>`;
+  if (id === 'teil') { const it = { slot: sl, set: 'hackathon', r: 2, lv: 1 }, slot = SLOTS[sl];
+    kopf = `<div class="item-gross r2">${cvs('item:' + sl + ':hackathon', 72)}</div><div class="etikett">EPISCH | ${slot.n.toUpperCase()} | SET HACKATHON</div><h2>${itemName(it)}</h2>`;
+    mitte = `<table class="werte"><tr><th>${slot.stat}</th><td>+${fmt(itemWert(it))}${slot.einh ? ' ' + slot.einh : ''}</td></tr><tr><th>Stufe</th><td>1 / ${RAR[2].max}</td></tr></table>
+      <div class="etikett" style="text-align:left">ZUSATZBONI</div><ul class="neben">${NEBEN[sl].hackathon.map((n, i) => `<li class="${i < 2 ? 'an' : ''}"><span class="rar-punkt r${i + 1}"></span>${i < 2 ? '✓' : RAR[i + 1].n + ':'} ${bonusText(n.k, n.w)}</li>`).join('')}</ul>
+      <p class="set-info">${setBonusText('hackathon')}</p>`; }
+  else kopf = `<div class="etikett">EVENT-SHOP</div><h2>${s.n}</h2>`;
+  o.innerHTML = kopf + mitte + `<p class="leer">Du hast ${m} Marken.${genug ? '' : ' Dir fehlen ' + (s.preis - m) + '.'}</p>
+    <button class="knopf" data-shop="kaufen" ${genug ? '' : 'disabled'}>Kaufen | ${s.preis} Marken</button><button class="knopf2" data-shop="zu">Abbrechen</button>`;
+  malen(o); $('ov-item').hidden = false;
+  o.querySelector('[data-shop="kaufen"]').onclick = () => { $('ov-item').hidden = true; shopKaufen(wert); };
+  o.querySelector('[data-shop="zu"]').onclick = () => { $('ov-item').hidden = true; }; }
 
 /* Start: erst ganz am Ende, wenn alle Funktionen und Konstanten dieser Datei bereitstehen */
 farben(); menueZeigen(); requestAnimationFrame(schleife);

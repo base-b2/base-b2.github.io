@@ -14,27 +14,33 @@ function balancePlaetze() {
 }
 function balanceLevel(info) {
   levelSicher(info); for (const id of ['ov-meldung', 'ov-wahl', 'ov-ende', 'coach']) $(id).hidden = true;
+  /* Startwahl wie ein Spieler: aus 3 zufälligen Türmen den ersten der Wunschreihenfolge */
+  const angebot = Object.keys(TUERME).filter(turmMoeglich).sort(() => Math.random() - 0.5).slice(0, ZIEHEN.start);
+  S.pool = [BALANCE.reihenfolge.find((a) => angebot.includes(a)) || angebot[0]]; let zauber = 0;
   const plaetze = balancePlaetze(); let typ = 0, zeit = 0, aufstiege = 0;
   while (!S.ende && zeit < BALANCE.maxZeit) {
     /* bauen */
+    /* Batterie nutzen, wenn Strom knapp; Zauber wirken, sobald bereit und Bugs da sind */
+    if (S.akku && S.strom < 3) akkuNutzen();
+    if (S.laeuft && S.bugs.length > 4) for (const id of S.zauber) if ((S.zcd[id] || 0) <= 0 && S.strom >= ZAUBER[id].strom + 2) { zauberWirken(id); zauber++; break; }
     const erlaubt = BALANCE.reihenfolge.filter(turmErlaubt);
     for (let v = 0; v < 3 && erlaubt.length; v++) { const a = erlaubt[typ % erlaubt.length], frei = plaetze.find((i) => !S.tuerme.has(i));
       if (frei == null || S.strom < kosten(a)) break; bauen(a, frei); typ++; }
-    /* Aufstiege: Stufenkarte für gebaute Türme bevorzugen */
+    /* Aufstiege: neue Türme bis 4 Arten, dann Stufen gebauter Türme, Zauber als Ergänzung */
     while (S.aufstiege > 0) { const an = angebote(), gebaut = new Set([...S.tuerme.values()].map((t) => t.a));
-      const k = an.find((x) => x.evo && gebaut.has(x.turm)) || an.find((x) => x.stufe && gebaut.has(x.turm)) || an[0];
+      const k = (S.pool.length < 4 && an.find((x) => x.neu)) || an.find((x) => x.evo && gebaut.has(x.turm)) || an.find((x) => x.stufe && gebaut.has(x.turm)) || an.find((x) => x.zauber) || an.find((x) => x.neu) || an[0];
       if (k) waehle(k); S.aufstiege--; aufstiege++; }
     if (!S.laeuft) starteWelle();
     for (let i = 0; i < 20 && !S.ende; i++) { schritt(BALANCE.dt); zeit += BALANCE.dt; }
   }
   const stufen = Object.values(S.tlv), erg = { L: info.L, hf: info.hf, sieg: S.ende && S.hp > 0, welle: S.welle, wellen: info.wellen, hp: Math.max(0, Math.round(S.hp / S.hpMax * 100)),
-    tuerme: S.tuerme.size, maxStufe: stufen.length ? Math.max(...stufen) : 1, aufstiege, minuten: Math.round(zeit / 6) / 10 };
+    tuerme: S.tuerme.size, maxStufe: stufen.length ? Math.max(...stufen) : 1, aufstiege, minuten: Math.round(zeit / 6) / 10, arten: S.pool.length, zauber };
   S = null; return erg;
 }
 /* Test starten: balanceTest() für Level 1 bis 30, balanceTest([5, 10, 15]) für einzelne Level */
 async function balanceTest(level) {
   const liste = level || Array.from({ length: MAXLV }, (_, i) => i + 1), echt = SP, echtSpeichern = window.speichern, echtMelde = window.melde;
-  window.speichern = () => {}; window.melde = () => {}; const ergebnisse = [];
+  window.speichern = () => {}; window.melde = () => {}; window.BALANCE_LAEUFT = true; const ergebnisse = [];
   const box = balanceBox(); box.querySelector('pre').textContent = 'Läuft ...';
   try {
     for (const L of liste) {
@@ -45,14 +51,14 @@ async function balanceTest(level) {
       box.querySelector('pre').textContent = balanceText(ergebnisse) + '\n\nLäuft ...';
       await new Promise((ok) => setTimeout(ok, 0));
     }
-  } finally { SP = echt; window.speichern = echtSpeichern; window.melde = echtMelde; MELDUNGEN.length = 0; S = null; for (const id of ['ov-ende', 'ov-wahl', 'ov-meldung']) $(id).hidden = true; menueZeigen(); }
+  } finally { window.BALANCE_LAEUFT = false; SP = echt; window.speichern = echtSpeichern; window.melde = echtMelde; MELDUNGEN.length = 0; S = null; for (const id of ['ov-ende', 'ov-wahl', 'ov-meldung']) $(id).hidden = true; menueZeigen(); }
   box.querySelector('pre').textContent = balanceText(ergebnisse); console.table(ergebnisse); return ergebnisse;
 }
 function balanceText(l) {
-  const kopf = 'Level  Ergebnis       HP    Türme  Stufe  Aufst.  Min.  Bewertung';
+  const kopf = 'Level  Ergebnis       HP    Türme  Arten  Stufe  Aufst.  Min.  Bewertung';
   return [kopf, ...l.map((e) => {
     const bew = !e.sieg ? 'zu schwer' : e.hp >= 95 ? 'zu leicht?' : e.hp < 25 ? 'knapp' : 'passt';
-    return [String(e.L).padStart(5), (e.sieg ? 'geschafft' : 'Welle ' + e.welle + '/' + e.wellen).padEnd(14), (e.hp + ' %').padStart(5), String(e.tuerme).padStart(6),
+    return [String(e.L).padStart(5), (e.sieg ? 'geschafft' : 'Welle ' + e.welle + '/' + e.wellen).padEnd(14), (e.hp + ' %').padStart(5), String(e.tuerme).padStart(6), String(e.arten).padStart(6),
       String(e.maxStufe).padStart(6), String(e.aufstiege).padStart(7), String(e.minuten).padStart(5), ' ' + bew].join(' '); })].join('\n');
 }
 function balanceBox() {

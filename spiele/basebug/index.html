@@ -26,7 +26,7 @@
 <span>BaseBug</span></a>
 <div class="rechts">
 <button class="konto" id="konto" aria-label="Spielerstufe"><span class="konto-st" id="konto-st">1</span><span class="konto-balken"><i id="konto-i"></i></span></button>
-<button class="pille daten" id="daten" title="Datenvolumen"><i class="sym" data-sym="sym_daten"></i><span id="m-daten">30</span></button>
+<button class="pille daten" id="daten" title="Datenvolumen"><i class="sym" data-sym="sym_daten"></i><span class="daten-text"><span id="m-daten">30</span><small id="m-daten-uhr" hidden></small></span></button>
 <span class="pille" title="Bits"><i class="sym" data-sym="sym_bits"></i><span id="m-bits">0</span></span>
 <button class="ikon" id="einst" aria-label="Einstellungen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </div>
@@ -55,6 +55,7 @@
 </div>
 </div>
 <div class="xp" id="s-xp"><div class="xp-balken"><i id="xp-i"></i></div><span id="xp-t">Stufe 1</span></div>
+<div class="welle-vorschau" id="welle-vorschau" aria-live="polite"></div>
 </header>
 <main class="buehne" id="buehne">
 <canvas class="feld" id="feld" aria-label="Spielfeld"></canvas>
@@ -78,10 +79,12 @@
 </main>
 <div class="hud-unten" id="s-unten">
 <div class="tipp bau-tipp" id="bau-tipp" role="status" hidden></div>
+<div class="zauberleiste" id="zauberleiste" role="toolbar" aria-label="Zauber" hidden></div>
 <div class="turmleiste" id="turmleiste" role="toolbar" aria-label="Türme: auf ein Feld ziehen oder antippen"></div>
 <div class="unten steuer">
 <div class="tipp" id="faehig-tipp" role="tooltip" hidden></div>
 <button class="faehigkeit" id="faehig" aria-label="Spezialfähigkeit" aria-describedby="faehig-tipp"><div class="cd" id="faehig-cd"></div><canvas id="faehig-bild" width="56" height="56" style="width:28px;height:28px"></canvas><span id="faehig-name"><small>Skill</small><br>Strg + Z</span><kbd class="kbd">F</kbd></button>
+<button class="akku" id="akku" disabled aria-label="Batterie nutzen: +3 Strom"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="12" height="16" rx="2.5"/><path d="M10 3h4"/><path d="M13 9l-3 4h4l-3 4"/></svg><b>0/3</b><kbd class="kbd">B</kbd></button>
 <button class="start" id="start">Welle 1 starten</button>
 <button class="aufstieg" id="aufstieg" hidden aria-label="Aufstieg: Verbesserung wählen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6,11 12,5 18,11"/><polyline points="6,18 12,12 18,18"/></svg><span>Aufstieg</span><i class="aufstieg-n" id="aufstieg-n">1</i><kbd class="kbd">L</kbd></button>
 <button class="auto" id="auto" aria-pressed="false" aria-label="Nächste Welle automatisch starten"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><polyline points="20,4 20,9 15,9"/></svg><span>Auto</span><kbd class="kbd">A</kbd></button>
@@ -110,6 +113,12 @@
 <button class="knopf2" id="ende-menue">Menü</button>
 </div></div>
 
+<div class="ueberlagerung" id="ov-wieder" hidden><div class="karte">
+<div class="etikett" id="wieder-et">FESTUNG GEFALLEN</div><h2>Noch nicht aufgeben?</h2>
+<p id="wieder-p"></p>
+<button class="knopf" id="wieder-ja">Wiederbeleben</button>
+<button class="knopf2" id="wieder-nein">Aufgeben</button></div></div>
+
 <div class="ueberlagerung" id="ov-pause" hidden><div class="karte">
 <div class="etikett">PAUSE</div><h2>Kurz durchatmen.</h2><p>Die Bugs warten. Höflich.</p>
 <button class="knopf" id="weiter">Weiter</button><button class="knopf2" id="aufgeben">Level verlassen</button>
@@ -123,7 +132,7 @@
 <div class="ueberlagerung" id="ov-hilfe" hidden><div class="karte">
 <div class="etikett">TASTENKÜRZEL</div><h2>Schneller spielen</h2>
 <table class="werte tasten">
-<tr><th><kbd>Leertaste</kbd></th><td>Welle starten</td></tr><tr><th><kbd>F</kbd></th><td>Spezialfähigkeit</td></tr><tr><th><kbd>K</kbd></th><td>Kaffee trinken</td></tr>
+<tr><th><kbd>Leertaste</kbd></th><td>Welle starten</td></tr><tr><th><kbd>F</kbd></th><td>Spezialfähigkeit</td></tr><tr><th><kbd>K</kbd></th><td>Kaffee trinken</td></tr><tr><th><kbd>B</kbd></th><td>Batterie nutzen (+3 Strom)</td></tr>
 <tr><th><kbd>L</kbd></th><td>Aufstieg: Verbesserung wählen</td></tr><tr><th><kbd>A</kbd></th><td>Auto-Start an/aus</td></tr><tr><th><kbd>1</kbd> bis <kbd>4</kbd></th><td>Tempo, beim Aufstieg: Karte wählen</td></tr>
 <tr><th><kbd>V</kbd></th><td>Gewählten Turm verschieben</td></tr><tr><th><kbd>Entf</kbd></th><td>Gewählten Turm verkaufen</td></tr>
 <tr><th><kbd>P</kbd></th><td>Pause</td></tr><tr><th><kbd>Esc</kbd></th><td>Auswahl aufheben, sonst Pause</td></tr><tr><th><kbd>?</kbd></th><td>Diese Hilfe</td></tr>
@@ -159,6 +168,7 @@ const IK={
 <script src="js/ton.js"></script>
 <script src="js/spiel.js"></script>
 <script src="js/kampf.js"></script>
+<script src="js/taktik.js"></script>
 <script src="js/zeichnen.js"></script>
 <script src="js/menue.js"></script>
 <script>/* Balance-Test nur mit ?balance in der Adresse */ if (/[?&]balance\b/.test(location.search)) { const s = document.createElement('script'); s.src = 'js/balance.js'; document.body.appendChild(s); }</script>

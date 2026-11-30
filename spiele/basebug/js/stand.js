@@ -177,23 +177,28 @@ function ausrBonus() {
 /* Zusatzboni, Sets, Fusion */
 const angelegteItems = () => Object.values(SP.angelegt).map(itemById).filter(Boolean);
 const nebenBoni = (it) => ((NEBEN[it.slot] || {})[it.set] || []).slice(0, it.r);
+/* Set-Stufen der angelegten Teile: { gaming: 2, server: 4 } (nur Sets mit mindestens 2 Teilen) */
+function setStufen() { const n = {}; for (const it of angelegteItems()) n[it.set] = (n[it.set] || 0) + 1;
+  const r = {}; for (const s in n) if (SETS[s] && n[s] >= 2) r[s] = n[s] >= 4 ? 4 : 2; return r; }
+const setBonusText = (id) => `<b>Set ${SETS[id].n}:</b> 2 Teile: ${SETS[id].b2.t}. 4 Teile: ${SETS[id].b4.t}.`;
 function aktivesSet() { const l = angelegteItems(); if (l.length < 4) return null; return l.every((i) => i.set === l[0].set) ? l[0].set : null; }
 function ausrBoni() { const b = {}, add = (k, w) => { b[k] = (b[k] || 0) + w; };
   for (const it of angelegteItems()) for (const n of nebenBoni(it)) add(n.k, n.w);
-  const s = aktivesSet(); if (s) for (const k in SETS[s].boni) add(k, SETS[s].boni[k]);
+  for (const [s, st] of Object.entries(setStufen())) { for (const k in SETS[s].b2.boni) add(k, SETS[s].b2.boni[k]); if (st >= 4) for (const k in SETS[s].b4.boni) add(k, SETS[s].b4.boni[k]); }
   return b; }
 function bonusText(k, w) { const u = UPGRADES.find((x) => x.id === k);
   return (u ? u.z : k) + ' ' + (u && u.neg ? '-' : '+') + (Math.round(w * 100) / 100).toLocaleString('de-DE') + (u && u.e ? ' ' + u.e : ''); }
 function fusionsGruppen() { const m = {};
   for (const it of SP.items) { if (it.r >= RAR_MAX) continue; const k = it.slot + ':' + it.r; (m[k] = m[k] || []).push(it); }
   return Object.values(m).filter((l) => l.length >= FUSION_ANZAHL); }
-function fusioniere(gruppe, bevorzugt) {
+function fusioniere(gruppe, bevorzugt, zielSet) {
   /* Verbraucht die drei schwächsten Teile (bevorzugtes Teil zuerst), Ergebnis: nächste Seltenheit, Stufe 1, 50 % der investierten Bits zurück */
   let l = [...gruppe].sort((a, b) => a.lv - b.lv || a.inv - b.inv);
   if (bevorzugt) l = [bevorzugt, ...l.filter((i) => i !== bevorzugt)];
   l = l.slice(0, FUSION_ANZAHL);
   const zaehl = {}; for (const i of l) zaehl[i.set] = (zaehl[i.set] || 0) + 1;
-  const set = Object.keys(zaehl).sort((a, b) => zaehl[b] - zaehl[a])[0];
+  /* Ziel-Set: gewählt (muss unter den eingesetzten Teilen sein), sonst das häufigste */
+  const set = zielSet && zaehl[zielSet] ? zielSet : Object.keys(zaehl).sort((a, b) => zaehl[b] - zaehl[a])[0];
   const rueck = Math.round(l.reduce((s, i) => s + i.inv, 0) * 0.5);
   const angelegtWar = l.some((i) => SP.angelegt[i.slot] === i.id);
   const ids = new Set(l.map((i) => i.id)); SP.items = SP.items.filter((i) => !ids.has(i.id));
@@ -208,7 +213,7 @@ function heldWerte(id = SP.held) {
 }
 function kampfkraft() {
   const h = heldWerte(), b = ausrBonus();
-  return Math.round((h.atk * h.rate * (1 + h.krit) * 10 + FESTUNG_HP + b.netzteil + b.kopfhoerer * 4) * (1 + Object.keys(ausrBoni()).length * 0.03) * (aktivesSet() ? 1.15 : 1));
+  return Math.round((h.atk * h.rate * (1 + h.krit) * 10 + FESTUNG_HP + b.netzteil + b.kopfhoerer * 4) * (1 + Object.keys(ausrBoni()).length * 0.03) * (1 + Object.values(setStufen()).reduce((s, st) => s + (st >= 4 ? 0.12 : 0.05), 0)));
 }
 
 /* Belohnungen vergeben: { bits, item: Seltenheit } -> Text */

@@ -720,3 +720,81 @@ h2{font-size:26px;letter-spacing:-.01em}
 .skin-wahl{display:flex;flex-direction:column;align-items:center;gap:2px;width:76px;padding:8px 4px;border-radius:14px;border:2px solid var(--rand);background:var(--bb-flaeche);font-size:12px;font-weight:600}
 .skin-wahl.an{border-color:var(--bb-akzent);background:color-mix(in srgb,var(--bb-akzent) 8%,var(--bb-flaeche))}
 @media (max-width:360px){.extras{grid-template-columns:1fr}}
+
+/* ---------- Sets in zwei Stufen, aktive Sets in ihrer Farbe ---------- */
+.set-zeile{--sf:#A9AEBB}
+.set-kopf{display:flex;justify-content:space-between;align-items:center}
+.set-punkte{display:flex;gap:3px}
+.set-punkte i{width:9px;height:9px;border-radius:50%;background:var(--bb-linie)}
+.set-punkte i.an{background:var(--sf)}
+.set-zeile p{opacity:.55;display:flex;gap:6px;align-items:flex-start}
+.set-zeile p.an{opacity:1;color:var(--bb-text)}
+.set-stufe{flex:none;font-family:var(--bb-font-mono);font-size:10px;font-weight:700;border-radius:6px;padding:0 4px;background:var(--flaeche2);color:var(--bb-nebentext)}
+.set-zeile p.an .set-stufe{background:var(--sf);color:#fff}
+.set-zeile.aktiv{border:2px solid var(--sf);background:color-mix(in srgb,var(--sf) 10%,var(--bb-flaeche))}
+.set-zeile.aktiv.s4{background:linear-gradient(160deg,color-mix(in srgb,var(--sf) 25%,var(--bb-flaeche)),var(--bb-flaeche));box-shadow:var(--schatten),0 0 0 3px color-mix(in srgb,var(--sf) 30%,transparent)}
+.item.set-an,.slot.set-an{box-shadow:var(--schatten),0 0 0 3px var(--sf)!important}
+.set-info{border-left:4px solid var(--sf,#A9AEBB);padding-left:10px;font-size:13px}
+.chip.set-chip,.mini-chip.set-chip{border:2px solid var(--sf);background:color-mix(in srgb,var(--sf) 15%,var(--bb-flaeche))}
+/* Fusion: Ergebnis-Set wählen */
+.fus-sets{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.fus-sets .etikett{font-size:10px}
+.fus-set{border:2px solid var(--sf);border-radius:999px;background:var(--bb-flaeche);padding:3px 10px;font-size:12px;font-weight:700;min-height:30px}
+.fus-set.an{background:var(--sf);color:#fff}
+.fus-set:disabled{opacity:1;cursor:default}
+.fus-sets p{flex-basis:100%;margin:0;font-size:12px;color:var(--bb-nebentext)}
+.fus-ziel .ico{opacity:.5}
+
+/* ---------- Batterie-Knopf ---------- */
+.akku{position:relative;width:54px;min-height:60px;border:1px solid var(--bb-linie);border-radius:12px;background:rgba(255,255,255,.88);color:#1C2E4A;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;flex:none}
+.akku b{font-family:var(--bb-font-mono);font-size:12px}
+.akku.bereit{background:#FFF6D6;border:2px solid #F7C948}
+.akku:disabled{opacity:.55}
+.akku .kbd{position:absolute;top:3px;right:3px}
+/* ---------- Leere Turmplätze ---------- */
+.leiste-turm.leer{background:rgba(255,255,255,.4);border:2px dashed rgba(28,46,74,.25);cursor:default}
+.leiste-turm.leer .plus{font-size:22px;font-weight:700;color:rgba(28,46,74,.45);line-height:1}
+.leiste-turm.leer .k{color:rgba(28,46,74,.55)}
+/* ---------- Zauberleiste ---------- */
+.zauberleiste{display:flex;gap:6px;padding:2px 2px 4px}
+.zauberleiste[hidden]{display:none}
+.zauber{position:relative;flex:1;min-height:46px;max-width:120px;border:0;border-radius:12px;background:rgba(255,255,255,.88);color:#1C2E4A;display:flex;align-items:center;gap:6px;padding:4px 8px;font-size:12px;font-weight:700;overflow:hidden}
+.zauber.bereit{background:linear-gradient(135deg,#EDE7FF,#fff);box-shadow:0 0 0 2px #8E6CF2 inset}
+.zauber:disabled{opacity:.6}
+.zauber span{flex:1;text-align:left;line-height:1.1}
+.z-kosten{position:absolute;right:4px;bottom:2px;font-style:normal;font-family:var(--bb-font-mono);font-size:10px;display:flex;align-items:center;gap:1px}
+.z-kosten svg{width:11px;height:11px}
+.z-cd{position:absolute;inset:0;display:grid;place-items:center;background:rgba(28,46,74,.55);color:#fff;font-style:normal;font-family:var(--bb-font-mono);font-size:16px}
+/* ---------- Wellenvorschau ---------- */
+.welle-vorschau{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:26px;padding:2px 4px}
+.welle-vorschau:empty{display:none}
+.welle-vorschau .etikett{font-size:10px;color:#1C2E4A;background:rgba(255,255,255,.75);border-radius:999px;padding:2px 8px}
+.v-bug{display:inline-flex;align-items:center;gap:2px;background:rgba(255,255,255,.8);border-radius:999px;padding:1px 7px 1px 3px;font-family:var(--bb-font-mono);font-size:11px;color:#1C2E4A}
+.v-bug.boss{box-shadow:0 0 0 2px #F29E4C inset}
+.v-bug.lb{box-shadow:0 0 0 2px #E0566B inset;background:#FFE8EC}
+/* ---------- Kombis und Schadensauswertung ---------- */
+.kombi-chip{border:2px solid #3FB984;background:rgba(63,185,132,.12)}
+.schaden-liste{display:grid;gap:5px;width:100%}
+.s-zeile{display:grid;grid-template-columns:22px 82px 1fr 40px;align-items:center;gap:6px;font-size:12px;text-align:left}
+.s-bild{display:grid;place-items:center}
+.s-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--bb-text)}
+.s-balken{height:8px;border-radius:999px;background:var(--flaeche2);overflow:hidden}
+.s-balken i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#8E6CF2,#E0566B)}
+.s-zeile b{font-family:var(--bb-font-mono);text-align:right}
+#ov-wieder .karte{background:linear-gradient(180deg,rgba(224,86,107,.18),transparent 150px),var(--bb-flaeche)}
+/* untere Steuerleiste: Knöpfe dürfen nicht zusammengedrückt werden */
+.hud-unten .faehigkeit{flex:none;width:66px}
+.hud-unten .aufstieg{width:64px}
+.hud-unten .auto{width:54px}
+.hud-unten .start{min-width:0;font-size:15px;line-height:1.15;padding:0 6px}
+@media (max-width:380px){.hud-unten .steuer{gap:4px}.hud-unten .faehigkeit{width:60px}.akku{width:48px}.hud-unten .auto{width:50px}.hud-unten .aufstieg{width:58px}}
+/* untere Leiste so breit wie der Bildschirm erlaubt, nicht nur so breit wie das Feld */
+#spiel>.hud-unten{width:min(100%,max(var(--fb),360px))}
+#spiel>.hud-oben{width:min(100%,max(var(--fb),360px))}
+.hud-oben .welle-vorschau{padding:2px 2px 0;min-height:0}
+.zauber{min-height:40px;padding:3px 6px}
+.zauber span{font-size:11px}
+/* Datenvolumen mit Countdown */
+.daten-text{display:flex;flex-direction:column;align-items:flex-start;line-height:1.05}
+.daten-text small{font-size:10px;font-weight:600;color:var(--bb-nebentext);font-variant-numeric:tabular-nums}
+.daten-text small[hidden]{display:none}

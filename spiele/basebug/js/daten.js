@@ -65,7 +65,7 @@ const EVENT = { n: 'Hackathon', wellen: 15, marken: { sieg: 30, jeWelle: 2 },
 /* Endlos-Modus „Stresstest“: Wellen ohne Ende, jede Welle stärker. Einmal am Tag gibt es Bits für die erreichte Welle. */
 const ENDLOS = { bitsJeWelle: 8, maxBits: 600 };
 /* Mini-Game „Debugging“: Bugs in Codezeilen antippen, bevor sie verschwinden. */
-const MINI = { dauer: 20, versuche: 3, bitsJePunkt: 2, datenAb: 25, datenPlus: 5 };
+const MINI = { dauer: 20, versuche: 3, bitsJePunkt: 2, datenAb: 20, datenPlus: 5, sicht: 1.2 };
 /* Wöchentliche Ziele: drei größere Ziele je Woche (Zählung über die Statistik ab Wochenbeginn) */
 const WOCHENZIELE = [
   { id: 'siege', t: '{z} Level schaffen', z: 12, b: 200 },
@@ -85,23 +85,51 @@ const SKINS = {
   retro: { n: 'Retro', platte: '#EADFC4', rand: '#A8845A', bolzen: '#8A5A3B' },
   hackathon: { n: 'Hackathon', platte: '#3A2E6B', rand: '#F7C948', bolzen: '#F7C948' },
 };
+/* Türme und Zauber pro Level: zu Beginn 1 aus 3 zufälligen Türmen, weitere kommen als Aufstiegskarten. */
+const ZIEHEN = { start: 3, maxTuerme: 5, maxZauber: 3, neuTurmGewicht: 2.2, zauberGewicht: 1.3 };
+/* Zauber: kosten Strom und haben eine Abklingzeit (Sekunden). Sie wirken sofort und zielen selbst. */
+const ZAUBER = {
+  rollback: { n: 'Rollback', t: 'Schiebt alle Bugs 2 Felder zurück und hält sie 1 s fest.', strom: 4, cd: 25 },
+  firewall: { n: 'Firewall', t: 'Eine Feuerwand vor dem vordersten Bug: 6 s Schaden für alle, die hindurchlaufen.', strom: 3, cd: 18 },
+  overclock: { n: 'Overclock', t: 'Alle Türme feuern 8 s lang 50 % schneller.', strom: 4, cd: 30 },
+  gc: { n: 'Garbage Collector', t: 'Räumt die dichteste Gruppe auf: 25 % der max. HP als Schaden (Bosse 8 %).', strom: 5, cd: 25 },
+  ping: { n: 'Ping', t: 'Alle Bugs nehmen 6 s lang 40 % mehr Schaden.', strom: 3, cd: 20 },
+};
+/* Wiederbeleben nach einer Niederlage: Kosten in Bits je Versuch (der erste gratis). Im Stresstest nur der Gratis-Versuch. */
+const WIEDER = { kosten: [0, 100, 250], hp: 0.5, zurueck: 3, betaeubt: 2 };
+/* Turm-Kombinationen: wirken, solange beide Turmarten im Level stehen */
+const KOMBIS = {
+  leitfaehig: { n: 'Leitfähig', a: ['frost', 'blitz'], t: 'Blitz macht 30 % mehr Schaden an verlangsamten Bugs.' },
+  eisbrecher: { n: 'Eisbrecher', a: ['frost', 'kanone'], t: 'Kanone macht 25 % mehr Schaden an verlangsamten Bugs.' },
+  luftabwehr: { n: 'Luftabwehr', a: ['flak', 'pfeil'], t: 'Schütze macht 25 % mehr Schaden an Fliegern.' },
+  starkstrom: { n: 'Starkstrom', a: ['laser', 'mine'], t: 'Laser +20 % Angriff.' },
+  hochspannung: { n: 'Hochspannung', a: ['blitz', 'mine'], t: 'Kettenblitz trifft einen Gegner mehr.' },
+  brennpunkt: { n: 'Brennpunkt', a: ['kanone', 'laser'], t: 'Kanone und Laser je +15 % Angriff.' },
+};
 /* Einführung: Tipps erscheinen je einmal, wenn die Situation zum ersten Mal eintritt */
 const TIPPS = {
   start: 'Strom lädt nur während einer Welle. Starte die erste Welle, dann kannst du Türme bauen.',
+  ziehen: 'Weitere Türme und Zauber gibt es als Aufstiegskarten. Höchstens 5 Turmarten und 3 Zauber pro Level, bei jedem Versuch andere.',
+  zauber: 'Zauber kosten Strom und haben eine Abklingzeit. Tippe unten auf das Symbol, um ihn zu wirken.',
+  kombi: 'Turm-Kombination aktiv! Bestimmte Paare von Turmarten stärken sich gegenseitig.',
+  wieder: 'Die Festung ist gefallen. Du kannst bis zu dreimal weitermachen, der erste Versuch ist gratis.',
   bauen: 'Genug Strom! Zieh einen Turm aus der Leiste unten auf ein freies Feld.',
   aufstieg: 'Aufstieg! Tippe auf den Aufstieg-Knopf, wenn du eine Verbesserung wählen willst. Das darf auch später sein.',
   karten: 'Turmkarten heben alle Türme einer Art um eine Stufe. Ab Stufe 5 kann eine Evolution erscheinen.',
-  frueh: 'Alle Bugs der Welle sind unterwegs: Du kannst die nächste Welle früher starten und bekommst +1 Strom.',
+  frueh: 'Alle Bugs der Welle sind unterwegs: Du kannst die nächste Welle früher starten und bekommst eine Batterie.',
+  akku: 'Eine Batterie! Tippe unten auf den Akku-Knopf, wenn du schnell 3 Strom brauchst.',
   levelboss: 'Finale! Der Level-Boss ist stärker als alle anderen. Besiege ihn, um das Level abzuschließen.',
   evo: 'Stufe 5 erreicht: Ab jetzt kann bei Aufstiegen eine seltene Evolutionskarte für diesen Turm erscheinen.',
 };
 /* Anlauf: weil jedes Level mit 0 Strom startet, sind die ersten Wellen schwächer (Faktor auf HP und Anzahl)
    und die Bugs kommen langsamer, damit Zeit zum Aufladen und Bauen bleibt. Index 0 = Welle 1. */
-const ANLAUF = { hp: [0.4, 0.55, 0.7, 0.85], anzahl: [0.6, 0.75, 0.85, 0.95], abstand: [1.6, 1.4, 1.2, 1.1] };
+const ANLAUF = { hp: [0.35, 0.45, 0.6, 0.75, 0.9], anzahl: [0.55, 0.7, 0.8, 0.9, 1], abstand: [1.7, 1.5, 1.3, 1.15, 1.05] };
 /* Level-Boss in der letzten Welle: Faktoren auf HP, Angriff, Tempo und Größe eines normalen Bosses */
 const LEVELBOSS = { hp: 2.0, atk: 1.5, tempo: 0.85, groesse: 1.3 };
 /* Früher starten: Strom-Bonus, wenn die nächste Welle startet, solange noch Bugs unterwegs sind */
-const FRUEH_BONUS = 1;
+const FRUEH_BONUS = 1; /* Anzahl Batterien beim früheren Start */
+/* Batterie-Packs: Bugs lassen sie manchmal fallen (Bosse öfter). Vorrat bis max, Antippen gibt strom. */
+const AKKU = { max: 3, strom: 3, chance: 0.035, boss: 0.5, generator: 1.5 };
 const BOSSMULT = { 5: 0.7, 10: 1.0, 15: 1.25, 20: 1.6 };
 const FESTUNG_HP = 250;          // Grund-HP der Mauer
 const KAFFEE_MAX = 3, KAFFEE_HEIL = 0.25;  // Kaffee: Tasse antippen heilt 25 %
@@ -148,13 +176,13 @@ const TUERME = {
   laser: { n: 'Laser', s: 7, atk: 30, rate: 1, rw: 3.4, ziele: ['boden', 'luft'], farbe: 'lavendel',
     info: 'Dauerstrahl, Angriff pro Sekunde.', spez: 'Durchbohren: trifft alles auf der Linie.' },
   mine: { n: 'Generator', s: 4, atk: 0, rate: 0, rw: 0, ziele: [], farbe: 'aprikose',
-    info: 'Strom lädt während der Wellen schneller.', spez: 'Überladung: +1 Strom nach jeder Welle.' },
+    info: 'Strom lädt während der Wellen schneller.', spez: 'Überladung: Bugs lassen 50 % öfter Batterien fallen.' },
 };
 const TURM_MAX = 5;
 
 /* Strom: Bau-Währung im Level. Lädt nur, solange eine Welle läuft, und ist gedeckelt.
-   laden/gen = Strom pro Sekunde, welle = Schub nach jeder geschafften Welle, verkauf = Anteil beim Verkaufen. */
-const STROM = { max: 10, start: 0, laden: 0.18, gen: 0.05, welle: 2, verkauf: 0.5 };
+   laden/gen = Strom pro Sekunde (nach einer Welle gibt es keinen Strom geschenkt, dafür Batterie-Drops), verkauf = Anteil beim Verkaufen. */
+const STROM = { max: 10, start: 0, laden: 0.22, gen: 0.05, verkauf: 0.5 };
 
 /* Turmstufen 2 bis 5 (Index 0 = Stufe 2). Jede Stufe hebt einen Wert deutlich an.
    atk/rate/gen in %, rw/fl/kette/lahm absolut, spez = Spezialfähigkeit des Turms wird aktiv. */
@@ -252,16 +280,25 @@ const SLOTS = {
     bild: ['.TTTTT.', '.T...T.', '.T.A.T.', '.T.A.T.', '.TTTTT.', '...T...', '..TTT..'],
     namen: ['Steckdosenleiste', 'Netzteil 300 W', 'Netzteil 850 W', 'USV mit Notstrom', 'Mini-Fusionsreaktor', 'Quantenbatterie'] },
 };
-/* Sets: alle vier Plätze mit demselben Set = Set-Bonus (Schlüssel wie bei den Verbesserungen) */
+/* Sets: ab 2 angelegten Teilen desselben Sets gilt die erste Stufe, mit allen 4 Teilen zusätzlich die zweite.
+   Schlüssel wie bei den Verbesserungen. exklusiv = fällt nicht zufällig (nur Event-Shop). */
 const SETS = {
-  buero: { n: 'Büro', t: 'Strom lädt 25 % schneller und Erfahrung +15 %', boni: { sladen: 25, xp: 15 } },
-  gaming: { n: 'Gaming', t: 'Helden-Angriff +25 % und Helden-Feuerrate +15 %', boni: { hatk: 25, hrate: 15 } },
-  server: { n: 'Server', t: 'Angriff aller Türme +20 % und Feuerrate aller Türme +10 %', boni: { tatk: 20, trate: 10 } },
-  retro: { n: 'Retro', t: 'Max. HP der Festung +30 % und Selbstheilung 1 HP/s', boni: { hpmax: 30, regen: 1 } },
-  /* exklusiv: fällt nicht zufällig, gibt es nur im Event-Shop */
-  hackathon: { n: 'Hackathon', t: 'Strom lädt 20 % schneller, Angriff aller Türme und Helden-Angriff je +15 %', boni: { sladen: 20, tatk: 15, hatk: 15 }, exklusiv: true },
-};
-/* Zusatzboni je Platz und Set: ein Teil der Seltenheit r hat die ersten r Boni
+  buero: { n: 'Büro', f: '#4C8DF2',
+    b2: { t: 'Strom lädt 12 % schneller, Erfahrung +8 %', boni: { sladen: 12, xp: 8 } },
+    b4: { t: 'zusätzlich Strom lädt 18 % schneller, Erfahrung +10 %, Strom-Obergrenze +2', boni: { sladen: 18, xp: 10, smax: 2 } } },
+  gaming: { n: 'Gaming', f: '#E0566B',
+    b2: { t: 'Helden-Angriff +12 %', boni: { hatk: 12 } },
+    b4: { t: 'zusätzlich Helden-Angriff +15 %, Helden-Feuerrate +20 %, Krit.-Chance +5 %', boni: { hatk: 15, hrate: 20, krit: 5 } } },
+  server: { n: 'Server', f: '#2EC4B6',
+    b2: { t: 'Angriff aller Türme +10 %', boni: { tatk: 10 } },
+    b4: { t: 'zusätzlich Angriff aller Türme +12 %, Feuerrate +15 %, Reichweite +0,2', boni: { tatk: 12, trate: 15, rw: 0.2 } } },
+  retro: { n: 'Retro', f: '#F29E4C',
+    b2: { t: 'Max. HP der Festung +15 %', boni: { hpmax: 15 } },
+    b4: { t: 'zusätzlich Max. HP +15 %, Selbstheilung 1,5 HP/s, Stromzaun 4/s', boni: { hpmax: 15, regen: 1.5, dorn: 4 } } },
+  hackathon: { n: 'Hackathon', f: '#8E6CF2', exklusiv: true,
+    b2: { t: 'Strom lädt 10 % schneller, Angriff aller Türme +8 %', boni: { sladen: 10, tatk: 8 } },
+    b4: { t: 'zusätzlich Strom lädt 12 % schneller, Turm- und Helden-Angriff je +12 %', boni: { sladen: 12, tatk: 12, hatk: 12 } } },
+};/* Zusatzboni je Platz und Set: ein Teil der Seltenheit r hat die ersten r Boni
    (Selten 1, Episch 2, Legendär 3, Mythisch 4, Quanten 5). Schlüssel wie bei den Verbesserungen.
    Büro: Strom und Erfahrung | Gaming: Held | Server: Türme | Retro: Festung */
 const NEBEN = {
@@ -308,7 +345,7 @@ const RAR_MAX = RAR.length - 1;
 /* Erfahrung je besiegtem Gegner */
 const EP = { bug: 1, kaefer: 3, motte: 1, wurm: 2, virus: 2, schild: 2, mini: 0.5, hotfix: 3, phantom: 3, glitch: 3, ente: 6, speicherleck: 15, schleife: 15, bluescreen: 25, kernel: 40 };
 /* EP bis zum nächsten Aufstieg im Level (früher 6 + 4 je Stufe) */
-const epZiel = (stufe) => 10 + 7 * (stufe - 1);
+const epZiel = (stufe) => 8 + 7 * (stufe - 1);
 
 /* Verbesserungen beim Aufstieg im Level. v = Wert je Seltenheit, Werte stapeln sich.
    pool: false = kommt nicht als Karte, nur über Ausrüstung und Sets (Text wird trotzdem gebraucht). */
@@ -385,6 +422,13 @@ const ERFOLGE = [
   { id: 'zeitraffer', n: 'Zeitraffer', t: 'Ein Level auf mindestens dreifacher Geschwindigkeit schaffen.', b: 40 },
   { id: 'g42', n: 'Die Antwort', t: 'In einem Level 42 Strom verbauen.', b: 42 },
   { id: 'evo', n: 'Evolution', t: 'Einen Turm evolvieren.', b: 100 },
+  { id: 'ohnewieder', n: 'Kein Neustart nötig', t: 'Ein Level ab Level 20 ohne Wiederbelebung schaffen.', b: 150 },
+  { id: 'allezauber', n: 'Zauberlehrling', t: 'Jeden Zauber mindestens einmal wirken.', b: 120 },
+  { id: 'kombi3', n: 'Teamwork', t: 'Drei Turm-Kombinationen in einem Level gleichzeitig aktiv haben.', b: 100 },
+  { id: 'stress30', n: 'Belastbar', t: 'Im Stresstest Welle 30 erreichen.', b: 200 },
+  { id: 'akku10', n: 'Wiederaufladbar', t: 'Insgesamt 10 Batterien nutzen.', b: 50 },
+  { id: 'event1', n: 'Hackathon-Sieger', t: 'Ein Event-Level gewinnen.', b: 80 },
+  { id: 'mini30', n: 'Bugjäger', t: 'Im Mini-Game Debugging 30 Punkte schaffen.', b: 80 },
   { id: 'voll', n: 'Gut gerüstet', t: 'Alle vier Ausrüstungsplätze belegen.', b: 60 },
   { id: 'fusion', n: 'Verschmolzen', t: 'Zum ersten Mal Ausrüstung fusionieren.', b: 40 },
   { id: 'set', n: 'Komplett im Set', t: 'Vier Teile desselben Sets anlegen.', b: 120 },
