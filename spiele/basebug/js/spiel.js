@@ -39,8 +39,9 @@ function zeichneTurm(c, a, cx, cy, s, lv, opt = {}) {
     c.save(); c.globalAlpha = 0.3 + (reduziert ? 0 : 0.12 * Math.sin(t * 4)); kreis(c, cx, cy, r, GP.gelb); c.globalAlpha = 1;
     c.translate(cx, cy); if (!reduziert) c.rotate(t * 0.8); c.strokeStyle = GP.orange; c.lineWidth = Math.max(2, s * 0.06); c.setLineDash([s * 0.14, s * 0.1]);
     c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); c.restore(); }
-  if (svgFertig('sockel_' + a) && svgFertig('kopf_' + a)) {
-    c.drawImage(IMG['sockel_' + a], cx - s / 2, cy - s / 2, s, s);
+  const sk = opt.skin && svgFertig('sockel_' + a + '_' + opt.skin) ? 'sockel_' + a + '_' + opt.skin : 'sockel_' + a;
+  if (svgFertig(sk) && svgFertig('kopf_' + a)) {
+    c.drawImage(IMG[sk], cx - s / 2, cy - s / 2, s, s);
     c.save(); c.translate(cx, cy); c.rotate(opt.winkel || 0);
     /* Rückstoß: Kopf weicht beim Schuss kurz nach hinten aus, Mündungsfeuer an der Spitze */
     if (q && !reduziert && (a === 'pfeil' || a === 'kanone' || a === 'flak')) c.translate(0, q * s * (a === 'kanone' ? 0.09 : 0.05));
@@ -94,14 +95,39 @@ const stufenListe = (a, lv) => TURM_STUFEN[a].slice(0, Math.max(0, lv - 1));
 const stufenSumme = (a, k, lv = tlv(a)) => stufenListe(a, lv).reduce((s, x) => s + (x[k] || 0), 0);
 const stufenFaktor = (a, k, lv = tlv(a)) => stufenListe(a, lv).reduce((s, x) => s * (1 + (x[k] || 0) / 100), 1);
 const spezAktiv = (t) => stufenListe(t.a, t.lv || tlv(t.a)).some((x) => x.spez);
-const kosten = (id) => TUERME[id].s;
+/* Sonderregeln der täglichen Herausforderung */
+const regel = (id) => !!(S && S.info && S.info.regeln && S.info.regeln.includes(id));
+const kosten = (id) => TUERME[id].s + (regel('teuer') ? 1 : 0);
+/* Turm im Level baubar: freigeschaltet und von den Regeln erlaubt */
+const turmErlaubt = (id) => turmFrei(id) && !(S && S.info && S.info.erlaubt && !S.info.erlaubt.includes(id));
 /* Strom: Obergrenze und Ladeleistung pro Sekunde */
 function stromMax() { return STROM.max + B('smax') + (hatBuch('katalog') ? bv('katalog', 'smax') : 0) + (istEvo('mine') ? 3 : 0); }
-function stromRate() { let r = STROM.laden * (1 + B('sladen') / 100); const gen = generatorLeistung();
+function stromRate() { let r = STROM.laden * (1 + B('sladen') / 100) * (regel('teuer') ? 1.3 : 1); const gen = generatorLeistung();
   for (const t of S.tuerme.values()) if (t.a === 'mine') r += gen; return r; }
 const generatorLeistung = () => (STROM.gen * stufenFaktor('mine', 'gen') * (istEvo('mine') ? 2 : 1) + B('t_mine_extra')) * (hatBuch('zinseszins') ? 1 + bv('zinseszins', 'gen') / 100 : 1);
 function stromDazu(n) { const vor = S.strom; S.strom = Math.min(stromMax(), S.strom + n); S.geladen += S.strom - vor; }
 
+/* Tägliche Herausforderung: aus dem Datum ausgewürfelt (Karte, Welt, Regeln, erlaubte Türme) */
+function heuteHerausf() {
+  const h = heute(); let s = 7; for (const c of h) s = (s * 31 + c.charCodeAt(0)) >>> 0;
+  const z = () => { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; };
+  const nach = (art) => Object.keys(REGELN).filter((k) => REGELN[k].art === art);
+  const tr = nach('turm'), ex = nach('extra'), regeln = [tr[z() * tr.length | 0], ex[z() * ex.length | 0]];
+  const frei = Object.keys(TUERME).filter(turmFrei); let erlaubt = null;
+  if (regeln.includes('nur3')) { const l = [...frei]; erlaubt = []; while (erlaubt.length < 3 && l.length) erlaubt.push(l.splice(z() * l.length | 0, 1)[0]); }
+  else if (regeln.includes('ohneLieblings')) { erlaubt = frei.filter((a) => !REGELN.ohneLieblings.ohne.includes(a)); if (!erlaubt.length) erlaubt = ['pfeil']; }
+  return { datum: h, regeln, erlaubt, L: Math.max(3, Math.min(SP.frei, MAXLV)), karte: z() * KARTEN.length | 0, kap: z() * 3 | 0 };
+}
+function herausfLevel(stufe) { const h = heuteHerausf(), st = HERAUSF.stufen[stufe];
+  return { L: h.L, wellen: HERAUSF.wellen, hf: null, mult: st.mult, kap: h.kap, herausf: { stufe, regeln: h.regeln, datum: h.datum }, regeln: h.regeln, erlaubt: h.erlaubt, karteIdx: h.karte }; }
+/* Wochen-Event: Karte, Welt und Regel wechseln jede Woche */
+function eventInfo() { const w = wocheId(); let s = 11; for (const c of w) s = (s * 31 + c.charCodeAt(0)) >>> 0;
+  const z = () => { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; }, ex = Object.keys(REGELN).filter((k) => REGELN[k].art === 'extra');
+  return { woche: w, regel: ex[z() * ex.length | 0], karte: z() * KARTEN.length | 0, kap: z() * 3 | 0 }; }
+function eventLevel() { const e = eventInfo();
+  return { L: Math.max(5, Math.min(SP.frei, MAXLV)), wellen: EVENT.wellen, hf: null, mult: 1.15, kap: e.kap, event: { woche: e.woche }, regeln: [e.regel], karteIdx: e.karte }; }
+/* Stresstest: Wellen ohne Ende auf einer zufälligen Karte */
+function endlosLevel() { return { L: Math.max(5, Math.min(SP.frei, MAXLV)), wellen: 9999, hf: null, mult: 1, kap: Math.random() * 3 | 0, endlos: true, karteIdx: Math.random() * KARTEN.length | 0 }; }
 function levelInfo(L, hf) {
   if (hf != null) return { L: (hf + 1) * 10, wellen: 20, hf, mult: HAERTE.mult, kap: hf };
   return { L, wellen: wellenZahl(L), hf: null, mult: 1, kap: Math.min(2, Math.floor((L - 1) / 10)) };
@@ -115,7 +141,7 @@ function starteLevel(info) {
     held: { id: SP.held, atk: hw.atk, rate: hw.rate, krit: hw.krit, cdMax: h.f.cd, cd: 5, schild: 0, turbo: 0, sudo: 0, frost: 0, feuer: 0, schuss: 0 } };
   S.aufstiege = kontoWert('aufstieg'); S.boni = ausrBoni(); S.buch = {}; for (const art of ['off', 'def']) { const id = SP.buchAn[art]; if (id && SP.buchR[id] != null && buchFrei(id)) S.buch[id] = SP.buchR[id]; }
   const bw = (id, k) => BUECHER[id].v[k][S.buch[id]];
-  S.kaffeeHeil = KAFFEE_HEIL;
+  S.kaffeeHeil = KAFFEE_HEIL; if (regel('koffeinfrei')) { S.kaffeeMax = 0; S.kaffee = 0; }
   if ('bollwerk' in S.buch) S.boni.hpmax = B('hpmax') + bw('bollwerk', 'hp');
   if ('wartung' in S.buch) S.boni.regen = B('regen') + bw('wartung', 'regen');
   if ('startkapital' in S.buch) S.strom += bw('startkapital', 'strom');
@@ -128,13 +154,18 @@ function starteLevel(info) {
   $('menue').hidden = true; $('spiel').hidden = false; vollbild(true);
   const fb = $('faehig-bild').getContext('2d'); fb.clearRect(0, 0, 56, 56); heldMalen(fb, SP.held, 0, 0, 56); $('faehig-name').innerHTML = '<small>Skill</small><br>' + h.f.n;
   $('faehig-tipp').innerHTML = `<b><small>Skill</small><br>${h.f.n}</b>${h.f.t}<br><span>Abklingzeit ${h.f.cd} s. Lädt während der Wellen.</span>`;
-  $('s-level').textContent = info.hf != null ? 'HÄRTETEST ' + (info.hf + 1) : 'LEVEL ' + info.L;
+  S.skin = SP.skin && SKINS[SP.skin] ? SP.skin : '';
+  $('s-level').textContent = info.endlos ? 'STRESSTEST' : info.event ? EVENT.n.toUpperCase() : info.herausf ? 'HERAUSFORDERUNG' : info.hf != null ? 'HÄRTETEST ' + (info.hf + 1) : 'LEVEL ' + info.L;
   stromAlt = ''; tempoZeigen(); autoZeigen(); groesse(); blattZu(); leisteZeigen(); anzeige(); boniZeigen();
+  $('coach').hidden = true; tutorial('start');
 }
 function anzeige() { if (!S) return;
-  $('s-welle').textContent = 'Welle ' + Math.min(S.welle, S.info.wellen) + '/' + S.info.wellen + (S.welle % 5 === 0 ? ' | Boss' : '');
+  $('s-welle').textContent = 'Welle ' + (S.info.endlos ? S.welle : Math.min(S.welle, S.info.wellen) + '/' + S.info.wellen) + (istFinale() ? ' | Level-Boss' : S.welle % 5 === 0 ? ' | Boss' : '');
   stromZeigen(); $('s-hp').textContent = Math.max(0, Math.ceil(S.hp));
-  $('start').disabled = S.laeuft; $('start').textContent = S.laeuft ? 'Welle läuft ...' : S.autoT > 0 && SP.opt.auto ? 'Nächste Welle in ' + Math.ceil(S.autoT) + ' s' : (S.welle % 5 === 0 ? 'Boss-Welle ' : 'Welle ') + S.welle + ' starten';
+  const frueh = fruehMoeglich(); $('start').disabled = S.laeuft && !frueh; $('start').classList.toggle('frueh', frueh);
+  const naechste = (w) => (istFinale(w) ? 'Finale ' : w % 5 === 0 ? 'Boss-Welle ' : 'Welle ') + w;
+  $('start').innerHTML = frueh ? naechste(S.welle + 1) + ' jetzt<small>früher starten | +' + FRUEH_BONUS + ' Strom</small>' : S.laeuft ? 'Welle läuft ...' : S.autoT > 0 && SP.opt.auto ? 'Nächste Welle in ' + Math.ceil(S.autoT) + ' s' : naechste(S.welle) + ' starten';
+  if (frueh) tutorial('frueh');
   const h = S.held, cdm = cdMax(); $('faehig-cd').style.height = (h.cd > 0 ? Math.min(1, h.cd / cdm) * 100 : 0) + '%'; $('faehig').classList.toggle('bereit', h.cd <= 0 && S.laeuft);
   const af = $('aufstieg'), offen = S.aufstiege > 0 && !S.ende; if (af.hidden === offen) af.hidden = !offen;
   if (offen) { $('aufstieg-n').textContent = S.aufstiege; af.setAttribute('aria-label', 'Aufstieg: ' + S.aufstiege + ' Verbesserung' + (S.aufstiege > 1 ? 'en' : '') + ' wählen'); }
@@ -148,31 +179,48 @@ function stromZeigen() { if (!S) return; const m = stromMax(), k = Math.floor(S.
   if (S.bauWahl) bauTipp(); if (!$('blatt-bau').hidden) bauBlatt(); }
 const cdMax = () => S.held.cdMax * Math.max(0.3, 1 - B('cd') / 100);
 function tempoZeigen() { $('tempo').textContent = SP.opt.tempo + 'x'; }
-$('tempo').onclick = () => { SP.opt.tempo = SP.opt.tempo % MAX_TEMPO + 1; if (SP.opt.tempo < 3 && S) S.tempo3 = false; tempoZeigen(); speichern(); };
+$('tempo').onclick = () => { const i = TEMPO_STUFEN.indexOf(SP.opt.tempo); SP.opt.tempo = TEMPO_STUFEN[(i + 1) % TEMPO_STUFEN.length]; if (SP.opt.tempo < 3 && S) S.tempo3 = false; tempoZeigen(); speichern(); };
 
 /* ---------- Wellen ---------- */
 /* Stärke einer Welle: bei längeren Leveln wächst die Stärke pro Welle langsamer,
    die letzte Welle entspricht dann etwa WELLEN.endStaerke. Härtetests bleiben unverändert. */
-function wellenStaerke(w) { const n = S.info.wellen; if (S.info.hf != null || n <= 1) return w;
+function wellenStaerke(w) { const n = S.info.wellen; if (S.info.hf != null || S.info.endlos || n <= 1) return w;
   return 1 + (w - 1) * (WELLEN.endStaerke - 1) / (n - 1); }
 function bossFuer(w) { if (w === 20 && S.info.hf != null) return 'kernel'; if (w % 10 === 0) return 'bluescreen'; return (S.info.L + w / 5) % 2 ? 'speicherleck' : 'schleife'; }
+/* Level-Boss in der letzten Welle: im Härtetest Kernel Panic, ab Level 10 Bluescreen, davor abwechselnd */
+function levelBossFuer() { if (S.info.hf != null) return 'kernel'; if (S.info.L >= 10) return 'bluescreen'; return S.info.L % 2 ? 'speicherleck' : 'schleife'; }
+const istFinale = (w = S.welle) => !S.info.endlos && w >= S.info.wellen;
+/* Früher starten: sobald alle Bugs der Welle unterwegs sind, darf die nächste Welle schon los (nicht vor dem Finale) */
+const fruehMoeglich = () => S && S.laeuft && !S.ende && !S.spawn.length && S.bugs.length > 0 && S.welle < S.info.wellen;
 function starteWelle() {
-  if (S.laeuft || S.ende) return; S.laeuft = true; if (!S.tuerme.has(S.pad)) blattZu();
-  const w = S.welle, L = S.info.L, boss = w % 5 === 0, hf = S.info.hf != null, ws = wellenStaerke(w);
-  const pool = ['bug']; for (const id of ['motte', 'wurm', 'kaefer', 'virus', 'schild']) if (hf || L >= GEGNER[id].ab) pool.push(id);
-  let n = Math.round(Math.min(28, 6 + ws + Math.floor(L / 3)) * WELLEN_LAENGE); if (boss) n = Math.ceil(n / 2);
+  if (S.ende) return;
+  if (S.laeuft) { if (!fruehMoeglich()) return;
+    welleFertig(true); stromDazu(FRUEH_BONUS); stat('frueh'); tutorial('frueh-genutzt');
+    S.effekte.push({ x: 1.6 + 0.9, y: 13.0, t: 1.2, art: 'text', text: '+' + FRUEH_BONUS + ' Strom' }); }
+  /* Ein angefangenes Platzieren (Ziehen oder gewählter Turm) läuft beim Wellenstart weiter */
+  S.laeuft = true; if (!zug && !S.bauWahl && !S.tuerme.has(S.pad)) blattZu();
+  const w = S.welle, L = S.info.L, finale = istFinale(w), boss = w % 5 === 0 || finale, hf = S.info.hf != null, ws = wellenStaerke(w);
+  const pool = ['bug']; for (const id of ['motte', 'wurm', 'kaefer', 'virus', 'schild', 'hotfix', 'phantom', 'glitch']) if ((hf && GEGNER[id].ab < 99) || L >= GEGNER[id].ab) pool.push(id);
+  let n = Math.round(Math.min(28, 6 + ws + Math.floor(L / 3)) * WELLEN_LAENGE * (ANLAUF.anzahl[w - 1] || 1)); if (boss) n = Math.ceil(n / 2);
   const liste = [];
   for (let i = 0; i < n; i++) liste.push(Math.random() < 0.4 ? 'bug' : pool[Math.random() * pool.length | 0]);
-  if (boss) liste.push(bossFuer(w));
+  /* neue Gegner erst in der zweiten Levelhälfte, damit die ersten Wellen übersichtlich bleiben */
+  for (let i = 0; i < liste.length; i++) if (GEGNER[liste[i]].spaet && w <= S.info.wellen / 2) liste[i] = 'bug';
+  if (regel('luftangriff')) for (let i = 0; i < liste.length; i++) if (Math.random() < 0.35) liste[i] = 'motte';
+  if (finale) { if (w % 5 === 0 && w % 10 !== 0 && !hf) liste.push(bossFuer(w)); liste.push('LB:' + levelBossFuer()); tutorial('levelboss'); }
+  else if (boss) liste.push(bossFuer(w));
   if (Math.random() < 0.05) liste.splice(Math.random() * liste.length | 0, 0, 'ente');
-  let t = 0.4; S.spawn = liste.map((a) => ({ a, t: t += Math.max(0.3, 1.1 - L * 0.015 - ws * 0.03) })); S.zeit = 0;
+  let t = 0.4; S.spawn = liste.map((a) => ({ a, t: t += Math.max(0.3, 1.1 - L * 0.015 - ws * 0.03) * (ANLAUF.abstand[w - 1] || 1) })); S.zeit = 0;
   ton(boss ? 'boss' : 'welle'); if (boss) vib([60, 40, 60]); anzeige();
 }
 function erzeuge(id, x, y, eltern) {
+  let lb = false; if (id.startsWith('LB:')) { id = id.slice(3); lb = true; }
   const gg = GEGNER[id], L = S.info.L, w = S.welle, ws = wellenStaerke(w);
   let fh = Math.pow(WACHS.gegnerHpLevel, L - 1) * Math.pow(WACHS.gegnerHpWelle, ws - 1) * S.info.mult;
-  const fa = Math.pow(WACHS.gegnerAtkLevel, L - 1) * Math.pow(WACHS.gegnerAtkWelle, ws - 1) * S.info.mult;
-  if (gg.boss) fh *= BOSSMULT[w] || 1;
+  let fa = Math.pow(WACHS.gegnerAtkLevel, L - 1) * Math.pow(WACHS.gegnerAtkWelle, ws - 1) * S.info.mult;
+  if (gg.boss) fh *= BOSSMULT[w] || BOSSMULT[20];
+  if (lb) { fh *= LEVELBOSS.hp; fa *= LEVELBOSS.atk; }
+  fh *= (ANLAUF.hp[w - 1] || 1) * GEGNER_HP_MULT;
   let pfad = null, wi = 1, off = (Math.random() - 0.5) * 0.36;
   if (eltern && eltern.pfad) { pfad = eltern.pfad; wi = eltern.wi; off = eltern.off + (Math.random() - 0.5) * 0.2; }
   else if (x === undefined && gg.art !== 'luft' && id !== 'ente') { pfad = S.karte.wege[Math.random() * S.karte.wege.length | 0]; x = pfad[0][0] + 0.5 + off; y = -0.5; }
@@ -180,204 +228,11 @@ function erzeuge(id, x, y, eltern) {
   const hp = id === 'ente' ? 1 : gg.hp * fh;
   const tempoPfad = pfad ? Math.min(1.6, Math.sqrt(S.karte.laenge[S.karte.wege.indexOf(pfad)] / 13)) : 1;
   S.bugs.push({ id, art: gg.art, x, y, wx: x, hp, max: hp, hpAnz: hp, schild: id === 'schild' ? hp * 0.5 : 0,
-    atk: gg.atk * fa * (gg.boss ? BOSSMULT[w] || 1 : 1), v: gg.v * (1 + L * 0.008), gr: gg.gr,
-    pfad, wi, off, tempoPfad, lahm: 0, stop: 0, phase: Math.random() * 6, t: 0, ft: 0, ft2: 0, dir: Math.random() < 0.5 ? -1 : 1, unten: false, beiss: 0, treffT: 0, gift: 0, giftT: 0 });
-  if (gg.boss) S.effekte.push({ t: 1.8, art: 'ansage', text: 'BOSS: ' + gg.n });
+    atk: gg.atk * fa * (gg.boss ? BOSSMULT[w] || BOSSMULT[20] : 1), v: gg.v * (1 + L * 0.008) * (lb ? LEVELBOSS.tempo : 1) * (regel('eilig') ? 1.25 : 1), gr: gg.gr * (lb ? LEVELBOSS.groesse : 1), levelboss: lb,
+    pfad, wi, off, tempoPfad, lahm: 0, stop: 0, phase: Math.random() * 6, t: 0, ft: 0, ft2: 0, ft3: Math.random() * 3, dir: Math.random() < 0.5 ? -1 : 1, unten: false, tarn: false, beiss: 0, treffT: 0, gift: 0, giftT: 0 });
+  if (lb) { S.effekte.push({ t: 2.2, art: 'ansage', text: 'LEVEL-BOSS: ' + gg.n }); S.wackel = 0.3; vib([80, 40, 120]); }
+  else if (gg.boss) S.effekte.push({ t: 1.8, art: 'ansage', text: 'BOSS: ' + gg.n });
 }
-
-/* ---------- Kampf ---------- */
-const buchFuer = (turm) => S && S.buch && Object.keys(S.buch).find((b) => BUECHER[b].turm === turm);
-const hatBuch = (id) => !!(S && S.buch && id in S.buch);
-const bv = (id, k) => BUECHER[id].v[k][S.buch[id]];
-/* Werte eines Turms. t.lv/t.evo dürfen fehlen (dann gelten Stufe und Evolution der Turmart im Level). */
-function turmWerte(t) { const a = TUERME[t.a], l = t.lv || tlv(t.a), evo = t.evo != null ? t.evo : istEvo(t.a), s = S.held.sudo > 0 ? 2 : 1;
-  let rw = a.rw ? a.rw + B('rw') + stufenSumme(t.a, 'rw', l) : 0; if (t.a === 'flak') rw += B('t_flak_extra');
-  let atk = a.atk * S.turmBonus * (1 + B('tatk') / 100) * (1 + B('t_' + t.a + '_atk') / 100) * stufenFaktor(t.a, 'atk', l) * s;
-  let rate = a.rate * (1 + B('trate') / 100) * stufenFaktor(t.a, 'rate', l) * s;
-  if (evo) { if (t.a === 'pfeil') atk *= 2.5; if (t.a === 'kanone') { atk *= 1.8; rw += 1; } if (t.a === 'flak') atk *= 1.5; }
-  if (t.a === 'pfeil' && hatBuch('scharf')) { rw = GANZE_KARTE; rate *= 1 + bv('scharf', 'rate') / 100; atk *= 1 + bv('scharf', 'atk') / 100; }
-  if (t.a === 'flak' && hatBuch('radar')) { rw = GANZE_KARTE; atk *= 1 + bv('radar', 'atk') / 100; }
-  if (t.a === 'laser' && hatBuch('orbital')) { rw = GANZE_KARTE; atk *= 1 + bv('orbital', 'atk') / 100; }
-  if (t.a === 'kanone' && hatBuch('artillerie')) { rw += bv('artillerie', 'rw'); rate *= 1 + bv('artillerie', 'rate') / 100; }
-  if (t.a === 'frost' && hatBuch('eiszeit')) rw += bv('eiszeit', 'rw');
-  return { atk, rate, rw }; }
-function schaden(b, d, quelle) {
-  if (b.hp <= 0) return;
-  if (b.schild > 0) { const ab = Math.min(b.schild, d); b.schild -= ab; d -= ab; }
-  b.hp -= d; b.treffT = 0.12; stat(quelle === 'held' ? 'dmg_held' : 'dmg_turm', Math.round(d));
-}
-function ziel(x, y, rw, ziele, aus) { let z = null, best = -9;
-  for (const b of S.bugs) { if (b.hp <= 0 || b.unten || (aus && aus.has(b)) || !ziele.includes(gruppe(b))) continue;
-    if (Math.hypot(b.x - x, b.y - y) <= rw && b.y > best) { best = b.y; z = b; } }
-  return z; }
-function kette(von, z, atk, n, ziele, quelle, weite = 1.8) { const ge = new Set(); let akt = z;
-  for (let i = 0; i < n && akt; i++) { ge.add(akt); schaden(akt, atk, quelle); S.effekte.push({ x: von.x, y: von.y, x2: akt.x, y2: akt.y, t: 0.18, art: 'blitz' }); von = akt;
-    let nx = null, nb = weite; for (const b of S.bugs) { if (b.hp > 0 && !b.unten && !ge.has(b) && ziele.includes(gruppe(b))) { const d = Math.hypot(b.x - akt.x, b.y - akt.y); if (d < nb) { nb = d; nx = b; } } } akt = nx; } }
-function partikel(x, y, n, f, v = 2) { if (reduziert) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, s = v * (0.4 + Math.random());
-  S.partikel.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0.5 + Math.random() * 0.3, f, gr: 0.05 + Math.random() * 0.06 }); } }
-
-function schritt(dt) {
-  S.t += dt; const h = S.held;
-  if (S.laeuft) { S.zeit += dt; while (S.spawn.length && S.spawn[0].t <= S.zeit) erzeuge(S.spawn.shift().a); }
-  if (S.laeuft) stromDazu(stromRate() * dt);
-  stromZeigen();
-  if (S.laeuft && h.cd > 0) h.cd -= dt;
-  for (const k of ['schild', 'turbo', 'sudo', 'frost', 'schuss']) if (h[k] > 0) h[k] -= dt;
-  if (S.frierT > 0) S.frierT -= dt; if (S.wackel > 0) S.wackel -= dt;
-  if (B('regen') && S.laeuft) S.hp = Math.min(S.hpMax, S.hp + B('regen') * dt);
-  const lahmF = Math.max(0.15, 0.5 - (B('t_frost_extra') + stufenSumme('frost', 'lahm')) / 100);
-  /* Bugs */
-  for (const b of S.bugs) {
-    b.phase += dt * 8; b.t += dt; b.lahm -= dt; b.stop -= dt; b.treffT -= dt; b.hpAnz += (b.hp - b.hpAnz) * Math.min(1, dt * 10);
-    if (b.giftT > 0) { b.giftT -= dt; schaden(b, b.gift * dt, 'turm'); }
-    const gg = GEGNER[b.id];
-    if (gg.boss) { b.ft += dt; b.ft2 += dt;
-      if ((b.id === 'speicherleck' && b.ft > 3) || (b.id === 'kernel' && b.ft > 4)) { b.ft = 0; if (S.bugs.length < 60) erzeuge('mini', b.x, b.y, b); }
-      if ((b.id === 'bluescreen' && b.ft2 > 7) || (b.id === 'kernel' && b.ft2 > 9)) { b.ft2 = 0; S.frierT = 1.5; S.effekte.push({ t: 0.6, art: 'blau' }); } }
-    if (h.frost > 0 || b.stop > 0) continue;
-    const v = b.v * (b.lahm > 0 ? lahmF : 1);
-    if (b.id === 'ente') { b.x += b.dir * 0.9 * dt; if (b.x < 0.4 || b.x > 8.6) b.dir *= -1; b.y += 0.35 * dt;
-      if (b.y > WAND - 1.2) { b.weg = true; S.effekte.push({ x: b.x, y: b.y, t: 0.9, art: 'text', text: 'Quak!' }); ton('quak'); } continue; }
-    if (b.art === 'tunnel') b.unten = (b.t % 3.2) > 2.1 && b.y < WAND - 1;
-    if (b.y < WAND - b.gr) {
-      if (b.pfad) pfadSchritt(b, v * (b.unten ? 1.4 : 1) * dt * b.tempoPfad);
-      else { b.y += v * dt;
-        if (b.id === 'schleife') b.x = 4.5 + Math.sin(b.t * 1.1) * 3.8;
-        else if (b.art === 'luft') b.x = b.wx + Math.sin(b.t * 2) * 0.45; }
-    } else { b.unten = false; b.beiss += dt;
-      if (B('dorn')) schaden(b, B('dorn') * dt, 'turm');
-      if (b.beiss >= 1) { b.beiss = 0; if (h.schild <= 0) { S.hp -= b.atk; S.schaden = true; S.wackel = 0.15; S.effekte.push({ x: b.x, y: WAND, t: 0.3, art: 'treffer' }); partikel(b.x, WAND, 4, F.fehler, 1.5); vib(30); } } }
-  }
-  /* Held */
-  h.feuer -= dt;
-  if (h.feuer <= 0) { const z = ziel(HELD_X, HELD_Y, 99, ['boden', 'luft']);
-    if (z) { const HD = HELDEN[h.id]; h.feuer = 1 / (h.rate * (1 + B('hrate') / 100) * (h.turbo > 0 ? 4 : 1)); h.schuss = 0.12;
-      const schuesse = 1 + B('multi'), ziele = [z]; const aus = new Set([z]);
-      for (let i = 1; i < schuesse; i++) { const z2 = ziel(HELD_X, HELD_Y, 99, ['boden', 'luft'], aus); if (z2) { ziele.push(z2); aus.add(z2); } else ziele.push(z); }
-      for (const zz of ziele) {
-        let atk = h.atk * (1 + B('hatk') / 100); const krit = Math.random() < h.krit + B('krit') / 100; if (krit) { atk *= 2 + B('kritx') / 100; stat('krit'); }
-        if (HD.art === 'kette') kette({ x: HELD_X, y: HELD_Y - 0.4 }, zz, atk, HD.kette, ['boden', 'luft'], 'held');
-        else S.schuesse.push({ x: HELD_X, y: HELD_Y - 0.4, z: zz, atk, fl: HD.fl, frost: HD.art === 'frost', v: 11, held: true, krit, spur: [] }); } } }
-  /* Türme */
-  for (const t of S.tuerme.values()) {
-    const a = TUERME[t.a]; t.rueck = Math.max(0, (t.rueck || 0) - dt);
-    if (t.a === 'mine') t.dreh = (t.dreh || 0) + dt * (S.laeuft ? 3.5 : 0.5);
-    /* Kopf weich zum Ziel drehen (kürzester Weg) */
-    if (t.ziel != null) { const d = ((t.ziel - (t.w || 0) + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; t.w = (t.w || 0) + d * Math.min(1, dt * 14); }
-    if (!a.rw) continue; t.strahl = null; if (S.frierT > 0) continue;
-    const w = turmWerte(t), p = PADS[t.p], tx = p.x + 0.5, ty = p.y + 0.5, sp = spezAktiv(t), evo = istEvo(t.a); t.cd -= dt;
-    if (t.a === 'laser') { const ziele = [], aus = new Set();
-      for (let i = 0; i < (evo ? 3 : 1); i++) { const z = ziel(tx, ty, w.rw, a.ziele, aus); if (!z) break; ziele.push(z); aus.add(z); }
-      t.strahl = ziele.length ? ziele : null; if (!ziele.length) continue;
-      t.ziel = Math.atan2(ziele[0].x - tx, -(ziele[0].y - ty));
-      const brand = B('t_laser_extra');
-      for (const z of ziele) {
-        if (sp) { const dx = z.x - tx, dy = z.y - ty, l = Math.hypot(dx, dy) || 1;
-          for (const b of S.bugs) { if (b.unten) continue; const q = ((b.x - tx) * dx + (b.y - ty) * dy) / l; if (q < 0 || q > w.rw) continue;
-            if (Math.abs((b.x - tx) * dy - (b.y - ty) * dx) / l < 0.4) { schaden(b, w.atk * w.rate * dt, 'turm'); if (brand) { b.gift = Math.max(b.gift, w.atk * brand / 100); b.giftT = 3; } } } }
-        else { schaden(z, w.atk * w.rate * dt, 'turm'); if (brand) { z.gift = Math.max(z.gift, w.atk * brand / 100); z.giftT = 3; } } }
-      continue; }
-    /* auch zwischen den Schüssen dem vordersten Ziel folgen, damit der Kopf nicht springt */
-    if (t.cd > 0) { if (!reduziert) { const zv = ziel(tx, ty, w.rw, a.ziele); if (zv) t.ziel = Math.atan2(zv.x - tx, -(zv.y - ty)); } continue; }
-    const z = ziel(tx, ty, w.rw, a.ziele); if (!z) continue; t.cd = 1 / w.rate; t.rueck = 0.12; t.ziel = Math.atan2(z.x - tx, -(z.y - ty));
-    if (t.a === 'blitz') { kette({ x: tx, y: ty }, z, w.atk, (sp ? 5 : 3) + B('t_blitz_extra') + stufenSumme('blitz', 'kette') + (hatBuch('tesla') ? bv('tesla', 'spr') : 0), a.ziele, 'turm', hatBuch('tesla') ? bv('tesla', 'weite') : 1.8); continue; }
-    let fl = t.a === 'kanone' ? a.fl + B('t_kanone_extra') + stufenSumme('kanone', 'fl') + (hatBuch('artillerie') ? bv('artillerie', 'fl') : 0) : (t.a === 'flak' && sp ? 0.8 : 0);
-    if (t.a === 'kanone' && evo) fl *= 2;
-    const mx = tx + Math.sin(t.ziel) * 0.4, my = ty - Math.cos(t.ziel) * 0.4; /* Geschoss startet an der Mündung */
-    const schuss = (zz) => S.schuesse.push({ x: mx, y: my, z: zz, atk: w.atk, fl, flZiele: a.ziele, frost: t.a === 'frost', eiszeit: t.a === 'frost' && hatBuch('eiszeit'), eis: t.a === 'frost' && sp,
-      gift: t.a === 'pfeil' ? B('t_pfeil_extra') : 0, brand: t.a === 'kanone' && sp, v: t.a === 'kanone' ? 6 : 10, a: t.a, evo, spur: [] });
-    schuss(z);
-    /* weitere Ziele: Schütze mit Doppelschuss (2) oder als Scharfschütze (3), Flak als Abwehrschirm (alle Flieger in Reichweite) */
-    const mehr = t.a === 'pfeil' ? (evo ? 2 : sp ? 1 : 0) : t.a === 'flak' && evo ? 7 : 0;
-    if (mehr) { const aus = new Set([z]); for (let i = 0; i < mehr; i++) { const z2 = ziel(tx, ty, w.rw, a.ziele, aus); if (!z2) break; aus.add(z2); schuss(z2); } }
-  }
-  evoWirkung(dt);
-  /* Geschosse */
-  for (const s of S.schuesse) { const dx = s.z.x - s.x, dy = s.z.y - s.y, d = Math.hypot(dx, dy); const q = s.held ? 'held' : 'turm';
-    if (d < 0.2 || (s.z.hp <= 0 && d < 0.6) || s.z.weg) { s.weg = true;
-      if (s.z.unten) continue;
-      if (s.fl) { for (const b of S.bugs) if (!b.unten && Math.hypot(b.x - s.z.x, b.y - s.z.y) <= s.fl && (!s.flZiele || s.flZiele.includes(gruppe(b)))) schaden(b, s.atk, q);
-        S.effekte.push({ x: s.z.x, y: s.z.y, t: 0.4, art: 'boom', r: s.fl }); partikel(s.z.x, s.z.y, 6, F.akzent, 2.5);
-        if (s.brand) S.feuer.push({ x: s.z.x, y: s.z.y, t: 2, atk: s.atk * 0.4 }); }
-      else { schaden(s.z, s.atk, q); partikel(s.z.x, s.z.y, 2, s.frost ? F.eisblau : F.akzent, 1.2);
-        if (s.frost) { s.z.lahm = 1.6; if (s.eis && Math.random() < 0.2) s.z.stop = 1;
-          if (s.eiszeit) { for (const b of S.bugs) if (Math.hypot(b.x - s.z.x, b.y - s.z.y) < bv('eiszeit', 'fl')) b.lahm = 1.6; S.effekte.push({ x: s.z.x, y: s.z.y, t: 0.35, art: 'boom', r: bv('eiszeit', 'fl') }); } }
-        if (s.gift) { s.z.gift = Math.max(s.z.gift, s.atk * s.gift / 100); s.z.giftT = 3; } }
-      if (s.krit) S.effekte.push({ x: s.z.x, y: s.z.y - 0.3, t: 0.6, art: 'text', text: 'Krit!' });
-      continue; }
-    s.spur.push([s.x, s.y]); if (s.spur.length > 4) s.spur.shift();
-    s.x += dx / d * s.v * dt; s.y += dy / d * s.v * dt; }
-  S.schuesse = S.schuesse.filter((s) => !s.weg);
-  for (const f of S.feuer) { f.t -= dt; for (const b of S.bugs) if (b.art !== 'luft' && !b.unten && Math.hypot(b.x - f.x, b.y - f.y) < 0.7) schaden(b, f.atk * dt, 'turm'); }
-  S.feuer = S.feuer.filter((f) => f.t > 0);
-  for (const p of S.partikel) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; } S.partikel = S.partikel.filter((p) => p.t > 0);
-  for (const b of S.bugs) if (b.hp <= 0 && !b.tot) besiegt(b);
-  S.bugs = S.bugs.filter((b) => !b.tot && !b.weg);
-  for (const e of S.effekte) e.t -= dt; S.effekte = S.effekte.filter((e) => e.t > 0);
-  if (S.hp <= 0 && !S.ende) { S.ende = true; levelEnde(false); }
-  else if (S.laeuft && !S.spawn.length && !S.bugs.length && !S.ende) welleFertig();
-  if (S.autoT > 0 && !S.laeuft) { S.autoT -= dt; if (S.autoT <= 0 && SP.opt.auto) starteWelle(); }
-}
-/* Flächenwirkung evolvierter Türme: einmal je Turmart, solange eine Welle läuft und Bugs da sind */
-function evoWirkung(dt) {
-  if (!S.laeuft || S.frierT > 0) return;
-  for (const a of ['frost', 'blitz']) { if (!istEvo(a)) continue;
-    let turm = null; for (const t of S.tuerme.values()) if (t.a === a) { turm = t; break; } if (!turm) continue;
-    S.evoT[a] = (S.evoT[a] ?? EVOS[a].cd) - dt; if (S.evoT[a] > 0) continue;
-    const ziele = S.bugs.filter((b) => b.hp > 0 && !b.unten && b.id !== 'ente'); if (!ziele.length) { S.evoT[a] = 0; continue; }
-    S.evoT[a] = EVOS[a].cd;
-    if (a === 'frost') { for (const b of ziele) { b.stop = Math.max(b.stop, 1.5); b.lahm = Math.max(b.lahm, 3); }
-      S.effekte.push({ t: 0.7, art: 'eis' }); S.effekte.push({ t: 1.2, art: 'ansage', text: 'Permafrost!', hell: true }); ton('faehig'); }
-    if (a === 'blitz') { const w = turmWerte(turm); ziele.sort((x, y) => y.y - x.y);
-      for (const b of ziele.slice(0, 8)) { schaden(b, w.atk * 3, 'turm'); S.effekte.push({ x: b.x + (Math.random() - 0.5), y: -0.5, x2: b.x, y2: b.y, t: 0.3, art: 'blitz' }); partikel(b.x, b.y, 5, F.akzent, 2.5); }
-      S.effekte.push({ t: 0.25, art: 'licht' }); S.wackel = 0.2; ton('treffer'); } } }
-/* Bugs folgen dem Weg von Wegpunkt zu Wegpunkt (Feldmitte + eigener kleiner Versatz) */
-function pfadSchritt(b, s) {
-  for (let n = 0; s > 0 && n < 8; n++) { const p = b.pfad[b.wi]; if (!p) { b.y += s; return; }
-    const tx = p[0] + 0.5 + b.off, ty = p[1] + 0.5 + b.off * 0.6, dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy);
-    if (d <= s) { b.x = tx; b.y = ty; s -= d; b.wi++; } else { b.x += dx / d * s; b.y += dy / d * s; s = 0; } } }
-function besiegt(b) {
-  b.tot = true; const gg = GEGNER[b.id], L = S.info.L, w = S.welle;
-  S.kills++;
-  stat('kills'); if (b.art === 'luft') stat('kills_luft');
-  if (gg.boss) stat('bosse'); if (b.id === 'ente') { stat('enten'); erfolg('ente'); ton('quak'); }
-  SP.gesehen.gegner[b.id] = 1;
-  partikel(b.x, b.y, gg.boss ? 24 : 8, b.id === 'virus' || gg.boss ? F.akzent : F.text, gg.boss ? 4 : 2.2);
-  /* Erfahrung */
-  S.ep += (EP[b.id] || 1) * (1 + B('xp') / 100);
-  while (S.ep >= epZiel(S.stufe)) { S.ep -= epZiel(S.stufe); S.stufe++; S.aufstiege++; ton('drop');
-    S.effekte.push({ t: 1.6, art: 'ansage', text: 'Aufstieg!', hell: true }); anzeige(); }
-  if (b.id === 'virus') { erzeuge('mini', b.x - 0.2, b.y, b); erzeuge('mini', b.x + 0.2, b.y, b); }
-  if (gg.boss) { S.effekte.push({ x: b.x, y: b.y, t: 0.8, art: 'boom', r: 1.5 }); S.wackel = 0.4; vib(120); }
-  /* Drops */
-  const hfBonus = S.info.hf != null ? 0.5 : 0;
-  let bits = 0, rar = null;
-  if (b.id === 'ente') { bits = 30 + L * 2; rar = Math.max(1, rollRar(0.6 + hfBonus)); }
-  else if (gg.boss) { bits = Math.round((20 + L * 3) * (w >= 10 ? 2 : 1)); const ch = { 5: 0.3, 10: 0.65, 15: 0.5, 20: 1 }[w] || 0.3;
-    if (Math.random() < ch) rar = rollRar((w >= 10 ? 1 : 0.5) + hfBonus); }
-  else { if (Math.random() < 0.08) bits = 2 + Math.ceil(L / 2); if (Math.random() < 0.006) rar = Math.min(1, rollRar(0));
-    if (Math.random() < 0.04 && S.kaffee < S.kaffeeMax) { S.kaffee++; S.effekte.push({ x: b.x, y: b.y - 0.2, t: 1.2, art: 'text', text: '+1 Kaffee' }); S.effekte.push({ x: b.x, y: b.y, t: 0.7, art: 'kflug' }); } }
-  if (bits) { S.beute.bits += bits; S.effekte.push({ x: b.x, y: b.y + 0.4, t: 1.1, art: 'text', text: '+' + bits + ' Bits' }); ton('muenze'); }
-  if (rar != null) { const it = neuesItem(rar); S.beute.items.push(it); S.effekte.push({ x: b.x, y: b.y - 0.5, t: 1.5, art: 'text', text: RAR[rar].n + '!' }); ton('drop'); vib(60); }
-}
-function faehigkeit() { const h = S.held; if (h.cd > 0 || !S.laeuft) return; h.cd = cdMax(); S.faehigGenutzt = true; stat('faehig');
-  if (h.id === 'bit') { S.hp = Math.min(S.hpMax, S.hp + S.hpMax * 0.3); h.schild = 3; }
-  if (h.id === 'pixel') h.turbo = 5;
-  if (h.id === 'cache') h.frost = 3;
-  if (h.id === 'root') h.sudo = 6;
-  if (h.id === 'byte') { let best = null, bn = -1; for (const b of S.bugs) { if (b.unten) continue; let n = 0; for (const c of S.bugs) if (Math.hypot(b.x - c.x, b.y - c.y) < 1.8) n++; if (n > bn) { bn = n; best = b; } }
-    if (best) { const x = best.x, y = best.y; for (const b of S.bugs) if (!b.unten && Math.hypot(b.x - x, b.y - y) < 1.8) schaden(b, h.atk * (1 + B('hatk') / 100) * 10, 'held');
-      S.effekte.push({ x, y, t: 0.6, art: 'boom', r: 1.8 }); partikel(x, y, 20, F.akzent, 4); S.wackel = 0.3; } }
-  S.effekte.push({ t: 0.5, art: 'licht' }); ton('faehig'); vib(40); anzeige(); }
-$('faehig').onclick = faehigkeit;
-/* Info zur Fähigkeit: Maus darüber, Fokus oder lange drücken */
-(() => { const f = $('faehig'), tp = $('faehig-tipp'); let tm = null;
-  const an = () => { tp.hidden = false; }, aus = () => { tp.hidden = true; clearTimeout(tm); };
-  f.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') an(); });
-  f.addEventListener('pointerleave', aus); f.addEventListener('focus', an); f.addEventListener('blur', aus);
-  f.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') tm = setTimeout(an, 350); });
-  f.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') { clearTimeout(tm); setTimeout(() => { tp.hidden = true; }, 1600); } });
-  f.addEventListener('contextmenu', (e) => e.preventDefault()); })();
 
 /* ---------- Aufstieg mit Verbesserungen ---------- */
 function rollSelten() { const sum = SELTEN.reduce((a, s) => a + s.w, 0) ; let x = Math.random() * sum;
@@ -390,7 +245,7 @@ function angebote() {
   for (let g2 = 0; out.length < KARTEN_MAX && g2 < 200; g2++) {
     const r = rollSelten(), pool = [];
     for (const u of UPGRADES) if (u.pool !== false && r >= (u.minR || 0) && !(u.max && B(u.id) >= u.max) && !(u.id === 'heal' && S.hp >= S.hpMax * 0.9)) pool.push({ ...u, key: u.id, w: 1 });
-    for (const a in TUERME) { if (!turmFrei(a)) continue; const tn = TUERME[a].n, lv = tlv(a), da = gebaut.has(a);
+    for (const a in TUERME) { if (!turmErlaubt(a)) continue; const tn = TUERME[a].n, lv = tlv(a), da = gebaut.has(a);
       if (lv < TURM_MAX) pool.push({ n: tn + ' | Stufe ' + (lv + 1), z: stufeText(a, lv + 1), key: 'stufe_' + a, turm: a, stufe: lv + 1, fest: STUFE_SELTEN[lv - 1], w: da ? 2.2 : 0.6 });
       else if (!istEvo(a) && r >= 2) pool.push({ n: 'Evolution: ' + EVOS[a].n, z: EVOS[a].t, key: 'evo_' + a, turm: a, evo: true, fest: 3, w: da ? 4 : 1 });
       const x = TURM_EXTRA[a]; if (da && r >= 2 && !(x.max && B('t_' + a + '_extra') >= x.max)) pool.push({ ...x, n: tn + ': ' + x.n, key: 't_' + a + '_extra', turm: a, w: 1.2 });
@@ -418,7 +273,7 @@ function kartenBild(k) {
    „Später wählen“ zieht also keine neuen Karten. */
 function aufstiegZeigen(neuZiehen) {
   if (!S || S.ende || S.aufstiege <= 0) return;
-  if (neuZiehen || !S.angebot) S.angebot = angebote();
+  if (neuZiehen || !S.angebot) S.angebot = angebote(); tutorial('karten');
   const w = $('wahl'); w.innerHTML = '';
   $('wahl-et').textContent = 'AUFSTIEG | STUFE ' + (S.stufe - S.aufstiege + 1) + (S.aufstiege > 1 ? ' | NOCH ' + (S.aufstiege - 1) + ' DANACH' : '');
   $('wahl-h').textContent = 'Verbesserung wählen';
@@ -473,7 +328,7 @@ function boniZeigen() { if (!S) return;
 function waehle(k) {
   S.zahl[k.key] = (S.zahl[k.key] || 0) + 1;
   if (k.stufe || k.evo) { const a = k.turm;
-    if (k.stufe) { S.tlv[a] = k.stufe; stat('ausgebaut'); if (k.stufe >= TURM_MAX) erfolg('stufe5');
+    if (k.stufe) { S.tlv[a] = k.stufe; stat('ausgebaut'); if (k.stufe >= TURM_MAX) { erfolg('stufe5'); tutorial('evo'); }
       S.effekte.push({ t: 1.4, art: 'ansage', text: TUERME[a].n + ': Stufe ' + k.stufe, hell: true }); }
     else { S.evo[a] = true; stat('evos'); erfolg('evo'); S.evoT[a] = 2;
       S.effekte.push({ t: 1.8, art: 'ansage', text: 'Evolution: ' + EVOS[a].n + '!', hell: true }); S.wackel = 0.25; vib([40, 30, 80]); }
@@ -485,64 +340,90 @@ function waehle(k) {
   if (k.key === 'hpmax') { const neu = Math.round(S.hpBasis * (1 + B('hpmax') / 100)); S.hp += neu - S.hpMax; S.hpMax = neu; }
 }
 
-function welleFertig() {
-  S.laeuft = false; stat('wellen');
+/* Etappe: alle ETAPPE.jeWellen Wellen einmal je Level eine Belohnung in die Kiste (bleibt auch bei Niederlage) */
+function etappePruefen(w) { const i = S.info;
+  if (i.hf != null || i.herausf || i.event || i.endlos || w % ETAPPE.jeWellen !== 0 || w >= i.wellen || (SP.etappen[i.L] || 0) >= w) return false;
+  SP.etappen[i.L] = w; const r = ETAPPE.item(i.L, w);
+  kisteDazu('Level ' + i.L + ' | Etappe Welle ' + w, ETAPPE.bits(i.L, w), r != null ? [kisteTeil(r)] : []); return true; }
+function welleFertig(frueh) {
+  S.laeuft = false; stat('wellen'); const etappe = etappePruefen(S.welle);
   if (S.info.hf != null && S.welle >= 11) erfolg('b11');
   if (S.welle >= S.info.wellen) { S.ende = true; levelEnde(true); return; }
   /* Strom-Schub nach der Welle, Generatoren mit Überladung (Stufe 4) geben je +1 */
   let schub = STROM.welle; for (const t of S.tuerme.values()) if (t.a === 'mine' && spezAktiv(t)) schub++;
   const vor = S.strom; stromDazu(schub); const plus = Math.round((S.strom - vor) * 10) / 10;
   stat('strom', Math.round(S.geladen)); S.geladen = 0; S.welle++;
-  S.effekte.push({ t: 1.6, art: 'ansage', text: 'Welle ' + (S.welle - 1) + ' geschafft' + (plus > 0 ? ' | +' + String(plus).replace('.', ',') + ' Strom' : ''), hell: true });
-  ton('muenze'); anzeige(); speichern();
-  if (SP.opt.auto) S.autoT = 2.5;
+  S.effekte.push({ t: etappe ? 2.2 : 1.6, art: 'ansage', text: etappe ? 'Etappe geschafft | Belohnung im Menü' : 'Welle ' + (S.welle - 1) + ' geschafft' + (plus > 0 ? ' | +' + String(plus).replace('.', ',') + ' Strom' : ''), hell: true });
+  ton(etappe ? 'drop' : 'muenze'); anzeige(); speichern();
+  if (SP.opt.auto && !frueh) S.autoT = 2.5;
 }
+/* Levelende: Bits und Belohnungs-Teile gehen in die Kiste (abholen unter „Spielen“), gefundene Beute ist schon im Inventar */
 function levelEnde(sieg) {
   /* Spielfeld beruhigen: nach dem Ende läuft schritt() nicht mehr, Wackeln und Effekte würden sonst stehen bleiben */
-  S.wackel = 0; S.effekte = S.effekte.filter((e) => e.art === 'ansage');
-  blattZu(); $('ov-wahl').hidden = true; const info = S.info, L = info.L, hf = info.hf; let st = 0, bits = 0, extra = [];
-  if (S.beute.bits) bitsDazu(S.beute.bits);
+  S.wackel = 0; S.effekte = S.effekte.filter((e) => e.art === 'ansage'); $('coach').hidden = true;
+  blattZu(); $('ov-wahl').hidden = true; const info = S.info, L = info.L, hf = info.hf, hz = info.herausf; let st = 0, bits = 0; const extra = [];
   if (S.geladen) { stat('strom', Math.round(S.geladen)); S.geladen = 0; }
+  const ev = info.event, en = info.endlos, sonder = hz || ev || en; let marken = 0, extraText = '';
+  const name = en ? 'Stresstest' : ev ? EVENT.n : hz ? 'Herausforderung (' + HERAUSF.stufen[hz.stufe].n + ')' : hf != null ? 'Härtetest ' + (hf + 1) : 'Level ' + L;
   if (sieg) {
     stat('siege'); const q = S.hp / S.hpMax; st = q >= 0.7 ? 3 : q >= 0.35 ? 2 : 1;
-    if (hf != null) { const erst = !SP.herausf[hf]; stat('hf'); erfolg('haerte'); SP.herausf[hf] = 1;
-      bits = erst ? 400 * (hf + 1) : 120 * (hf + 1); const it = neuesItem(erst ? (hf >= 1 ? 3 : 2) : Math.max(1, rollRar(1)));
-      extra.push({ it, t: 'Belohnung' }); }
+    if (ev) { marken = EVENT.marken.sieg + EVENT.marken.jeWelle * info.wellen; bits = 20 + L * 2; }
+    else if (hz) { const stf = HERAUSF.stufen[hz.stufe]; if (SP.herausf2.datum !== hz.datum) SP.herausf2 = { datum: hz.datum, erledigt: {} };
+      const erst = !SP.herausf2.erledigt[hz.stufe]; SP.herausf2.erledigt[hz.stufe] = 1; stat('herausf');
+      bits = Math.round(stf.bits * (erst ? 1 : 0.2)); if (erst) extra.push({ it: kisteTeil(stf.item[Math.random() * stf.item.length | 0]), t: 'Tagesbelohnung' }); }
+    else if (hf != null) { const erst = !SP.herausf[hf]; stat('hf'); erfolg('haerte'); SP.herausf[hf] = 1;
+      bits = erst ? 400 * (hf + 1) : 120 * (hf + 1); extra.push({ it: kisteTeil(erst ? (hf >= 1 ? 3 : 2) : Math.max(1, rollRar(1))), t: 'Belohnung' }); }
     else { const erst = !SP.sterne[L]; bits = Math.round((25 + L * 6 + st * 10) * info.wellen / 10 * (erst ? 1 : 0.35));
       SP.sterne[L] = Math.max(SP.sterne[L] || 0, st); if (L >= SP.frei && L < MAXLV) SP.frei = L + 1;
-      if (L % 5 === 0 && !SP.garantie[L]) { SP.garantie[L] = 1; const r = L >= 25 ? 3 : L >= 15 ? 2 : 1; const it = neuesItem(r); bits += 20 * L;
-        extra.push({ it, t: 'Garantiert' }); }
+      if (L % 5 === 0 && !SP.garantie[L]) { SP.garantie[L] = 1; const r = L >= 25 ? 3 : L >= 15 ? 2 : 1; bits += 20 * L; extra.push({ it: kisteTeil(r), t: 'Garantiert' }); }
       if (L === MAXLV) erfolg('kapitel'); }
     erfolg('erster'); if (!S.schaden) erfolg('fehlerfrei'); if (S.maxTuerme <= 3) erfolg('sparfuchs'); if (!S.faehigGenutzt) erfolg('handbetrieb'); if (S.tempo3 && SP.opt.tempo >= 3) erfolg('zeitraffer');
     ton('sieg');
-  } else { stat('niederlagen'); bits = (S.welle - 1) * 4 + Math.floor(S.kills / 8); ton('niederlage'); vib([100, 50, 100]); }
+  } else { stat('niederlagen'); bits = (S.welle - 1) * 4 + Math.floor(S.kills / 8); ton('niederlage'); vib([100, 50, 100]);
+    if (ev) marken = EVENT.marken.jeWelle * (S.welle - 1);
+    /* Stresstest endet immer mit einer Niederlage: Rekord merken, einmal am Tag Bits für die erreichte Welle */
+    if (en) { const erreicht = S.welle - 1, rekord = erreicht > SP.endlos.best; if (rekord) SP.endlos.best = erreicht; stat('endlos');
+      if (SP.endlos.tag !== heute()) { SP.endlos.tag = heute(); bits += Math.min(ENDLOS.maxBits, erreicht * ENDLOS.bitsJeWelle); }
+      extraText = `<span class="ende-stat"><b>${erreicht}</b> Wellen überstanden</span><span class="ende-stat"><b>${SP.endlos.best}</b> ${rekord ? 'neuer Rekord!' : 'Rekord'}</span>`; } }
+  if (marken) { eventPruefen(); SP.event.marken += marken; stat('marken', marken);
+    extraText += `<span class="ende-stat marken"><b>+${marken}</b> Event-Marken (jetzt ${SP.event.marken})</span>`; }
   if (sieg && kontoWert('bitsPlus')) bits = Math.round(bits * (1 + kontoWert('bitsPlus') / 100));
-  if (sieg) kontoEP(L * 5);
-  bitsDazu(bits); speichern();
-  $('ende-et').textContent = (hf != null ? 'HÄRTETEST ' + (hf + 1) : 'LEVEL ' + L) + (sieg ? ' GESCHAFFT' : ' VERLOREN');
-  $('ende-t').textContent = sieg ? (st === 3 ? 'Fehlerfrei kompiliert.' : 'Geschafft.') : 'Bluescreen.';
+  if (sieg && !sonder) kontoEP(L * 5); else if (sonder) kontoEP(Math.round(L * 2));
+  const gesamt = bits + S.beute.bits;
+  kisteDazu(name + (sieg ? ' geschafft' : ' | Trostpreis'), gesamt, extra.map((e) => e.it)); speichern();
+  $('ende-et').textContent = name.toUpperCase() + (en ? ' BEENDET' : sieg ? ' GESCHAFFT' : ' VERLOREN');
+  $('ende-t').textContent = en ? 'Stresstest beendet.' : sieg ? (st === 3 ? 'Fehlerfrei kompiliert.' : 'Geschafft.') : 'Bluescreen.';
   $('ende-sterne').innerHTML = sieg ? sterneHtml(st) : '';
   $('ende-sterne').hidden = !sieg; $('ov-ende').classList.toggle('verloren', !sieg);
-  $('ende-bits').innerHTML = `<i class="sym">${svg('sym_bits', 26)}</i>+${(bits + S.beute.bits).toLocaleString('de-DE')} Bits`;
-  const beute = S.beute.items.map((it) => ({ it, t: '' })).concat(extra);
+  $('ende-bits').innerHTML = `<i class="sym">${svg('sym_bits', 26)}</i>+${gesamt.toLocaleString('de-DE')} Bits`;
+  const beute = S.beute.items.map((it) => ({ it, t: 'Gefunden' })).concat(extra);
   $('ende-p').innerHTML = (sieg ? `<span class="ende-stat"><b>${S.kills}</b> Bugs besiegt</span><span class="ende-stat"><b>${S.stufe}</b> Stufe erreicht</span>`
-    : `<span class="ende-stat"><b>${S.welle} / ${info.wellen}</b> Wellen</span><span class="ende-stat"><b>${S.kills}</b> Bugs besiegt</span>`) +
-    (beute.length ? `<span class="beute-titel etikett">BEUTE</span><span class="beute">${beute.map(({ it, t }) => `<span class="beute-teil r${it.r}"><span class="ico">${svg('item_' + it.slot + '_' + it.set, 26)}</span><span><b>${esc(itemName(it))}</b><i>${t ? t + ' | ' : ''}${RAR[it.r].n}</i></span></span>`).join('')}</span>` : '');
+    : `${en ? '' : `<span class="ende-stat"><b>${S.welle} / ${info.wellen}</b> Wellen</span>`}<span class="ende-stat"><b>${S.kills}</b> Bugs besiegt</span>`) + extraText +
+    (gesamt || extra.length ? `<span class="kiste-hinweis">${IK.geschenk}Belohnung liegt im Menü unter „Spielen“ zum Abholen bereit</span>` : '') +
+    (beute.length ? `<span class="beute-titel etikett">BEUTE</span><span class="beute">${beute.map(({ it, t }) => `<span class="beute-teil r${it.r}"><span class="ico">${svg('item_' + it.slot + '_' + it.set, 26)}</span><span><b>${esc(itemName(it))}</b><i>${t ? t + ' | ' : ''}${RAR[it.r].n}</i></span>${rarSym(it.r, 14)}</span>`).join('')}</span>` : '');
   /* Sieg: „Weiter“ startet direkt das nächste Level (nach Level 30 den nächsten offenen Härtetest). */
   const htFrei = (i) => SP.frei > (i + 1) * 10 || SP.sterne[(i + 1) * 10];
   let ziel = null;
-  if (sieg && hf == null && L < MAXLV) ziel = { info: levelInfo(L + 1), t: 'Weiter | Level ' + (L + 1), lv: L + 1 };
-  else if (sieg) { const i = [0, 1, 2].find((n) => htFrei(n) && !SP.herausf[n]); if (i != null) ziel = { info: levelInfo(null, i), t: 'Weiter | Härtetest ' + (i + 1) }; }
-  $('ende-weiter').hidden = !ziel; if (ziel) $('ende-weiter').textContent = ziel.t;
-  $('ende-weiter').onclick = () => { if (!ziel) return; $('ov-ende').hidden = true; if (ziel.lv) gewLv = ziel.lv; levelSicher(ziel.info); };
-  $('ende-nochmal').className = sieg ? 'knopf2' : 'knopf'; $('ende-nochmal').textContent = sieg ? 'Nochmal' : 'Nochmal versuchen';
-  $('ende-nochmal').onclick = () => { $('ov-ende').hidden = true; levelSicher(levelInfo(L, hf)); };
+  if (sieg && !sonder && hf == null && L < MAXLV) ziel = { info: levelInfo(L + 1), t: 'Weiter | Level ' + (L + 1), lv: L + 1 };
+  else if (sieg && !sonder) { const i = [0, 1, 2].find((n) => htFrei(n) && !SP.herausf[n]); if (i != null) ziel = { info: levelInfo(null, i), t: 'Weiter | Härtetest ' + (i + 1) }; }
+  $('ende-weiter').hidden = !ziel; if (ziel) $('ende-weiter').innerHTML = ziel.t + datenKostenHtml();
+  $('ende-weiter').onclick = () => { if (!ziel) return; $('ov-ende').hidden = true; if (ziel.lv) gewLv = ziel.lv; levelStarten(ziel.info); };
+  $('ende-nochmal').className = sieg ? 'knopf2' : 'knopf'; $('ende-nochmal').innerHTML = (sieg ? 'Nochmal' : 'Nochmal versuchen') + datenKostenHtml();
+  $('ende-nochmal').onclick = () => { $('ov-ende').hidden = true; levelStarten(en ? endlosLevel() : ev ? eventLevel() : hz ? herausfLevel(hz.stufe) : levelInfo(L, hf)); };
   $('ende-menue').className = sieg && !ziel ? 'knopf' : 'knopf2'; $('ende-menue').textContent = 'Menü';
-  $('ende-menue').hidden = false; $('ende-menue').onclick = () => { $('ov-ende').hidden = true; S = null; gewLv = Math.min(L + (sieg ? 1 : 0), SP.frei, MAXLV); menueZeigen(); };
+  $('ende-menue').hidden = false; $('ende-menue').onclick = () => { $('ov-ende').hidden = true; S = null; if (!sonder) gewLv = Math.min(L + (sieg ? 1 : 0), SP.frei, MAXLV); menueZeigen(); };
   $('ov-ende').hidden = false; meldungZeigen();
 }
-function levelVerlassen() { if (S && S.beute.bits) bitsDazu(S.beute.bits); stat('niederlagen'); S = null; speichern(); menueZeigen(); }
+function levelVerlassen() { if (S && S.info.endlos && !S.ende) { S.ende = true; levelEnde(false); return; } if (S && S.beute.bits) kisteDazu((S.info.herausf ? 'Herausforderung' : 'Level ' + S.info.L) + ' | abgebrochen', S.beute.bits); stat('niederlagen'); S = null; speichern(); menueZeigen(); }
 
+/* ---------- Einführung: kurze Tipps, je einmal ---------- */
+let tippZeit = null;
+function tutorial(id) {
+  if (!TIPPS[id] || !SP.tipps || SP.tipps[id] || !S || S.ende) return;
+  SP.tipps[id] = 1; speichern();
+  const el = $('coach'); el.querySelector('p').textContent = TIPPS[id]; el.hidden = false; el.classList.remove('neu'); void el.offsetWidth; el.classList.add('neu');
+  clearTimeout(tippZeit); tippZeit = setTimeout(() => { el.hidden = true; }, 9000); }
+$('coach-ok').onclick = () => { $('coach').hidden = true; clearTimeout(tippZeit); };
 /* ---------- Bedienung im Level ---------- */
 function blattZu() { if (S) S.hover = null; if (S && S.bauWahl) { S.bauWahl = null; setTimeout(leisteZeigen); } $('blatt-bau').hidden = true; $('blatt-turm').hidden = true; $('schnell').hidden = true; infoAuf = false; if (S) { S.pad = null; S.bauWahl = null; S.schiebe = null; } }
 for (const b of document.querySelectorAll('[data-zu]')) b.onclick = blattZu;
@@ -560,10 +441,10 @@ cv.addEventListener('pointerleave', () => { if (S && !zug) S.hover = null; });
 
 /* ---------- Turmleiste: ziehen oder antippen ---------- */
 function leisteZeigen() { if (!S) return; const n = $('turmleiste'); n.innerHTML = '';
-  for (const id in TUERME) { const t = TUERME[id], frei = turmFrei(id), b = document.createElement('button');
+  for (const id in TUERME) { const t = TUERME[id], frei = turmErlaubt(id), b = document.createElement('button');
     b.className = 'leiste-turm' + (S.bauWahl === id ? ' gewaehlt' : '') + (frei ? '' : ' gesperrt'); b.dataset.t = id;
     const lv = tlv(id), stufe = frei && (lv > 1 || istEvo(id)) ? `<i class="lv${istEvo(id) ? ' evo' : ''}">${istEvo(id) ? 'EVO' : lv}</i>` : '';
-    b.innerHTML = `${svg('turm_' + id, 40)}${stufe}<span class="k">${frei ? '<i class="sym">' + svg('sym_strom', 12) + '</i>' + kosten(id) : 'St. ' + turmAb(id)}</span>`;
+    b.innerHTML = `${svg('turm_' + id, 40)}${stufe}<span class="k">${frei ? '<i class="sym">' + svg('sym_strom', 12) + '</i>' + kosten(id) : turmFrei(id) ? 'heute aus' : 'St. ' + turmAb(id)}</span>`;
     b.setAttribute('aria-label', frei ? t.n + ', Stufe ' + lv + ', ' + kosten(id) + ' Strom. Auf ein Feld ziehen oder antippen.' : t.n + ', ab Spielerstufe ' + turmAb(id));
     b.title = frei ? t.n + ' | ' + t.info : t.n + ' | ab Spielerstufe ' + turmAb(id);
     if (frei) b.addEventListener('pointerdown', (e) => zugStart(e, id));
@@ -637,7 +518,7 @@ function turmDaten(id) { const t = TUERME[id], kopf = `<b>${istEvo(id) ? EVOS[id
   return `${kopf}<br>Atk. ${w.atk.toFixed(0)}${id === 'laser' ? '/s' : ''} | ${id === 'laser' ? 'Dauerstrahl' : 'Rate ' + w.rate.toFixed(1) + '/s'} | Reichw. ${w.rw >= GANZE_KARTE ? 'ganze Karte' : w.rw.toFixed(1)} | Ziele: ${t.ziele.map((z) => z === 'luft' ? 'Luft' : 'Boden').join(' + ')}<br>${tlv(id) >= 4 ? '<b>Aktiv:</b>' : 'Stufe 4:'} ${t.spez}${istEvo(id) ? '<br><b>Evolution:</b> ' + EVOS[id].t : ''}${buchFuer(id) ? '<br><b>Skill-Buch:</b> ' + buchText(buchFuer(id), S.buch[buchFuer(id)]) : ''}`; }
 function bauBlatt() { $('blatt-turm').hidden = true; $('blatt-bau').classList.toggle('oben', S.pad != null && PADS[S.pad] && PADS[S.pad].y >= 6); const n = $('bauwahl'); n.innerHTML = '';
   for (const id in TUERME) { const t = TUERME[id], k = kosten(id), b = document.createElement('button');
-    if (!turmFrei(id)) { b.disabled = true; b.className = 'gesperrt-turm'; b.innerHTML = `<span class="ico blur">${svg('turm_' + id, 38)}</span><span class="n">${t.n}</span><span class="k">ab St. ${turmAb(id)}</span>`;
+    if (!turmErlaubt(id)) { b.disabled = true; b.className = 'gesperrt-turm'; b.innerHTML = `<span class="ico blur">${svg('turm_' + id, 38)}</span><span class="n">${t.n}</span><span class="k">ab St. ${turmAb(id)}</span>`;
       b.title = 'Wird ab Spielerstufe ' + turmAb(id) + ' freigeschaltet.'; n.appendChild(b); continue; }
     b.className = S.bauWahl === id ? 'gewaehlt' : ''; b.disabled = S.strom < k;
     b.innerHTML = `${svg('turm_' + id, 38)}<span class="n">${t.n}</span><span class="k">${k}</span>`;
@@ -685,115 +566,6 @@ $('weiter').onclick = () => { S.pause = false; $('ov-pause').hidden = true; };
 $('aufgeben').onclick = () => { $('ov-pause').hidden = true; levelVerlassen(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && S && S.laeuft && !S.ende) { S.pause = true; $('ov-pause').hidden = false; } if (document.hidden) speichern(); });
 
-/* ---------- Zeichnen ---------- */
-function zeichneBug(b) {
-  const gg = GEGNER[b.id], s = b.gr * Z * 2, bob = b.art === 'luft' ? Math.sin(b.phase) * 2 : Math.abs(Math.sin(b.phase * 0.8)) * -1.5;
-  const x0 = b.x * Z - s / 2, y0 = b.y * Z - s / 2 + bob;
-  if (b.unten) { g.globalAlpha = 0.55; for (let i = 0; i < 3; i++) kreis(g, x0 + s * (0.25 + i * 0.25), y0 + s * 0.75, s * 0.12, F.nebentext); g.globalAlpha = 1; return; }
-  if (b.lahm > 0 || b.stop > 0 || S.held.frost > 0) rr(g, x0 - 3, y0 - 3, s + 6, s + 6, s * 0.3, F.eisblau);
-  if (b.giftT > 0) rr(g, x0 - 3, y0 - 3, s + 6, s + 6, s * 0.3, null, F.erfolg, 2);
-  bild(g, gg.bild, x0, y0, s, false, b.treffT > 0 ? F.linie : null, GEGNER_FARBE[b.id]);
-  if (b.schild > 0) rr(g, x0 - 4, y0 - 4, s + 8, s + 8, s * 0.3, null, F.text, 2);
-  if (b.hp < b.max) { const bw = Math.max(s, Z * 0.5), bx = b.x * Z - bw / 2;
-    rr(g, bx, y0 - 8, bw, 4, 2, F.linie); rr(g, bx, y0 - 8, bw * Math.max(0, b.hpAnz / b.max), 4, 2, gg.boss ? F.akzent : F.fehler); }
-}
-function zeichneFestung() {
-  const h = S.held, muster = [1, 0, 1, 1];
-  /* Mauer aus Bits */
-  for (let i = 0; i < W * 2; i++) rr(g, i * Z / 2 + 2, WAND * Z, Z / 2 - 4, Z * 0.36, 3, muster[i % 4] ? F.text : F.akzent);
-  /* Schreibtisch */
-  rr(g, 0, (WAND + 0.5) * Z, W * Z, (H - WAND - 0.5) * Z + 12, 12, F.flaeche, F.linie, 1);
-  const q = Math.max(0, S.hp / S.hpMax); rr(g, Z * 0.4, (WAND + 0.68) * Z, W * Z - Z * 0.8, 7, 4, F.linie); rr(g, Z * 0.4, (WAND + 0.68) * Z, (W * Z - Z * 0.8) * q, 7, 4, q > 0.35 ? F.erfolg : F.fehler);
-  if (h.schild > 0) rr(g, 2, (WAND - 0.15) * Z, W * Z - 4, Z * 0.66, 8, null, F.akzent, 3);
-  /* Monitor rechts hinten mit Code */
-  const mx = 5.25 * Z, my = 13.0 * Z, mw = 3.1 * Z, mh = 1.55 * Z;
-  rr(g, mx, my, mw, mh, 8, F.text); rr(g, mx + Z * 0.12, my + Z * 0.12, mw - Z * 0.24, mh - Z * 0.24, 5, S.frierT > 0 ? F.lavendel : F.eisblau);
-  const zeilen = [[0.2, 1.1, 'text'], [0.4, 1.6, 'akzent'], [0.4, 0.9, 'text'], [0.2, 1.3, 'nebentext'], [0.6, 1.0, 'akzent']];
-  const scroll = reduziert ? 0 : Math.floor(S.t * 2) % zeilen.length;
-  for (let i = 0; i < 4; i++) { const zl = zeilen[(i + scroll) % zeilen.length]; rr(g, mx + Z * (0.25 + zl[0]), my + Z * (0.28 + i * 0.27), Z * zl[1], Z * 0.12, 3, F[zl[2]]); }
-  if (!reduziert && S.t % 1 < 0.55) g.fillStyle = F.akzent, g.fillRect(mx + Z * 2.3, my + Z * 1.1, Z * 0.25, Z * 0.1);
-  rr(g, mx + mw / 2 - Z * 0.15, my + mh, Z * 0.3, Z * 0.2, 2, F.text); rr(g, mx + mw / 2 - Z * 0.6, my + mh + Z * 0.18, Z * 1.2, Z * 0.12, 3, F.text);
-  /* Kaffeetasse links */
-  const kx = 0.5 * Z, ky = 13.6 * Z; if (svgFertig('sym_kaffee')) g.drawImage(IMG.sym_kaffee, kx - Z * 0.05, ky - Z * 0.05, Z * 0.85, Z * 0.85);
-  if (!reduziert) { g.globalAlpha = 0.5; for (let i = 0; i < 2; i++) { const d = (S.t * 0.6 + i * 0.5) % 1; kreis(g, kx + Z * (0.2 + i * 0.2) + Math.sin(d * 6) * 2, ky - d * Z * 0.6, 2.5 * (1 - d), F.nebentext); } g.globalAlpha = 1; }
-  for (let i = 0; i < S.kaffeeMax; i++) kreis(g, kx + Z * (0.1 + i * 0.22), ky + Z * 0.85, Z * 0.07, i < S.kaffee ? F.akzent : F.linie);
-  if (S.kaffee && S.hp < S.hpMax * 0.6 && !reduziert) { g.globalAlpha = 0.5 + 0.5 * Math.sin(S.t * 6); rr(g, kx - 5, ky - 5, Z * 0.95, Z * 0.75, 8, null, F.akzent, 2); g.globalAlpha = 1; }
-  /* Strom neben der Kaffeetasse: Symbol, Wert und Ladebalken */
-  { const sx = 1.5 * Z, sy = 13.05 * Z, bw = 1.75 * Z, bh = 1.52 * Z, m = stromMax(), q = Math.min(1, S.strom / m), voll = S.strom >= m;
-    rr(g, sx, sy, bw, bh, Z * 0.18, F.grund, voll ? F.erfolg : F.linie, voll ? 2.5 : 1);
-    const lade = S.laeuft && !voll && !reduziert ? 0.75 + 0.25 * Math.sin(S.t * 6) : 1;
-    g.globalAlpha = lade; if (svgFertig('sym_strom')) g.drawImage(IMG.sym_strom, sx + Z * 0.08, sy + Z * 0.08, Z * 0.48, Z * 0.48); g.globalAlpha = 1;
-    text(Math.floor(S.strom) + '/' + m, sx + Z * 1.13, sy + Z * 0.46, Math.round(Z * 0.32), F.text, true);
-    const lx = sx + Z * 0.1, lw = bw - Z * 0.2, ly = sy + Z * 0.66;
-    /* Gesamtstand */
-    rr(g, lx, ly, lw, Z * 0.18, Z * 0.09, F.linie); if (q > 0) rr(g, lx, ly, Math.max(Z * 0.18, lw * q), Z * 0.18, Z * 0.09, voll ? F.erfolg : GP.gelb);
-    /* nächste volle Einheit: Anteil der angefangenen Einheit */
-    const teil = voll ? 1 : S.strom % 1, ny = sy + Z * 1.02;
-    rr(g, lx, ny, lw, Z * 0.14, Z * 0.07, F.linie); if (teil > 0) rr(g, lx, ny, Math.max(Z * 0.14, lw * teil), Z * 0.14, Z * 0.07, voll ? F.erfolg : GP.blau);
-    const rest = voll ? 'voll' : S.laeuft ? '+1 in ' + Math.max(0, (1 - teil) / stromRate()).toFixed(1).replace('.', ',') + ' s' : 'lädt in Welle';
-    text(rest, sx + bw / 2, ny + Z * 0.34, Math.round(Z * 0.2), F.nebentext, false, 600); }
-  /* Held groß vor der Tastatur */
-  const hs = 1.45 * Z, hx = HELD_X * Z - hs / 2, hy = 12.85 * Z + (reduziert ? 0 : Math.sin(S.t * 3) * 1.5) - (h.schuss > 0 ? 2 : 0);
-  if (h.turbo > 0 || h.sudo > 0 || h.frost > 0) { g.globalAlpha = 0.35 + 0.2 * Math.sin(S.t * 10); kreis(g, HELD_X * Z, hy + hs / 2, hs * 0.72, F.akzent); g.globalAlpha = 1; }
-  heldMalen(g, h.id, hx, hy, hs, !reduziert && S.t % 3.2 > 3.02);
-  /* Tastatur vor dem Helden */
-  const tx = 3.3 * Z, ty = 14.25 * Z, tw = 2.4 * Z, th = 0.5 * Z; rr(g, tx, ty, tw, th, 6, F.text);
-  for (let r = 0; r < 2; r++) for (let i = 0; i < 9; i++) { const tipp = !reduziert && S.laeuft && ((Math.floor(S.t * 8) + i * 3 + r) % 11 === 0);
-    rr(g, tx + Z * 0.14 + i * Z * 0.24, ty + Z * 0.08 + r * Z * 0.2 + (tipp ? 1 : 0), Z * 0.18, Z * 0.13, 2, tipp ? F.akzent : F.flaeche); }
-}
-function text(t, x, y, gr, f, mono, w) { g.fillStyle = f; g.font = `${w || 700} ${gr}px ${mono ? '"JetBrains Mono", Consolas, monospace' : 'Lexend, "Segoe UI", Arial, sans-serif'}`; g.textAlign = 'center'; g.fillText(t, x, y); }
-function zeichnen() {
-  if (!S) return; const bg = [F.eisblau, F.lavendel, F.aprikose][S.info.kap];
-  g.save(); if (S.wackel > 0 && !S.ende && !reduziert) g.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
-  g.fillStyle = F.grund; g.fillRect(-4, -4, W * Z + 8, H * Z + 8);
-  if (S.terrain) g.drawImage(S.terrain, 0, 0, W * Z, 13 * Z);
-  /* freie Felder hervorheben, wenn gebaut oder verschoben wird */
-  if (S.bauWahl || S.schiebe != null) { g.globalAlpha = 0.5 + 0.2 * Math.sin(S.t * 5);
-    PADS.forEach((p, i) => { if (S.tuerme.has(i)) return; rr(g, p.x * Z + 3, p.y * Z + 3, Z - 6, Z - 6, Z * 0.16, null, F.akzent, 1.5); }); g.globalAlpha = 1; }
-  if (S.hover) { const h = S.hover, ok = h.i >= 0 && !S.tuerme.has(h.i);
-    rr(g, h.x * Z + 2, h.y * Z + 2, Z - 4, Z - 4, Z * 0.16, ok ? 'rgba(63,185,132,.35)' : 'rgba(224,86,107,.35)', ok ? GP.gruen : GP.rot, 2.5); }
-  /* Reichweite: ausgewählter Turm oder Bauvorschau */
-  let rwT = S.pad != null && S.tuerme.get(S.pad); let rwP = rwT ? PADS[rwT.p] : null, rw = rwT && TUERME[rwT.a].rw ? turmWerte(rwT).rw : 0;
-  if (!rwT && S.bauWahl && S.hover && S.hover.i >= 0) { rwP = { x: S.hover.x, y: S.hover.y }; rw = turmWerte({ a: S.bauWahl, lv: 1 }).rw; }
-  if (rwP && rw >= GANZE_KARTE) { g.globalAlpha = 0.07; g.fillStyle = F.akzent; g.fillRect(0, 0, W * Z, WAND * Z); g.globalAlpha = 1; }
-  else if (rwP && rw) { g.globalAlpha = 0.12; kreis(g, (rwP.x + 0.5) * Z, (rwP.y + 0.5) * Z, rw * Z, F.akzent); g.globalAlpha = 1;
-    g.strokeStyle = F.akzent; g.setLineDash([5, 5]); g.lineWidth = 1.5; g.beginPath(); g.arc((rwP.x + 0.5) * Z, (rwP.y + 0.5) * Z, rw * Z, 0, 7); g.stroke(); g.setLineDash([]); }
-  for (const f of S.feuer) { g.globalAlpha = Math.min(0.8, f.t * 0.5); kreis(g, f.x * Z, f.y * Z, 0.65 * Z, F.aprikose); g.globalAlpha = 1; }
-  for (const t of S.tuerme.values()) { const p = PADS[t.p], ts = Z * 0.9;
-    /* Drehung: zielende Türme schauen zum Ziel, Frost dreht sich langsam, der Generator läuft während der Wellen schneller */
-    const winkel = t.a === 'frost' ? (reduziert ? 0 : S.t * 0.5) : t.a === 'mine' ? (reduziert ? 0 : t.dreh || 0) : t.a === 'blitz' ? 0 : t.w || 0;
-    zeichneTurm(g, t.a, (p.x + 0.5) * Z, (p.y + 0.5) * Z, ts, tlv(t.a), { eis: S.frierT > 0, rueckQ: (t.rueck || 0) / 0.12, winkel, strahlt: !!t.strahl, evo: istEvo(t.a), zeit: S.t });
-    if (buchFuer(t.a) && svgFertig('sym_buch')) g.drawImage(IMG.sym_buch, p.x * Z + Z * 0.66, p.y * Z - Z * 0.02, Z * 0.34, Z * 0.34);
-    if (S.pad === t.p || S.schiebe === t.p) rr(g, p.x * Z + 1, p.y * Z + 1, Z - 2, Z - 2, Z * 0.25, null, F.akzent, 2.5);
-    if (t.strahl) for (const z of t.strahl) { if (z.hp <= 0) continue; g.strokeStyle = istEvo('laser') ? GP.orange : F.akzent; g.lineCap = 'round'; g.lineWidth = spezAktiv(t) ? 5 : 3; g.globalAlpha = 0.85;
-      g.beginPath(); g.moveTo((p.x + 0.5 + Math.sin(t.w || 0) * 0.4) * Z, (p.y + 0.5 - Math.cos(t.w || 0) * 0.4) * Z); g.lineTo(z.x * Z, z.y * Z); g.stroke(); g.globalAlpha = 1; g.lineCap = 'butt'; } }
-  for (const b of S.bugs) if (b.art !== 'luft') zeichneBug(b);
-  for (const b of S.bugs) if (b.art === 'luft') zeichneBug(b);
-  for (const s of S.schuesse) { const r = s.a === 'kanone' ? Z * 0.13 : s.held ? Z * 0.1 : Z * 0.075, f = s.frost ? F.eisblau : s.a === 'kanone' ? F.text : F.akzent;
-    s.spur.forEach(([x, y], i) => { g.globalAlpha = (i + 1) / 10; kreis(g, x * Z, y * Z, r * (0.5 + i * 0.1), f); }); g.globalAlpha = 1;
-    kreis(g, s.x * Z, s.y * Z, r, f); if (s.frost) { g.strokeStyle = F.text; g.lineWidth = 1; g.beginPath(); g.arc(s.x * Z, s.y * Z, r, 0, 7); g.stroke(); } }
-  for (const p of S.partikel) { g.globalAlpha = Math.min(1, p.t * 2); kreis(g, p.x * Z, p.y * Z, p.gr * Z, p.f); } g.globalAlpha = 1;
-  zeichneFestung();
-  for (const e of S.effekte) {
-    if (e.art === 'boom') { const k = 1 - e.t / 0.8, r = (e.r || 0.5) * Z * (0.3 + k); g.globalAlpha = e.t * 1.5; g.strokeStyle = F.akzent; g.lineWidth = 3; g.beginPath(); g.arc(e.x * Z, e.y * Z, r, 0, 7); g.stroke(); g.globalAlpha = 1; }
-    if (e.art === 'blitz') { g.strokeStyle = F.akzent; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); g.moveTo(e.x * Z, e.y * Z);
-      g.lineTo((e.x * 2 + e.x2) / 3 * Z + 5, (e.y * 2 + e.y2) / 3 * Z - 4); g.lineTo((e.x + e.x2 * 2) / 3 * Z - 5, (e.y + e.y2 * 2) / 3 * Z + 4); g.lineTo(e.x2 * Z, e.y2 * Z); g.stroke(); }
-    if (e.art === 'eis') { g.fillStyle = GP.tuerkis; g.globalAlpha = reduziert ? 0.15 : e.t * 0.45; g.fillRect(0, 0, W * Z, WAND * Z); g.globalAlpha = 1; }
-    if (e.art === 'text') { g.globalAlpha = Math.min(1, e.t * 2); text(e.text, e.x * Z, (e.y - (1 - e.t) * 0.6) * Z, Math.round(Z * 0.34), F.akzent); g.globalAlpha = 1; }
-    if (e.art === 'treffer') { g.globalAlpha = Math.min(1, e.t * 2); kreis(g, e.x * Z, WAND * Z + Z * 0.2, Z * 0.35, F.fehler); g.globalAlpha = 1; }
-    if (e.art === 'bau') { const r = Z * 0.55 * (1 + (0.3 - e.t)); g.globalAlpha = e.t * 3; rr(g, e.x * Z - r, e.y * Z - r, r * 2, r * 2, r * 0.4, null, F.erfolg, 2.5); g.globalAlpha = 1; }
-    if (e.art === 'licht' && !reduziert) { g.fillStyle = F.akzent; g.globalAlpha = e.t * 0.2; g.fillRect(0, 0, W * Z, H * Z); g.globalAlpha = 1; }
-    if (e.art === 'blau' && !reduziert) { g.fillStyle = F.eisblau; g.globalAlpha = e.t * 0.7; g.fillRect(0, 0, W * Z, H * Z); g.globalAlpha = 1; }
-    if (e.art === 'ansage') { const a = Math.min(1, e.t * 2, (1.8 - e.t) * 4); g.globalAlpha = a; rr(g, Z * 0.5, H * Z * 0.36, W * Z - Z, Z * 1.1, Z * 0.55, e.hell ? F.flaeche : F.text, e.hell ? F.akzent : null, 2);
-      text(e.text, W * Z / 2, H * Z * 0.36 + Z * 0.7, Math.round(Z * (e.text.length > 24 ? 0.32 : 0.42)), e.hell ? F.text : F.grund, true); g.globalAlpha = 1; }
-  }
-  /* Einstiegshinweise nur in den ersten Leveln, danach ist das Prinzip klar */
-  const einstieg = S.info.hf == null && S.info.L <= HINWEIS_BIS_LEVEL && !S.laeuft && !S.ende && !S.tuerme.size;
-  if (einstieg && S.strom < 3) { text('Welle starten: Strom lädt während der Welle.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Dann Türme aus der Leiste aufs Feld ziehen.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
-  else if (einstieg) { text('Turm aus der Leiste unten auf ein Feld ziehen.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Kaffeetasse antippen: heilt die Festung.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
-  g.restore();
-}
-
 /* ---------- Tastenkürzel (Desktop) ---------- */
 document.addEventListener('keydown', (e) => {
   if (!S || $('spiel').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -809,7 +581,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'k') kaffeeTrinken();
   else if (k === 'a') $('auto').click();
   else if (k === 'l') aufstiegZeigen();
-  else if (+k >= 1 && +k <= MAX_TEMPO) { SP.opt.tempo = +k; if (+k < 3) S.tempo3 = false; tempoZeigen(); speichern(); }
+  else if (+k >= 1 && +k <= TEMPO_STUFEN.length) { SP.opt.tempo = TEMPO_STUFEN[+k - 1]; if (SP.opt.tempo < 3) S.tempo3 = false; tempoZeigen(); speichern(); }
   else if (k === 'p') $('pause').click();
   else if (k === 'v' && S.tuerme.has(S.pad)) $('t-schieb').click();
   else if ((k === 'delete' || k === 'backspace') && S.tuerme.has(S.pad)) $('t-weg').click();

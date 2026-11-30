@@ -25,7 +25,7 @@ function menueZeigen() {
   $('menue').hidden = false; $('spiel').hidden = true;
   const inh = $('inhalt');
   try {
-    tagPruefen(); erfolgePruefen(); kontoZeigen();
+    tagPruefen(); erfolgePruefen(); kontoZeigen(); datenZeigen();
     if (!bitsAnim) { $('m-bits').textContent = zahl(SP.bits); bitsAnz = SP.bits; }
     for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
     const n = offeneBelohnungen(); $('punkt-aufgaben').hidden = !n;
@@ -46,6 +46,7 @@ function menueZeigen() {
 function erfolgePruefen() {
   if (Object.keys(HELDEN).every((h) => SP.helden[h])) erfolg('alleh');
   if (Object.values(SP.angelegt).every((v) => v != null && itemById(v))) erfolg('voll');
+  skinsPruefen();
   if (aktivesSet()) erfolg('set');
 }
 
@@ -66,7 +67,11 @@ function tabSpielen() {
    <div class="belohnung-zeile">${erst ? 'Erstbelohnung' : 'Belohnung'}: ca. ${Math.round((25 + gewLv * 6 + 20) * wellenZahl(gewLv) / 10 * (erst ? 1 : 0.35))} Bits${garant ? ' + garantiert Ausrüstung (' + RAR[gewLv >= 25 ? 3 : gewLv >= 15 ? 2 : 1].n + ')' : ''}</div>
   </div>
   ${buchLeiste()}
-  <button class="knopf" data-akt="spielen">Spielen</button>${(() => { const n = naechsteFreischaltung(); return n ? `<p class="leer" style="text-align:center">Nächste Freischaltung bei Spielerstufe ${n.st}: ${n.t}</p>` : ''; })()}
+  ${kisteHtml()}
+  <button class="knopf" data-akt="spielen">Spielen${datenKostenHtml()}</button>${(() => { const n = naechsteFreischaltung(); return n ? `<p class="leer" style="text-align:center">Nächste Freischaltung bei Spielerstufe ${n.st}: ${n.t}</p>` : ''; })()}
+  ${herausfHtml()}
+  ${eventHtml()}
+  ${extrasHtml()}
   <div class="etikett" style="margin-top:24px">HÄRTETESTS | 20 WELLEN, 4 BOSSE</div><div class="liste">`;
   const kk = kampfkraft();
   for (let i = 0; i < 3; i++) {
@@ -105,7 +110,7 @@ function tabAusruestung() {
   const b = ausrBonus();
   let s = `<div class="etikett">AUSRÜSTUNG</div><h2>Kampfkraft ${zahl(kampfkraft())}</h2><div class="ausr">`;
   const slotKnopf = (sl) => { const it = itemById(SP.angelegt[sl]);
-    return `<button class="slot ${it ? 'r' + it.r : ''}" data-akt="${it ? 'item' : 'slotleer'}" data-wert="${it ? it.id : sl}">${cvs('item:' + sl + (it ? ':' + it.set : ''), 40, !it)}<span>${it ? 'St. ' + it.lv : SLOTS[sl].n}</span></button>`; };
+    return `<button class="slot ${it ? 'r' + it.r : ''}" data-akt="${it ? 'item' : 'slotleer'}" data-wert="${it ? it.id : sl}">${cvs('item:' + sl + (it ? ':' + it.set : ''), 40, !it)}${it ? rarSym(it.r, 13) : ''}<span>${it ? 'St. ' + it.lv : SLOTS[sl].n}</span></button>`; };
   s += `<div class="ausr-spalte">${slotKnopf('tastatur')}${slotKnopf('maus')}</div>${cvs('held:' + SP.held, 110)}<div class="ausr-spalte">${slotKnopf('kopfhoerer')}${slotKnopf('netzteil')}</div></div>
   <div class="ausr-werte">${Object.keys(SLOTS).map((sl) => `<div class="wert-kachel${b[sl] ? '' : ' null'}"><span>${SLOTS[sl].stat}</span><b>+${fmt(b[sl])}${SLOTS[sl].einh ? ' ' + SLOTS[sl].einh : ''}</b></div>`).join('')}</div>
   `;
@@ -118,19 +123,19 @@ function tabAusruestung() {
   const fg = fusionsGruppen();
   if (fg.length) s += werkbank(fg);
   s += `<div class="etikett" style="margin-top:16px">INVENTAR | ${SP.items.length} TEILE</div><p class="leer">${FUSION_ANZAHL} gleiche Teile (gleicher Platz, gleiche Seltenheit) lassen sich zur nächsten Seltenheit fusionieren.</p>`;
-  if (!SP.items.length) return s + '<p class="leer">Noch leer. Bosse, Gummienten und jedes fünfte Level lassen Ausrüstung fallen.</p>' + zusatz;
+  if (!SP.items.length) return s + '<p class="leer">Noch leer. Bosse, Gummienten und jedes fünfte Level lassen Ausrüstung fallen.</p>' + skinHtml() + zusatz;
   const angelegt = new Set(Object.values(SP.angelegt));
   s += '<div class="inventar">';
   for (const it of [...SP.items].sort((a, c) => c.r - a.r || c.lv - a.lv))
-    s += `<button class="item r${it.r}" data-akt="item" data-wert="${it.id}" aria-label="${esc(itemName(it))}">${cvs('item:' + it.slot + ':' + it.set, 36)}<span>St. ${it.lv}</span><i class="set-mark">${SETS[it.set].n}</i>${angelegt.has(it.id) ? '<i class="an-mark">✓</i>' : ''}</button>`;
-  return s + '</div>' + zusatz;
+    s += `<button class="item r${it.r}" data-akt="item" data-wert="${it.id}" aria-label="${esc(itemName(it))}">${cvs('item:' + it.slot + ':' + it.set, 36)}<span>St. ${it.lv}</span>${rarSym(it.r, 13)}<i class="set-mark">${SETS[it.set].n}</i>${angelegt.has(it.id) ? '<i class="an-mark">✓</i>' : ''}</button>`;
+  return s + '</div>' + skinHtml() + zusatz;
 }
 /* Fusions-Werkbank im Ausrüstungs-Tab: drei Teile fliegen zusammen, das neue Teil erscheint an Ort und Stelle */
 const fusTeile = (gr) => [...gr].sort((a, b) => a.lv - b.lv || a.inv - b.inv).slice(0, FUSION_ANZAHL);
 function werkbank(fg) {
   return `<div class="werkbank"><div class="etikett">${IK.fusion}FUSION | ${fg.length} MÖGLICH</div>` + fg.map((gr, i) => { const r = gr[0].r, sl = gr[0].slot;
     return `<div class="fus-zeile r${r + 1}" data-fz="${i}">
-      <div class="fus-teile">${fusTeile(gr).map((it) => `<span class="fus-teil r${it.r}">${cvs('item:' + sl + ':' + it.set, 30)}<i>St. ${it.lv}</i></span>`).join('')}</div>
+      <div class="fus-teile">${fusTeile(gr).map((it) => `<span class="fus-teil r${it.r}">${cvs('item:' + sl + ':' + it.set, 30)}${rarSym(it.r, 11)}<i>St. ${it.lv}</i></span>`).join('')}</div>
       <span class="fus-pfeil" aria-hidden="true">→</span>
       <span class="fus-ziel r${r + 1}">${cvs('item:' + sl, 30, true)}<i>?</i></span>
       <div class="fus-text"><b>${SLOTS[sl].n}</b><p>${RAR[r].n} → <span class="fus-r">${RAR[r + 1].n}</span>${gr.length > FUSION_ANZAHL ? ' | ' + gr.length + ' Stück' : ''}</p></div>
@@ -213,7 +218,8 @@ function tabAufgaben() {
   if (ab.length) s += `<div class="abholen-box"><div class="etikett" style="color:var(--bb-text)">ABHOLBEREIT | ${ab.length}</div><div class="liste" style="margin-top:8px">` +
     ab.map((a) => `<div class="zeile"><div style="flex:1"><b>${a.n}</b><p>${a.bel}</p></div><button class="knopf-klein" data-akt="abholen" data-wert="${a.key}">Abholen</button></div>`).join('') +
     `</div>${ab.length > 1 ? '<button class="knopf" data-akt="alleab" style="margin-top:12px;height:48px;font-size:16px">Alle abholen</button>' : ''}</div>`;
-  s += seg('aufgaben', [['taeglich', 'Täglich'], ['meilen', 'Meilensteine'], ['erfolge', 'Erfolge']]);
+  s += seg('aufgaben', [['taeglich', 'Täglich'], ['woche', 'Wöchentlich'], ['meilen', 'Meilen'], ['erfolge', 'Erfolge']]);
+  if (unter.aufgaben === 'woche') s += wocheHtml();
   if (unter.aufgaben === 'taeglich') {
     s += '<div class="liste">';
     for (const [i, a] of SP.tag.aufgaben.entries()) { const fertig = a.fort >= a.ziel;
@@ -275,8 +281,11 @@ function tabArchiv() {
 const AKTION = {
   lvzur: () => { if (gewLv > 1) { gewLv--; menueZeigen(); } },
   lvvor: () => { if (gewLv < Math.min(SP.frei, MAXLV)) { gewLv++; menueZeigen(); } },
-  spielen: () => levelSicher(levelInfo(gewLv)),
-  haerte: (i) => levelSicher(levelInfo(null, +i)),
+  spielen: () => levelStarten(levelInfo(gewLv)),
+  haerte: (i) => levelStarten(levelInfo(null, +i)),
+  herausf: (stufe) => levelStarten(herausfLevel(stufe)),
+  kisteab: (_, btn) => { const r = btn.getBoundingClientRect(), e = kisteAbholen(); ton(e.items ? 'drop' : 'muenze'); flieg(r, e.bits, e.items); menueZeigen();
+    if (e.items) melde('Belohnungen abgeholt', '+' + e.bits.toLocaleString('de-DE') + ' Bits und ' + e.items + ' Ausrüstungsteil' + (e.items > 1 ? 'e' : '') + '.'); },
   reparieren: () => { const n = standUebernehmen(JSON.parse(JSON.stringify(SP))); speichern(); gewLv = Math.min(SP.frei, MAXLV); tab = 'spielen';
     melde('Spielstand repariert', n ? eintraege(n) + ' ersetzt.' : 'Es wurde nichts Ungültiges gefunden.'); menueZeigen(); },
   einst: () => einstellungen(),
@@ -465,4 +474,113 @@ function buecherZeigen(art) { if (art) buchTab = art; const o = $('ov-item-inhal
     speichern(); buecherZeigen(); }; }
 
 /* Start erst am Dateiende: alle Konstanten oben (z. B. buchSym) sind dann bereits angelegt */
+
+/* ---------- Datenvolumen: Kontingent zum Spielen ---------- */
+const datenKostenHtml = () => `<small class="kosten">${svg('sym_daten', 14)}${DATENVOL.kosten}</small>`;
+function datenZeigen() { datenAktualisieren(); const n = SP.daten.n; $('m-daten').textContent = n + '/' + DATENVOL.max; $('daten').classList.toggle('knapp', n < DATENVOL.kosten); }
+const minText = (ms) => { const m = Math.ceil(ms / 60000); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; };
+function datenInfo() { const n = SP.daten.n, naechst = datenNaechste(), bisVoll = naechst ? naechst + (DATENVOL.max - n - 1) * DATENVOL.minuten * 60000 : 0;
+  return `Du hast ${n} von ${DATENVOL.max} Einheiten. Ein Level oder eine Herausforderung kostet ${DATENVOL.kosten}.` +
+    (naechst ? ` Nächste Einheit in ${minText(naechst)}, voll in ${minText(bisVoll)}.` : ' Das Volumen ist voll.') + ' Ein Aufstieg der Spielerstufe füllt es ganz auf.'; }
+$('daten').onclick = () => { ton('klick'); melde('Datenvolumen', datenInfo()); };
+setInterval(() => { if (!$('menue').hidden) datenZeigen(); }, 15000);
+/* Level starten und dabei Datenvolumen abziehen; reicht es nicht, zurück ins Menü mit Hinweis */
+function levelStarten(info) {
+  if (!datenAbziehen(DATENVOL.kosten)) { S = null; for (const id of ['ov-ende', 'ov-pause']) $(id).hidden = true; menueZeigen();
+    melde('Zu wenig Datenvolumen', datenInfo()); return false; }
+  levelSicher(info); return true; }
+
+/* ---------- Belohnungskiste und tägliche Herausforderung (Tab „Spielen“) ---------- */
+function kisteHtml() { const k = SP.kiste; if (!k.length) return '';
+  const bits = k.reduce((s, e) => s + e.bits, 0), items = k.flatMap((e) => e.items);
+  return `<div class="kiste"><div class="kiste-kopf">${IK.geschenk}<div><b>Belohnungen bereit</b><p>${k.length} ${k.length > 1 ? 'Einträge' : 'Eintrag'} | +${zahl(bits)} Bits${items.length ? ' | ' + items.length + ' Ausrüstung' : ''}</p></div></div>
+    <ul class="kiste-liste">${k.slice(-4).reverse().map((e) => `<li><span>${esc(e.q)}</span><b>${e.bits ? '+' + zahl(e.bits) + ' Bits' : ''}${e.items.map((i) => ' ' + rarSym(i.r, 12)).join('')}</b></li>`).join('')}${k.length > 4 ? `<li class="mehr">und ${k.length - 4} weitere</li>` : ''}</ul>
+    <button class="knopf-klein kiste-knopf" data-akt="kisteab">Alle abholen</button></div>`; }
+function herausfHtml() { const h = heuteHerausf(); if (SP.herausf2.datum !== h.datum) SP.herausf2 = { datum: h.datum, erledigt: {} };
+  const erl = SP.herausf2.erledigt;
+  return `<div class="herausf"><div class="etikett">TÄGLICHE HERAUSFORDERUNG | ${KAPITEL[h.kap].n.toUpperCase()}</div>
+    <div class="regeln">${h.regeln.map((r) => `<span class="regel"><b>${REGELN[r].n}</b>${REGELN[r].t}</span>`).join('')}</div>
+    ${h.erlaubt ? `<div class="erlaubt"><span class="etikett">TÜRME HEUTE</span>${h.erlaubt.map((a) => svg('turm_' + a, 26)).join('')}</div>` : ''}
+    <div class="stufen-wahl">${Object.entries(HERAUSF.stufen).map(([id, st]) => `<button class="stufe-knopf ${id}${erl[id] ? ' erledigt' : ''}" data-akt="herausf" data-wert="${id}">
+      <b>${st.n}</b><span>${erl[id] ? '✓ erledigt' : '+' + st.bits + ' Bits'}</span><span class="rar-reihe">${erl[id] ? '' : st.item.map((r) => rarSym(r, 12)).join('')}</span>${datenKostenHtml()}</button>`).join('')}</div>
+    <p class="leer">${HERAUSF.wellen} Wellen, Level ${h.L}. Jede Stufe gibt einmal am Tag die volle Belohnung, Wiederholungen bringen 20 % der Bits.</p></div>`; }
+
+
+/* ---------- Wochen-Event „Hackathon“ mit Event-Shop ---------- */
+function eventHtml() { eventPruefen(); const e = eventInfo(), m = SP.event.marken;
+  const shop = EVENT.shop.map((s) => s.id === 'teil'
+    ? `<div class="shop-zeile"><div><b>${s.n}</b><p>${s.t}</p><div class="shop-slots">${Object.keys(SLOTS).map((sl) => `<button class="shop-slot" data-akt="shop" data-wert="teil:${sl}" ${m < s.preis ? 'disabled' : ''} title="${SLOTS[sl].n}">${svg('item_' + sl + '_hackathon', 30)}</button>`).join('')}</div></div><span class="preis">${s.preis}</span></div>`
+    : `<div class="shop-zeile"><div><b>${s.n}</b><p>${s.t}</p></div><button class="knopf-klein" data-akt="shop" data-wert="${s.id}" ${m < s.preis ? 'disabled' : ''}>${s.preis}</button></div>`).join('');
+  return `<div class="event"><div class="event-kopf"><div><div class="etikett">WOCHEN-EVENT | ${e.woche}</div><h3>${EVENT.n}</h3></div><span class="marken-pille">${m} Marken</span></div>
+    <p class="leer">${EVENT.wellen} Wellen mit der Regel <b>${REGELN[e.regel].n}</b>: ${REGELN[e.regel].t} Jeder Sieg bringt ${EVENT.marken.sieg + EVENT.marken.jeWelle * EVENT.wellen} Marken, Niederlagen ${EVENT.marken.jeWelle} je Welle. Marken verfallen am Ende der Woche.</p>
+    <button class="knopf event-knopf" data-akt="event">Event spielen${datenKostenHtml()}</button>
+    <details class="shop"><summary>Event-Shop</summary>${shop}</details></div>`; }
+function shopKaufen(wert) { eventPruefen(); const [id, sl] = wert.split(':'), s = EVENT.shop.find((x) => x.id === id); if (!s || SP.event.marken < s.preis) return;
+  SP.event.marken -= s.preis;
+  if (id === 'teil') { const it = neuesItem(2, sl); it.set = 'hackathon'; melde('Gekauft', 'Episch: ' + itemName(it) + ' (Set Hackathon)'); }
+  if (id === 'daten') { datenAktualisieren(); SP.daten.n += 15; melde('Gekauft', 'Datenvolumen +15'); }
+  if (id === 'bits') { bitsDazu(300); melde('Gekauft', '+300 Bits'); }
+  ton('drop'); speichern(); menueZeigen(); }
+
+/* ---------- Extras: Stresstest und Mini-Game ---------- */
+function miniPruefen() { if (SP.mini.datum !== heute()) SP.mini = { datum: heute(), versuche: 0, best: SP.mini.best }; }
+function extrasHtml() { miniPruefen(); const rest = MINI.versuche - SP.mini.versuche, heuteBelohnt = SP.endlos.tag === heute();
+  return `<div class="extras">
+    <div class="extra-karte"><div class="etikett">STRESSTEST</div><b>Wellen ohne Ende</b><p>Rekord: Welle ${SP.endlos.best}. ${heuteBelohnt ? 'Heutige Belohnung schon erhalten.' : 'Heute: ' + ENDLOS.bitsJeWelle + ' Bits je Welle.'}</p>
+      <button class="knopf-klein" data-akt="endlos">Starten${datenKostenHtml()}</button></div>
+    <div class="extra-karte"><div class="etikett">MINI-GAME</div><b>Debugging</b><p>Bugs antippen, Features in Ruhe lassen. Noch ${rest} von ${MINI.versuche} Versuchen heute. Bestwert: ${SP.mini.best}.</p>
+      <button class="knopf-klein" data-akt="mini" ${rest > 0 ? '' : 'disabled'}>${rest > 0 ? 'Spielen' : 'Morgen wieder'}</button></div></div>`; }
+
+/* Mini-Game: 12 Codezeilen, Bugs erscheinen kurz. Bug antippen +1, Gummiente („Feature“) antippen -2. */
+function miniStarten() { miniPruefen(); if (SP.mini.versuche >= MINI.versuche) return; SP.mini.versuche++; speichern();
+  let ov = $('ov-mini'); if (!ov) { ov = document.createElement('div'); ov.className = 'ueberlagerung'; ov.id = 'ov-mini'; document.body.appendChild(ov); }
+  ov.innerHTML = `<div class="karte mini"><div class="etikett">MINI-GAME | DEBUGGING</div><div class="mini-kopf"><span>Punkte <b id="mini-p">0</b></span><span>Zeit <b id="mini-z">${MINI.dauer}</b> s</span></div>
+    <div class="mini-feld" id="mini-feld">${Array.from({ length: 12 }, (_, i) => `<button class="mini-zeile" data-i="${i}"><i style="width:${30 + (i * 37) % 55}%"></i><span></span></button>`).join('')}</div>
+    <p class="leer">Bugs antippen (+1). Die Gummiente ist ein Feature: nicht antippen (-2).</p></div>`;
+  ov.hidden = false; let punkte = 0, zeit = MINI.dauer; const felder = [...ov.querySelectorAll('.mini-zeile')], belegt = new Map();
+  const zeige = () => { const frei = felder.filter((f) => !belegt.has(f)); if (!frei.length) return; const f = frei[Math.random() * frei.length | 0], ente = Math.random() < 0.18;
+    const g = ente ? 'ente' : ['bug', 'motte', 'wurm', 'virus', 'kaefer'][Math.random() * 5 | 0];
+    f.querySelector('span').innerHTML = cvs('gegner:' + g, 26); malen(f); f.classList.add(ente ? 'ente' : 'bug');
+    belegt.set(f, { ente, bis: setTimeout(() => { leeren(f); }, Math.max(450, 1100 - (MINI.dauer - zeit) * 25)) }); };
+  const leeren = (f) => { const b = belegt.get(f); if (b) clearTimeout(b.bis); belegt.delete(f); f.classList.remove('bug', 'ente', 'treffer'); f.querySelector('span').innerHTML = ''; };
+  for (const f of felder) f.onclick = () => { const b = belegt.get(f); if (!b) return; punkte = Math.max(0, punkte + (b.ente ? -2 : 1)); ton(b.ente ? 'quak' : 'treffer'); f.classList.add('treffer');
+    $('mini-p').textContent = punkte; setTimeout(() => leeren(f), 120); };
+  const takt = setInterval(zeige, 420), uhr = setInterval(() => { zeit--; $('mini-z').textContent = zeit; if (zeit <= 0) ende(); }, 1000);
+  const ende = () => { clearInterval(takt); clearInterval(uhr); for (const f of [...belegt.keys()]) leeren(f);
+    const bits = punkte * MINI.bitsJePunkt, rekord = punkte > SP.mini.best; if (rekord) SP.mini.best = punkte; stat('mini');
+    if (bits) kisteDazu('Debugging: ' + punkte + ' Punkte', bits);
+    if (punkte >= MINI.datenAb) { datenAktualisieren(); SP.daten.n += MINI.datenPlus; }
+    ov.querySelector('.karte').innerHTML = `<div class="etikett">MINI-GAME | ERGEBNIS</div><h2>${punkte} Punkte${rekord ? ' | Rekord!' : ''}</h2>
+      <p>${bits ? '+' + bits + ' Bits liegen unter „Spielen“ zum Abholen bereit.' : 'Diesmal keine Bits.'}${punkte >= MINI.datenAb ? ' Bonus: Datenvolumen +' + MINI.datenPlus + '.' : ' Ab ' + MINI.datenAb + ' Punkten gibt es Datenvolumen dazu.'}</p>
+      <button class="knopf" id="mini-zu">Zurück</button>`; $('mini-zu').onclick = () => { ov.hidden = true; menueZeigen(); }; speichern(); }; }
+
+/* ---------- Turm-Skins (Tab Ausrüstung) ---------- */
+function skinHtml() { const frei = Object.keys(SKINS).filter((k) => SP.skins[k]);
+  return `<div class="etikett" style="margin-top:16px">TURM-SKINS</div>` + (frei.length
+    ? `<div class="skins"><button class="skin-wahl ${SP.skin ? '' : 'an'}" data-akt="skin" data-wert="">${svg('turm_kanone', 40)}<span>Standard</span></button>` +
+      frei.map((k) => `<button class="skin-wahl ${SP.skin === k ? 'an' : ''}" data-akt="skin" data-wert="${k}"><svg viewBox="0 0 64 64" width="40" height="40">${SVG_TEILE['sockel_kanone_' + k]}${SVG_TEILE.kopf_kanone}</svg><span>${SKINS[k].n}</span></button>`).join('') + '</div>'
+    : '<p class="leer">Lege vier Teile desselben Sets an, um das passende Aussehen für deine Türme freizuschalten.</p>'); }
+
+/* ---------- Wochenziele (Tab Aufgaben) ---------- */
+function wocheHtml() { wochePruefen(); const w = SP.woche, ziele = w.ziele.map((id) => WOCHENZIELE.find((z) => z.id === id)), alle = ziele.every((z) => w.abgeholt[z.id]);
+  return `<div class="liste">${ziele.map((z) => { const f = Math.min(z.z, wocheFort(z.id)), fertig = f >= z.z;
+    return `<div class="zeile"><div style="flex:1"><b>${z.t.replace('{z}', zahl(z.z))}</b>${balken(f, z.z)}<p>${zahl(f)} / ${zahl(z.z)} | ${z.b} Bits</p></div>
+      ${w.abgeholt[z.id] ? '<span class="ok">✓</span>' : `<button class="knopf-klein" data-akt="wocheab" data-wert="${z.id}" ${fertig ? '' : 'disabled'}>Abholen</button>`}</div>`; }).join('')}
+    <div class="zeile k2"><div style="flex:1"><b>Alle drei erledigt</b><p>Bonus: ${WOCHE_BONUS.bits} Bits + Ausrüstung (${RAR[WOCHE_BONUS.item].n})</p></div>
+      ${w.bonus ? '<span class="ok">✓</span>' : `<button class="knopf-klein" data-akt="wochebonus" ${alle ? '' : 'disabled'}>Abholen</button>`}</div></div>
+    <p class="leer">Neue Wochenziele gibt es jeden Montag. Woche ${w.id}.</p>`; }
+Object.assign(AKTION, {
+  event: () => levelStarten(eventLevel()),
+  endlos: () => levelStarten(endlosLevel()),
+  mini: () => miniStarten(),
+  shop: (w) => shopKaufen(w),
+  skin: (k) => { SP.skin = k && SP.skins[k] ? k : ''; speichern(); menueZeigen(); },
+  wocheab: (id, btn) => { wochePruefen(); const z = WOCHENZIELE.find((x) => x.id === id); if (!z || SP.woche.abgeholt[id] || wocheFort(id) < z.z) return;
+    SP.woche.abgeholt[id] = 1; bitsDazu(z.b); flieg(btn.getBoundingClientRect(), z.b, 0); ton('muenze'); menueZeigen(); },
+  wochebonus: (_, btn) => { wochePruefen(); if (SP.woche.bonus || !SP.woche.ziele.every((id) => SP.woche.abgeholt[id])) return;
+    SP.woche.bonus = true; bitsDazu(WOCHE_BONUS.bits); const it = neuesItem(WOCHE_BONUS.item); flieg(btn.getBoundingClientRect(), WOCHE_BONUS.bits, 1); ton('drop');
+    melde('Wochenbonus', '+' + WOCHE_BONUS.bits + ' Bits und ' + RAR[it.r].n + ': ' + itemName(it)); menueZeigen(); },
+});
+
+/* Start: erst ganz am Ende, wenn alle Funktionen und Konstanten dieser Datei bereitstehen */
 farben(); menueZeigen(); requestAnimationFrame(schleife);

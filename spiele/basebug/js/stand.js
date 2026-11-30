@@ -10,9 +10,13 @@ function leererStand() {
     meil: {}, erfolge: {}, tag: null,
     opt: { ton: true, vib: true, tempo: 1, auto: false },
     konto: { st: 1, ep: 0 }, buchR: {}, buchAn: { off: null, def: null },
+    kiste: [], etappen: {}, tipps: {}, daten: { n: DATENVOL.max, t: Date.now() }, herausf2: { datum: '', erledigt: {} },
+    event: { woche: '', marken: 0 }, endlos: { best: 0, tag: '' }, mini: { datum: '', versuche: 0, best: 0 },
+    woche: null, skins: {}, skin: '',
   };
 }
-const zufallSet = () => { const k = Object.keys(SETS); return k[Math.random() * k.length | 0]; };
+/* Zufalls-Set für Drops: exklusive Sets (Event-Shop) fallen nicht */
+const zufallSet = () => { const k = Object.keys(SETS).filter((s) => !SETS[s].exklusiv); return k[Math.random() * k.length | 0]; };
 
 /* Spielstand prüfen und reparieren: Jeder Wert wird gegen die Spieldaten geprüft, Ungültiges durch den
    Standardwert ersetzt oder verworfen. Gilt für den gespeicherten Stand, für Importe und für den Notfall-Knopf.
@@ -88,7 +92,7 @@ function standReparieren(roh) {
 
   /* Einstellungen */
   const o = obj(roh.opt);
-  s.opt = { ton: wahr(o.ton, true), vib: wahr(o.vib, true), tempo: ganz(o.tempo, 1, MAX_TEMPO, 1), auto: wahr(o.auto, false) };
+  s.opt = { ton: wahr(o.ton, true), vib: wahr(o.vib, true), tempo: TEMPO_STUFEN.includes(o.tempo) ? o.tempo : 1, auto: wahr(o.auto, false) };
 
   /* Spielerstufe: fehlt sie, wird sie später aus der Statistik nachgerechnet */
   if (istObj(roh.konto)) s.konto = { st: ganz(roh.konto.st, 1, 999, 1), ep: zahl(roh.konto.ep, 0, 1e15, 0) };
@@ -102,6 +106,26 @@ function standReparieren(roh) {
       if (typeof id === 'string' && BUECHER[id] && BUECHER[id].art === art && s.buchR[id] != null) s.buchAn[art] = id; else k++; } }
   else { if (roh.buchAn !== undefined) k++;
     for (const id of Array.isArray(roh.buchAktiv) ? roh.buchAktiv : []) if (BUECHER[id] && s.buchR[id] != null && !s.buchAn[BUECHER[id].art]) s.buchAn[BUECHER[id].art] = id; }
+  /* Belohnungskiste: Texte werden beim Anzeigen maskiert, Teile nur als Platz/Seltenheit/Set gespeichert */
+  if (roh.kiste !== undefined && !Array.isArray(roh.kiste)) k++;
+  for (const e of (Array.isArray(roh.kiste) ? roh.kiste : []).slice(0, 60)) {
+    if (!istObj(e)) { k++; continue; }
+    const items = (Array.isArray(e.items) ? e.items : []).filter((i) => istObj(i) && SLOTS[i.slot] && SETS[i.set]).slice(0, 5).map((i) => ({ slot: i.slot, set: i.set, r: ganz(i.r, 0, RAR_MAX, 0) }));
+    s.kiste.push({ q: String(e.q || 'Belohnung').slice(0, 60), bits: ganz(e.bits, 0, 1e7, 0), items }); }
+  for (const [L, v] of Object.entries(obj(roh.etappen))) { const n = +L; if (Number.isInteger(n) && n >= 1 && n <= MAXLV) { const w = ganz(v, 0, 40, 0); if (w) s.etappen[n] = w; } else k++; }
+  for (const [id, v] of Object.entries(obj(roh.tipps))) if (TIPPS[id] && v) s.tipps[id] = 1;
+  const d = obj(roh.daten); s.daten = { n: ganz(d.n, 0, DATENVOL.max * 3, DATENVOL.max), t: zahl(d.t, 0, Date.now() + 60000, Date.now()) };
+  const hf2 = obj(roh.herausf2); s.herausf2 = { datum: typeof hf2.datum === 'string' ? hf2.datum.slice(0, 12) : '', erledigt: {} };
+  for (const [id, v] of Object.entries(obj(hf2.erledigt))) if (HERAUSF.stufen[id] && v) s.herausf2.erledigt[id] = 1;
+  /* Event, Stresstest, Mini-Game, Wochenziele, Turm-Skins */
+  const ev = obj(roh.event); s.event = { woche: typeof ev.woche === 'string' ? ev.woche.slice(0, 10) : '', marken: ganz(ev.marken, 0, 1e6, 0) };
+  const en = obj(roh.endlos); s.endlos = { best: ganz(en.best, 0, 9999, 0), tag: typeof en.tag === 'string' ? en.tag.slice(0, 12) : '' };
+  const mi = obj(roh.mini); s.mini = { datum: typeof mi.datum === 'string' ? mi.datum.slice(0, 12) : '', versuche: ganz(mi.versuche, 0, 99, 0), best: ganz(mi.best, 0, 9999, 0) };
+  if (roh.woche != null) { const wo = obj(roh.woche), l = Array.isArray(wo.ziele) ? wo.ziele.filter((id) => WOCHENZIELE.some((z) => z.id === id)).slice(0, 3) : [];
+    if (typeof wo.id === 'string' && l.length === 3) { s.woche = { id: wo.id.slice(0, 10), ziele: l, start: {}, abgeholt: {}, bonus: jaNein(wo.bonus, false) };
+      for (const id of l) { s.woche.start[id] = zahl(obj(wo.start)[id], 0, 1e15, 0); if (obj(wo.abgeholt)[id]) s.woche.abgeholt[id] = 1; } } else k++; }
+  for (const [id, v] of Object.entries(obj(roh.skins))) if (SKINS[id] && v) s.skins[id] = 1;
+  s.skin = typeof roh.skin === 'string' && s.skins[roh.skin] ? roh.skin : '';
   return { stand: s, korrigiert: k };
 }
 /* Stand übernehmen und fehlende Spielerstufe aus der Statistik nachrechnen (ohne Bits nachzuzahlen) */
@@ -224,6 +248,8 @@ function offeneBelohnungen() {
   for (const a of SP.tag.aufgaben) if (a.fort >= a.ziel && !a.abgeholt) n++;
   if (!SP.tag.bonus && SP.tag.aufgaben.every((a) => a.abgeholt)) n++;
   for (const m of MEILEN) if (meilAbholbar(m)) n++;
+  wochePruefen(); for (const id of SP.woche.ziele) { const z = WOCHENZIELE.find((x) => x.id === id); if (!SP.woche.abgeholt[id] && wocheFort(id) >= z.z) n++; }
+  if (!SP.woche.bonus && SP.woche.ziele.every((id) => SP.woche.abgeholt[id])) n++;
   return n;
 }
 
@@ -235,7 +261,8 @@ function kontoEP(n, still) {
     SP.konto.ep -= kontoZiel(SP.konto.st); SP.konto.st++;
     if (still) continue;
     const st = SP.konto.st, b = KONTO[st] || {};
-    const txt = [belohne({ bits: kontoBits(st), item: b.item })].concat(kontoText(b, true)).filter(Boolean).join(' | ');
+    datenAuffuellen();
+    const txt = [belohne({ bits: kontoBits(st), item: b.item })].concat(kontoText(b, true), ['Datenvolumen aufgefüllt']).filter(Boolean).join(' | ');
     melde('Spielerstufe ' + st + (rang(st) !== rang(st - 1) ? ' | ' + rang(st) : ''), txt);
     if (st >= 10) erfolg('befoerdert');
   }
@@ -264,3 +291,39 @@ function kontoText(b, ohneItem) { const t = [];
 /* Skill-Bücher: SP.buchR[id] = Seltenheit (gekauft), SP.buchAn = { off, def } */
 const buchFrei = (id) => !BUECHER[id].turm || turmFrei(BUECHER[id].turm);
 const buchAufKosten = (id) => Math.round(BUECHER[id].preis * BUCH_AUF[SP.buchR[id]]);
+
+/* ---------- Belohnungskiste: Belohnungen aus Leveln und Etappen, abholen im Menü unter „Spielen“ ---------- */
+function kisteDazu(q, bits, items = []) {
+  if (!bits && !items.length) return;
+  SP.kiste.push({ q, bits: Math.round(bits), items }); if (SP.kiste.length > 60) SP.kiste.splice(0, SP.kiste.length - 60); speichern(); }
+/* ein Teil für die Kiste auswürfeln (Platz und Set zufällig, wenn nicht angegeben) */
+const kisteTeil = (r, slot) => ({ slot: slot || Object.keys(SLOTS)[Math.random() * 4 | 0], set: zufallSet(), r });
+function kisteAbholen() {
+  let bits = 0, items = 0;
+  for (const e of SP.kiste) { if (e.bits) { bitsDazu(e.bits); bits += e.bits; }
+    for (const i of e.items) { const it = neuesItem(i.r, i.slot); it.set = i.set; items++; } }
+  SP.kiste = []; speichern(); return { bits, items }; }
+
+/* ---------- Datenvolumen ---------- */
+function datenAktualisieren() { const d = SP.daten, jetzt = Date.now(), takt = DATENVOL.minuten * 60000;
+  if (d.n >= DATENVOL.max) { d.t = jetzt; return; }
+  const plus = Math.floor((jetzt - d.t) / takt); if (plus > 0) { d.n = Math.min(DATENVOL.max, d.n + plus); d.t = d.n >= DATENVOL.max ? jetzt : d.t + plus * takt; } }
+/* Millisekunden bis zur nächsten Einheit (0, wenn voll) */
+function datenNaechste() { datenAktualisieren(); return SP.daten.n >= DATENVOL.max ? 0 : Math.max(0, SP.daten.t + DATENVOL.minuten * 60000 - Date.now()); }
+function datenAbziehen(n) { datenAktualisieren(); if (SP.daten.n < n) return false; if (SP.daten.n >= DATENVOL.max) SP.daten.t = Date.now(); SP.daten.n -= n; speichern(); return true; }
+function datenAuffuellen() { datenAktualisieren(); SP.daten.n = Math.max(SP.daten.n, DATENVOL.max); SP.daten.t = Date.now(); }
+
+/* ---------- Wochen (ISO-Kalenderwoche, z. B. 2026-W48) ---------- */
+function wocheId(d = new Date()) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), tag = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - tag); const j = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  return t.getUTCFullYear() + '-W' + String(Math.ceil(((t - j) / 86400000 + 1) / 7)).padStart(2, '0'); }
+/* Event-Marken gelten nur in der laufenden Woche */
+function eventPruefen() { const w = wocheId(); if (SP.event.woche !== w) SP.event = { woche: w, marken: 0 }; }
+/* Wochenziele: jede Woche drei aus der Liste, Fortschritt = Statistik seit Wochenbeginn */
+function wochePruefen() { const w = wocheId(); if (SP.woche && SP.woche.id === w) return;
+  let s = 3; for (const c of w) s = (s * 31 + c.charCodeAt(0)) >>> 0; const z = () => { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; };
+  const pool = WOCHENZIELE.map((x) => x.id), ziele = []; while (ziele.length < 3) ziele.push(pool.splice(z() * pool.length | 0, 1)[0]);
+  SP.woche = { id: w, ziele, start: Object.fromEntries(ziele.map((id) => [id, SP.stat[id] || 0])), abgeholt: {}, bonus: false }; speichern(); }
+const wocheFort = (id) => Math.max(0, (SP.stat[id] || 0) - (SP.woche.start[id] || 0));
+/* Turm-Skins: ein aktives Komplett-Set schaltet den Skin frei */
+function skinsPruefen() { const s = aktivesSet(); if (s && SKINS[s] && !SP.skins[s]) { SP.skins[s] = 1; if (!SP.skin) SP.skin = s; melde('Turm-Skin freigeschaltet', 'Set ' + SETS[s].n + ': Deine Türme können jetzt im ' + SKINS[s].n + '-Look bauen. Auswahl im Tab „Ausrüstung“.'); } }

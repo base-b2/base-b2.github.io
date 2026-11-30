@@ -617,3 +617,106 @@ h2{font-size:26px;letter-spacing:-.01em}
 .geist{transition:transform .07s ease-out,filter .15s}
 .geist.rastet{filter:drop-shadow(0 3px 4px rgba(0,0,0,.25)) drop-shadow(0 0 6px rgba(63,185,132,.8))}
 @media (prefers-reduced-motion:reduce){.geist{transition:none}}
+
+/* ---------- Seitenleiste am Desktop: Turm-Info ohne schwebende Karte ---------- */
+@media (min-width:1000px){
+  .seite .blatt{box-shadow:none;border-radius:0;background:transparent;max-height:none;overflow:visible;padding:0 0 14px;margin-bottom:12px;border-bottom:1px solid var(--rand)}
+  .seite .blatt.oben{top:auto}
+  .seite .blatt-kopf{margin-bottom:6px}
+  .seite .turminfo{font-size:14px}
+  .seite .reihe{flex-wrap:wrap}
+  .seite .reihe button{min-height:44px;font-size:14px;padding:4px 10px;white-space:nowrap}
+}
+
+/* ---------- Datenvolumen ---------- */
+.pille.daten{cursor:pointer;font-family:var(--bb-font-mono)}
+.pille.daten.knapp{border-color:var(--bb-fehler);color:var(--bb-fehler)}
+.kosten{display:inline-flex;align-items:center;gap:3px;margin-left:10px;padding:2px 8px 2px 4px;border-radius:999px;background:rgba(255,255,255,.22);font-family:var(--bb-font-mono);font-size:13px;font-weight:700;vertical-align:2px}
+.knopf2 .kosten,.stufe-knopf .kosten{background:var(--flaeche2)}
+.kosten svg{width:14px;height:14px}
+
+/* ---------- Früher starten ---------- */
+.start small{display:block;font-size:11px;font-weight:600;opacity:.85}
+.start.frueh{background:linear-gradient(135deg,#2A9D5C,#3FB984);color:#fff;animation:frueh-puls 1.4s ease-in-out infinite}
+@keyframes frueh-puls{50%{box-shadow:0 0 0 4px rgba(63,185,132,.35)}}
+
+/* ---------- Einführungstipps ---------- */
+.coach{position:absolute;left:10px;right:10px;top:10px;z-index:6;display:flex;align-items:center;gap:10px;background:var(--bb-text);color:var(--bb-grund);border-radius:16px;padding:10px 10px 10px 12px;box-shadow:var(--schatten-gross);font-size:14px;line-height:1.4}
+.coach[hidden]{display:none}
+.coach p{margin:0;flex:1}
+.coach-ico{flex:none;width:26px;height:26px;border-radius:50%;background:#F7C948;color:#1C2E4A;display:grid;place-items:center;font-weight:800}
+.coach button{flex:none;min-width:48px;min-height:40px;border:0;border-radius:12px;background:#F7C948;color:#1C2E4A;font-weight:800}
+.coach.neu{animation:dialog-auf .3s cubic-bezier(.2,1.25,.4,1)}
+
+/* ---------- Seltenheits-Symbole ---------- */
+.rar-sym{display:block;flex:none}
+.item>.rar-sym,.slot>.rar-sym{position:absolute;top:4px;right:4px}
+.item .an-mark{top:auto;bottom:15px}
+.fus-teil>.rar-sym{position:absolute;top:2px;right:2px}
+.beute-teil>.rar-sym{margin-left:auto}
+
+/* ---------- Belohnungskiste ---------- */
+.kiste{margin-top:14px;border-radius:18px;padding:12px 14px;background:linear-gradient(160deg,rgba(247,201,72,.35),rgba(242,158,76,.15)),var(--bb-flaeche);border:2px solid #F29E4C;box-shadow:var(--schatten)}
+.kiste-kopf{display:flex;gap:10px;align-items:center}
+.kiste-kopf svg{width:28px;height:28px;flex:none}
+.kiste-kopf b{font-size:16px} .kiste-kopf p{margin:2px 0 0;font-size:13px;color:var(--bb-nebentext)}
+.kiste-liste{list-style:none;margin:8px 0;padding:0;font-size:13px}
+.kiste-liste li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-top:1px solid var(--rand)}
+.kiste-liste li b{display:inline-flex;gap:3px;align-items:center;font-family:var(--bb-font-mono);white-space:nowrap}
+.kiste-liste .mehr{color:var(--bb-nebentext);justify-content:center}
+.kiste-knopf{width:100%;min-height:44px;font-size:15px}
+.kiste-hinweis{display:flex;align-items:center;gap:6px;width:100%;justify-content:center;font-size:13px;font-weight:600;color:var(--bb-text);margin-top:6px}
+.kiste-hinweis svg{width:18px;height:18px}
+
+/* ---------- Tägliche Herausforderung ---------- */
+.herausf{margin-top:18px;border-radius:18px;padding:14px;background:var(--bb-flaeche);border:1px solid var(--rand);box-shadow:var(--schatten)}
+.regeln{display:grid;gap:6px;margin:8px 0}
+.regel{display:block;font-size:13px;line-height:1.4;color:var(--bb-nebentext);background:var(--flaeche2);border-radius:12px;padding:8px 10px}
+.regel b{display:block;color:var(--bb-text);font-size:14px}
+.erlaubt{display:flex;align-items:center;gap:6px;margin:4px 0 8px}
+.erlaubt .etikett{font-size:11px;margin-right:4px}
+.stufen-wahl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stufe-knopf{display:flex;flex-direction:column;align-items:center;gap:3px;border:2px solid var(--bb-linie);border-radius:14px;background:var(--bb-flaeche);padding:8px 4px;min-height:96px}
+.stufe-knopf b{font-size:15px} .stufe-knopf span{font-size:12px;color:var(--bb-nebentext)}
+.stufe-knopf .rar-reihe{display:flex;gap:2px;min-height:12px}
+.stufe-knopf .kosten{margin:2px 0 0}
+.stufe-knopf.leicht{border-color:#3FB984} .stufe-knopf.mittel{border-color:#F29E4C} .stufe-knopf.schwer{border-color:#E0566B}
+.stufe-knopf.erledigt{opacity:.6;border-style:dashed}
+
+/* ---------- Wochen-Event und Shop ---------- */
+.event{margin-top:18px;border-radius:18px;padding:14px;background:linear-gradient(160deg,rgba(108,91,196,.28),rgba(247,201,72,.15)),var(--bb-flaeche);border:2px solid #6C5BC4;box-shadow:var(--schatten)}
+.event-kopf{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.event h3{margin:2px 0 0;font-size:22px}
+.marken-pille{flex:none;font-family:var(--bb-font-mono);font-weight:700;font-size:14px;background:#3A2E6B;color:#F7C948;border-radius:999px;padding:6px 12px}
+.event-knopf{margin-top:8px;background:#3A2E6B;box-shadow:0 3px 0 #221a45}
+.shop{margin-top:10px;background:var(--bb-flaeche);border-radius:14px;border:1px solid var(--rand)}
+.shop summary{cursor:pointer;padding:10px 12px;font-weight:700}
+.shop-zeile{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border-top:1px solid var(--rand)}
+.shop-zeile p{margin:2px 0 0;font-size:12px;color:var(--bb-nebentext)}
+.shop-slots{display:flex;gap:6px;margin-top:6px}
+.shop-slot{width:46px;height:46px;border-radius:12px;border:2px solid #6C5BC4;background:linear-gradient(160deg,rgba(108,91,196,.25),rgba(247,201,72,.1));display:grid;place-items:center}
+.shop-slot:disabled{opacity:.4}
+.preis{flex:none;font-family:var(--bb-font-mono);font-weight:700;background:#3A2E6B;color:#F7C948;border-radius:999px;padding:4px 10px}
+.ende-stat.marken{background:rgba(108,91,196,.2)}
+
+/* ---------- Extras: Stresstest und Mini-Game ---------- */
+.extras{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.extra-karte{display:flex;flex-direction:column;gap:4px;border-radius:16px;padding:12px;background:var(--bb-flaeche);border:1px solid var(--rand);box-shadow:var(--schatten)}
+.extra-karte b{font-size:16px} .extra-karte p{margin:0 0 6px;font-size:12px;line-height:1.4;color:var(--bb-nebentext);flex:1}
+.extra-karte .knopf-klein{width:100%}
+.mini{max-width:380px}
+.mini-kopf{display:flex;justify-content:space-between;font-family:var(--bb-font-mono);margin:8px 0}
+.mini-kopf b{font-size:20px}
+.mini-feld{display:grid;gap:4px;background:#1C2E4A;border-radius:14px;padding:10px}
+.mini-zeile{position:relative;height:34px;border:0;border-radius:8px;background:rgba(255,255,255,.06);display:flex;align-items:center;padding:0 8px;text-align:left;transition:background .1s}
+.mini-zeile i{display:block;height:6px;border-radius:3px;background:rgba(127,227,255,.35)}
+.mini-zeile span{position:absolute;right:8px;top:4px;width:26px;height:26px}
+.mini-zeile.bug{background:rgba(224,86,107,.35)}
+.mini-zeile.ente{background:rgba(247,201,72,.3)}
+.mini-zeile.treffer{background:rgba(63,185,132,.6)}
+
+/* ---------- Turm-Skins ---------- */
+.skins{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.skin-wahl{display:flex;flex-direction:column;align-items:center;gap:2px;width:76px;padding:8px 4px;border-radius:14px;border:2px solid var(--rand);background:var(--bb-flaeche);font-size:12px;font-weight:600}
+.skin-wahl.an{border-color:var(--bb-akzent);background:color-mix(in srgb,var(--bb-akzent) 8%,var(--bb-flaeche))}
+@media (max-width:360px){.extras{grid-template-columns:1fr}}

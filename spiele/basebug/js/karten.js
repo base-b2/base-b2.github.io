@@ -1,6 +1,6 @@
 /* BaseBug | Welten und Karten.
    Jede Karte: 9 Spalten x 12 Zeilen. Zeichen: . = freies Feld (bebaubar), T = Baum/Palme/Tanne, R = Fels/Berg,
-   ~ = Wasser, S = früher Serverschrank (wird zu freiem Feld), K = Kabeltrommel. Wege sind Wegpunkte (Spalte, Zeile) mit geraden Abschnitten;
+   ~ = Wasser, S/K = früher Serverschrank/Kabeltrommel (werden zu freien Feldern). Wege sind Wegpunkte (Spalte, Zeile) mit geraden Abschnitten;
    der erste Punkt liegt über dem Feld (Zeile -1), der letzte an der Mauer (Zeile 12). Wege überschreiben Hindernisse. */
 'use strict';
 const WELTEN = [
@@ -26,11 +26,11 @@ const HAERTE_KARTE = 4; /* Dreizack: drei Wege für den Härtetest */
 
 /* Karte für ein Level: Layout wechselt reihum, jede zweite Runde gespiegelt, dazu ein paar zufällige Hindernisse (fest je Level) */
 function karteBauen(info) {
-  const idx = info.hf != null ? HAERTE_KARTE : (info.L - 1) % KARTEN.length;
-  const spiegel = info.hf == null && Math.floor((info.L - 1) / KARTEN.length) % 2 === 1;
+  const idx = info.karteIdx != null ? info.karteIdx : info.hf != null ? HAERTE_KARTE : (info.L - 1) % KARTEN.length;
+  const spiegel = info.hf == null && info.karteIdx == null && Math.floor((info.L - 1) / KARTEN.length) % 2 === 1;
   const vorlage = KARTEN[idx], sx = (x) => (spiegel ? 8 - x : x);
-  /* Serverschränke (S) gibt es nicht mehr: dort ist jetzt ein freies Feld */
-  const grid = vorlage.feld.map((z) => (spiegel ? [...z].reverse() : [...z]).map((c) => (c === 'S' ? '.' : c)));
+  /* Serverschränke (S) und Kabeltrommeln (K) gibt es nicht mehr: dort ist jetzt ein freies Feld */
+  const grid = vorlage.feld.map((z) => (spiegel ? [...z].reverse() : [...z]).map((c) => (c === 'S' || c === 'K' ? '.' : c)));
   let s = info.L * 7919 + (info.hf != null ? 31 : 0); const zufall = () => { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; };
   const wege = vorlage.wege.map((w) => w.map(([x, y]) => [sx(x), y]));
   /* Weg-Felder markieren */
@@ -131,6 +131,4 @@ function hindernis(x, t, cx, cy, Z, w) {
     else { x.beginPath(); x.moveTo(cx - Z * 0.34, cy + Z * 0.25); x.lineTo(cx - Z * 0.28, cy - Z * 0.08); x.lineTo(cx - Z * 0.05, cy - Z * 0.26); x.lineTo(cx + Z * 0.26, cy - Z * 0.14); x.lineTo(cx + Z * 0.34, cy + Z * 0.25); x.closePath(); x.fillStyle = w.fels; x.fill();
       x.beginPath(); x.moveTo(cx - Z * 0.05, cy - Z * 0.26); x.lineTo(cx + Z * 0.02, cy + Z * 0.05); x.lineTo(cx - Z * 0.28, cy - Z * 0.08); x.fillStyle = 'rgba(255,255,255,.3)'; x.fill(); }
   }
-  if (t === 'K') { k(cx, cy, Z * 0.3, '#C98A4B'); k(cx, cy, Z * 0.22, '#E0566B'); k(cx, cy, Z * 0.09, '#8A5A3B');
-    x.strokeStyle = '#E0566B'; x.lineWidth = Z * 0.05; x.beginPath(); x.moveTo(cx + Z * 0.2, cy + Z * 0.2); x.quadraticCurveTo(cx + Z * 0.4, cy + Z * 0.3, cx + Z * 0.45, cy + Z * 0.45); x.stroke(); }
 }

@@ -22,13 +22,87 @@ const NEU_ZIEHEN = { gratis: 2, bits: 25, faktor: 2 };
 const WELLEN_LAENGE = 1.5;
 /* Bis zu diesem Level zeigt das Spielfeld vor der ersten Welle Einstiegshinweise */
 const HINWEIS_BIS_LEVEL = 3;
-/* Höchste Spielgeschwindigkeit. Zum Testen 5, vor der Veröffentlichung wieder auf 3 setzen. */
-const MAX_TEMPO = 5;
+/* Tempostufen (Knopf schaltet reihum, Tasten 1 bis 4). Vor der Veröffentlichung ggf. auf [1, 2, 3] zurück. */
+const TEMPO_STUFEN = [1, 2, 5, 10];
+const MAX_TEMPO = Math.max(...TEMPO_STUFEN);
 /* Wellen je Level: start im ersten Level, +1 alle jeLevel Level, höchstens max.
    endStaerke: so stark wie früher Welle Nr. X ist die letzte Welle (das Wachstum verteilt sich auf alle Wellen). */
-const WELLEN = { start: 12, jeLevel: 3, max: 20, endStaerke: 12 };
+const WELLEN = { start: 12, jeLevel: 3, max: 20, endStaerke: 16 };
+/* Grund-HP aller Gegner (nach dem Balance-Test vom 30.11.2026 von 1 auf 1,4 erhöht) */
+const GEGNER_HP_MULT = 1.4;
 const wellenZahl = (L) => Math.min(WELLEN.max, WELLEN.start + Math.floor((L - 1) / WELLEN.jeLevel));
-const BOSSMULT ={ 5: 0.7, 10: 1.0, 15: 1.25, 20: 1.6 };
+/* Datenvolumen: Kontingent zum Spielen. Füllt sich langsam von selbst (1 Einheit alle minuten Minuten) bis max.
+   Ein Level oder eine Herausforderung kostet kosten. Ein Aufstieg der Spielerstufe füllt es ganz auf. */
+const DATENVOL = { max: 30, kosten: 5, minuten: 6 };
+/* Etappen: alle jeWellen Wellen gibt es (einmal je Level) eine Belohnung, auch wenn man das Level danach verliert */
+const ETAPPE = { jeWellen: 5, bits: (L, w) => 10 + L * 2 + w, item: (L, w) => (w === 10 ? (L >= 10 ? 1 : 0) : null) };
+/* Tägliche Herausforderung: jeden Tag eine Karte mit Sonderregeln, drei Schwierigkeiten (je einmal am Tag belohnt) */
+const HERAUSF = {
+  wellen: 12,
+  stufen: {
+    leicht: { n: 'Leicht', mult: 0.9, bits: 60, item: [0, 1] },
+    mittel: { n: 'Mittel', mult: 1.25, bits: 130, item: [1, 2] },
+    schwer: { n: 'Schwer', mult: 1.7, bits: 240, item: [2, 3] },
+  },
+};
+/* Sonderregeln: je Tag eine Turm-Regel und eine Zusatzregel */
+const REGELN = {
+  nur3: { n: 'Nur 3 Turmarten', t: 'Heute stehen nur drei zufällige Turmarten zur Verfügung.', art: 'turm' },
+  ohneLieblings: { n: 'Ohne Kanone und Laser', t: 'Kanone und Laser bleiben heute im Lager.', art: 'turm', ohne: ['kanone', 'laser'] },
+  luftangriff: { n: 'Luftangriff', t: 'Mehr Flieger als sonst.', art: 'extra' },
+  eilig: { n: 'Eilig', t: 'Alle Bugs laufen 25 % schneller.', art: 'extra' },
+  teuer: { n: 'Stromsparmodus', t: 'Türme kosten 1 Strom mehr, Strom lädt dafür 30 % schneller.', art: 'extra' },
+  koffeinfrei: { n: 'Koffeinfrei', t: 'Kein Kaffee in diesem Level.', art: 'extra' },
+};
+/* Wochen-Event „Hackathon“: eine Woche lang ein Event-Level mit wechselnder Regel. Siege bringen Event-Marken,
+   die im Event-Shop gegen das exklusive Hackathon-Set und andere Dinge getauscht werden. Marken verfallen am Wochenende. */
+const EVENT = { n: 'Hackathon', wellen: 15, marken: { sieg: 30, jeWelle: 2 },
+  shop: [
+    { id: 'teil', n: 'Hackathon-Teil (Episch)', t: 'Ein Ausrüstungsteil aus dem exklusiven Hackathon-Set, Platz nach Wahl.', preis: 120 },
+    { id: 'daten', n: 'Datenvolumen +15', t: 'Füllt dein Datenvolumen um 15 Einheiten auf (auch über das Maximum).', preis: 40 },
+    { id: 'bits', n: '300 Bits', t: 'Bits für Helden, Ausrüstung und Bücher.', preis: 50 },
+  ] };
+/* Endlos-Modus „Stresstest“: Wellen ohne Ende, jede Welle stärker. Einmal am Tag gibt es Bits für die erreichte Welle. */
+const ENDLOS = { bitsJeWelle: 8, maxBits: 600 };
+/* Mini-Game „Debugging“: Bugs in Codezeilen antippen, bevor sie verschwinden. */
+const MINI = { dauer: 20, versuche: 3, bitsJePunkt: 2, datenAb: 25, datenPlus: 5 };
+/* Wöchentliche Ziele: drei größere Ziele je Woche (Zählung über die Statistik ab Wochenbeginn) */
+const WOCHENZIELE = [
+  { id: 'siege', t: '{z} Level schaffen', z: 12, b: 200 },
+  { id: 'bosse', t: '{z} Bosse besiegen', z: 20, b: 200 },
+  { id: 'herausf', t: '{z} tägliche Herausforderungen schaffen', z: 4, b: 250 },
+  { id: 'frueh', t: '{z} Wellen früher starten', z: 25, b: 150 },
+  { id: 'kills', t: '{z} Bugs besiegen', z: 3000, b: 200 },
+  { id: 'fusionen', t: '{z}-mal fusionieren', z: 3, b: 150 },
+  { id: 'ausgebaut', t: 'Türme {z}-mal aufwerten', z: 25, b: 150 },
+];
+const WOCHE_BONUS = { bits: 300, item: 2 };
+/* Turm-Skins: ein komplettes Set (vier Teile) schaltet das passende Aussehen für die Türme dauerhaft frei */
+const SKINS = {
+  buero: { n: 'Büro', platte: '#F4F6F9', rand: '#C8CFDA', bolzen: '#8A93A3' },
+  gaming: { n: 'Gaming', platte: '#2A2F38', rand: '#E0566B', bolzen: '#3FB984', rgb: true },
+  server: { n: 'Server', platte: '#2E4468', rand: '#2EC4B6', bolzen: '#2EC4B6' },
+  retro: { n: 'Retro', platte: '#EADFC4', rand: '#A8845A', bolzen: '#8A5A3B' },
+  hackathon: { n: 'Hackathon', platte: '#3A2E6B', rand: '#F7C948', bolzen: '#F7C948' },
+};
+/* Einführung: Tipps erscheinen je einmal, wenn die Situation zum ersten Mal eintritt */
+const TIPPS = {
+  start: 'Strom lädt nur während einer Welle. Starte die erste Welle, dann kannst du Türme bauen.',
+  bauen: 'Genug Strom! Zieh einen Turm aus der Leiste unten auf ein freies Feld.',
+  aufstieg: 'Aufstieg! Tippe auf den Aufstieg-Knopf, wenn du eine Verbesserung wählen willst. Das darf auch später sein.',
+  karten: 'Turmkarten heben alle Türme einer Art um eine Stufe. Ab Stufe 5 kann eine Evolution erscheinen.',
+  frueh: 'Alle Bugs der Welle sind unterwegs: Du kannst die nächste Welle früher starten und bekommst +1 Strom.',
+  levelboss: 'Finale! Der Level-Boss ist stärker als alle anderen. Besiege ihn, um das Level abzuschließen.',
+  evo: 'Stufe 5 erreicht: Ab jetzt kann bei Aufstiegen eine seltene Evolutionskarte für diesen Turm erscheinen.',
+};
+/* Anlauf: weil jedes Level mit 0 Strom startet, sind die ersten Wellen schwächer (Faktor auf HP und Anzahl)
+   und die Bugs kommen langsamer, damit Zeit zum Aufladen und Bauen bleibt. Index 0 = Welle 1. */
+const ANLAUF = { hp: [0.4, 0.55, 0.7, 0.85], anzahl: [0.6, 0.75, 0.85, 0.95], abstand: [1.6, 1.4, 1.2, 1.1] };
+/* Level-Boss in der letzten Welle: Faktoren auf HP, Angriff, Tempo und Größe eines normalen Bosses */
+const LEVELBOSS = { hp: 2.0, atk: 1.5, tempo: 0.85, groesse: 1.3 };
+/* Früher starten: Strom-Bonus, wenn die nächste Welle startet, solange noch Bugs unterwegs sind */
+const FRUEH_BONUS = 1;
+const BOSSMULT = { 5: 0.7, 10: 1.0, 15: 1.25, 20: 1.6 };
 const FESTUNG_HP = 250;          // Grund-HP der Mauer
 const KAFFEE_MAX = 3, KAFFEE_HEIL = 0.25;  // Kaffee: Tasse antippen heilt 25 %
 const HAERTE = { mult: 1.5, empfohlen: [550, 1300, 2800] };
@@ -80,7 +154,7 @@ const TURM_MAX = 5;
 
 /* Strom: Bau-Währung im Level. Lädt nur, solange eine Welle läuft, und ist gedeckelt.
    laden/gen = Strom pro Sekunde, welle = Schub nach jeder geschafften Welle, verkauf = Anteil beim Verkaufen. */
-const STROM = { max: 10, start: 0, laden: 0.25, gen: 0.08, welle: 2, verkauf: 0.5 };
+const STROM = { max: 10, start: 0, laden: 0.18, gen: 0.05, welle: 2, verkauf: 0.5 };
 
 /* Turmstufen 2 bis 5 (Index 0 = Stufe 2). Jede Stufe hebt einen Wert deutlich an.
    atk/rate/gen in %, rw/fl/kette/lahm absolut, spez = Spezialfähigkeit des Turms wird aktiv. */
@@ -132,6 +206,16 @@ const GEGNER = {
   schild: { n: 'Schildwanze', art: 'spezial', hp: 34, atk: 7, v: 0.65, gr: 0.36, ab: 8,
     faeh: 'Trägt einen Schild mit 50 % Extra-HP.', info: 'Hat eine Firewall. Eine kleine.',
     bild: ['EEEEEEE', 'ETTTTTE', 'ETGTGTE', 'ETTTTTE', 'ETTTTTE', '.T...T.', 'T.....T'] },
+  /* Neue Gegner für längere Level: kommen erst in der zweiten Levelhälfte (spaet) */
+  hotfix: { n: 'Hotfix', art: 'spezial', hp: 30, atk: 5, v: 0.7, gr: 0.34, ab: 12, spaet: true,
+    faeh: 'Heilt alle 2,5 s Bugs in der Nähe um 15 %.', info: 'Schnell drübergebügelt. Hält erstaunlich lange.',
+    bild: ['..TTT..', '.TTATT.', 'TTAAATT', 'TTTATTT', '.TGTGT.', '.TTTTT.', 'T.....T'] },
+  phantom: { n: 'Phantom', art: 'spezial', hp: 26, atk: 6, v: 0.95, gr: 0.32, ab: 16, spaet: true,
+    faeh: 'Wird alle 4 s kurz unsichtbar und kann dann nicht getroffen werden.', info: 'Tritt nur auf, wenn niemand hinschaut. Also immer.',
+    bild: ['..TTT..', '.TTTTT.', 'TGTTTGT', 'TTTTTTT', 'TTTTTTT', 'TTTTTTT', 'T.T.T.T'] },
+  glitch: { n: 'Glitch', art: 'spezial', hp: 36, atk: 7, v: 0.8, gr: 0.34, ab: 20, spaet: true,
+    faeh: 'Stört alle 5 s den nächsten Turm in Reichweite für 2 s.', info: 'Lässt sich nicht reproduzieren. Ist aber da.',
+    bild: ['T.T.T.T', '.TTATT.', 'TTGTGTT', 'ATTTTTA', 'TTTTTTT', '.TATAT.', 'T.....T'] },
   mini: { n: 'Mini-Bug', art: 'boden', hp: 8, atk: 2, v: 1.2, gr: 0.22, ab: 6,
     faeh: 'Schnell und klein.', info: 'Entsteht aus einem Virus. Fühlt sich unterschätzt.',
     bild: ['.T...T.', '..TTT..', '.TTTTT.', '.TGTGT.', '.TTTTT.', '..TTT..', '.T...T.'] },
@@ -174,6 +258,8 @@ const SETS = {
   gaming: { n: 'Gaming', t: 'Helden-Angriff +25 % und Helden-Feuerrate +15 %', boni: { hatk: 25, hrate: 15 } },
   server: { n: 'Server', t: 'Angriff aller Türme +20 % und Feuerrate aller Türme +10 %', boni: { tatk: 20, trate: 10 } },
   retro: { n: 'Retro', t: 'Max. HP der Festung +30 % und Selbstheilung 1 HP/s', boni: { hpmax: 30, regen: 1 } },
+  /* exklusiv: fällt nicht zufällig, gibt es nur im Event-Shop */
+  hackathon: { n: 'Hackathon', t: 'Strom lädt 20 % schneller, Angriff aller Türme und Helden-Angriff je +15 %', boni: { sladen: 20, tatk: 15, hatk: 15 }, exklusiv: true },
 };
 /* Zusatzboni je Platz und Set: ein Teil der Seltenheit r hat die ersten r Boni
    (Selten 1, Episch 2, Legendär 3, Mythisch 4, Quanten 5). Schlüssel wie bei den Verbesserungen.
@@ -184,24 +270,28 @@ const NEBEN = {
     gaming: [{ k: 'krit', w: 3 }, { k: 'kritx', w: 25 }, { k: 'hatk', w: 8 }, { k: 'krit', w: 5 }, { k: 'multi', w: 1 }],
     server: [{ k: 'tatk', w: 5 }, { k: 'trate', w: 4 }, { k: 'rw', w: 0.15 }, { k: 'tatk', w: 8 }, { k: 'trate', w: 8 }],
     retro: [{ k: 'hpmax', w: 5 }, { k: 'regen', w: 0.4 }, { k: 'dorn', w: 3 }, { k: 'hpmax', w: 8 }, { k: 'regen', w: 0.8 }],
+    hackathon: [{ k: 'sladen', w: 8 }, { k: 'hatk', w: 6 }, { k: 'tatk', w: 6 }, { k: 'krit', w: 4 }, { k: 'smax', w: 2 }],
   },
   maus: {
     buero: [{ k: 'cd', w: 4 }, { k: 'sladen', w: 6 }, { k: 'xp', w: 10 }, { k: 'cd', w: 6 }, { k: 'smax', w: 1 }],
     gaming: [{ k: 'hrate', w: 6 }, { k: 'krit', w: 3 }, { k: 'hrate', w: 8 }, { k: 'kritx', w: 30 }, { k: 'hrate', w: 12 }],
     server: [{ k: 'trate', w: 4 }, { k: 'rw', w: 0.1 }, { k: 'trate', w: 6 }, { k: 'tatk', w: 6 }, { k: 'rw', w: 0.2 }],
     retro: [{ k: 'regen', w: 0.3 }, { k: 'cd', w: 4 }, { k: 'hpmax', w: 5 }, { k: 'dorn', w: 3 }, { k: 'regen', w: 0.6 }],
+    hackathon: [{ k: 'hrate', w: 6 }, { k: 'trate', w: 5 }, { k: 'sladen', w: 8 }, { k: 'cd', w: 6 }, { k: 'hrate', w: 10 }],
   },
   kopfhoerer: {
     buero: [{ k: 'sladen', w: 8 }, { k: 'xp', w: 8 }, { k: 'smax', w: 1 }, { k: 'sladen', w: 10 }, { k: 'xp', w: 15 }],
     gaming: [{ k: 'hatk', w: 6 }, { k: 'krit', w: 2 }, { k: 'hrate', w: 6 }, { k: 'kritx', w: 25 }, { k: 'hatk', w: 10 }],
     server: [{ k: 'rw', w: 0.15 }, { k: 'trate', w: 5 }, { k: 'tatk', w: 5 }, { k: 'rw', w: 0.2 }, { k: 'trate', w: 8 }],
     retro: [{ k: 'dorn', w: 3 }, { k: 'hpmax', w: 5 }, { k: 'regen', w: 0.4 }, { k: 'dorn', w: 5 }, { k: 'hpmax', w: 10 }],
+    hackathon: [{ k: 'tatk', w: 6 }, { k: 'rw', w: 0.15 }, { k: 'sladen', w: 8 }, { k: 'tatk', w: 8 }, { k: 'smax', w: 2 }],
   },
   netzteil: {
     buero: [{ k: 'smax', w: 1 }, { k: 'sladen', w: 8 }, { k: 'xp', w: 8 }, { k: 'smax', w: 1 }, { k: 'sladen', w: 12 }],
     gaming: [{ k: 'hatk', w: 5 }, { k: 'hrate', w: 5 }, { k: 'krit', w: 3 }, { k: 'kritx', w: 30 }, { k: 'hatk', w: 10 }],
     server: [{ k: 'tatk', w: 5 }, { k: 'trate', w: 4 }, { k: 'rw', w: 0.15 }, { k: 'tatk', w: 8 }, { k: 'trate', w: 8 }],
     retro: [{ k: 'regen', w: 0.5 }, { k: 'dorn', w: 4 }, { k: 'hpmax', w: 10 }, { k: 'regen', w: 1 }, { k: 'hpmax', w: 15 }],
+    hackathon: [{ k: 'smax', w: 1 }, { k: 'sladen', w: 10 }, { k: 'hpmax', w: 8 }, { k: 'tatk', w: 8 }, { k: 'sladen', w: 15 }],
   },
 };
 const FUSION_ANZAHL = 3;
@@ -216,7 +306,7 @@ const RAR = [
 ];
 const RAR_MAX = RAR.length - 1;
 /* Erfahrung je besiegtem Gegner */
-const EP = { bug: 1, kaefer: 3, motte: 1, wurm: 2, virus: 2, schild: 2, mini: 0.5, ente: 6, speicherleck: 15, schleife: 15, bluescreen: 25, kernel: 40 };
+const EP = { bug: 1, kaefer: 3, motte: 1, wurm: 2, virus: 2, schild: 2, mini: 0.5, hotfix: 3, phantom: 3, glitch: 3, ente: 6, speicherleck: 15, schleife: 15, bluescreen: 25, kernel: 40 };
 /* EP bis zum nächsten Aufstieg im Level (früher 6 + 4 je Stufe) */
 const epZiel = (stufe) => 10 + 7 * (stufe - 1);
 
@@ -311,7 +401,7 @@ const STATS = [
   ['kills', 'Bugs besiegt'], ['bosse', 'Bosse besiegt'], ['kills_luft', 'Flieger besiegt'], ['enten', 'Gummienten besiegt'],
   ['siege', 'Level geschafft'], ['niederlagen', 'Level verloren'], ['wellen', 'Wellen überstanden'], ['hf', 'Härtetests geschafft'],
   ['gebaut', 'Türme gebaut'], ['ausgebaut', 'Türme aufgewertet'], ['verkauft', 'Türme verkauft'], ['strom', 'Strom geladen'], ['evos', 'Evolutionen'],
-  ['dmg_held', 'Schaden durch Helden'], ['dmg_turm', 'Schaden durch Türme'], ['krit', 'Kritische Treffer'], ['faehig', 'Fähigkeiten eingesetzt'],
+  ['frueh', 'Wellen früher gestartet'], ['dmg_held', 'Schaden durch Helden'], ['dmg_turm', 'Schaden durch Türme'], ['krit', 'Kritische Treffer'], ['faehig', 'Fähigkeiten eingesetzt'],
   ['bits_ein', 'Bits verdient'], ['bits_aus', 'Bits ausgegeben'], ['items', 'Ausrüstung gefunden'], ['itemauf', 'Ausrüstung verbessert'],
   ['zerlegt', 'Ausrüstung zerlegt'], ['fusionen', 'Fusionen'], ['aufgaben', 'Tägliche Aufgaben erledigt'], ['zeit', 'Spielzeit'],
 ];

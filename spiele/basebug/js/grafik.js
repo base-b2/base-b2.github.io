@@ -5,7 +5,7 @@ const GP = { tinte: '#1C2E4A', bordeaux: '#6A1B2B', rot: '#E0566B', orange: '#F2
   tuerkis: '#2EC4B6', blau: '#4C8DF2', violett: '#8E6CF2', weiss: '#FFFFFF', grau: '#A9AEBB' };
 const RAR_FARBE = [GP.grau, GP.blau, GP.violett, GP.orange, GP.rot, GP.tuerkis];
 const GEGNER_FARBE = { bug: GP.violett, kaefer: '#2F8F6B', motte: '#6C7A96', wurm: '#D9822B', virus: GP.rot, schild: '#1F9E92', mini: GP.violett,
-  ente: GP.gelb, speicherleck: GP.rot, schleife: GP.blau, bluescreen: '#2D63C8', kernel: '#B3364A' };
+  ente: GP.gelb, hotfix: '#2F9E6B', phantom: '#8C8FB8', glitch: '#1BA7A0', speicherleck: GP.rot, schleife: GP.blau, bluescreen: '#2D63C8', kernel: '#B3364A' };
 
 const T = GP.tinte, sw = 'stroke="' + T + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
 const basis = (f) => `<circle cx="32" cy="34" r="25" fill="${f}" ${sw}/><circle cx="32" cy="34" r="18" fill="#FFFFFF" fill-opacity=".22"/>`;
@@ -49,6 +49,12 @@ const TURM_KOPF = {
   mine: `<circle cx="32" cy="32" r="16" fill="${GP.gelb}" ${sw}/>` + [0, 120, 240].map((w) => `<path d="M32 32 L27 17 Q32 13 37 17 Z" fill="#fff" stroke="${T}" stroke-width="2" stroke-linejoin="round" transform="rotate(${w} 32 32)"/>`).join('') +
     `<circle cx="32" cy="32" r="6" fill="${GP.orange}" ${sw} stroke-width="2.2"/><path d="M33 28 L30 33 H32.5 L31 36.5 L34.5 31.5 H32 Z" fill="#fff"/>`,
 };
+/* Sockel im Look eines Sets (Turm-Skins): eigene Platte, farbiger Rand, Bolzen; Gaming mit RGB-Kante */
+const sockelSkin = (f, k) => `<rect x="9" y="12" width="46" height="46" rx="13" fill="${T}" fill-opacity=".25"/><rect x="8" y="8" width="48" height="48" rx="13" fill="${k.platte}" ${sw}/>` +
+  (k.rgb ? [GP.rot, GP.gelb, GP.gruen, GP.blau].map((c, i) => `<path d="${['M14 10.5 H50', 'M53.5 14 V50', 'M50 53.5 H14', 'M10.5 50 V14'][i]}" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>`).join('')
+    : `<rect x="10.5" y="10.5" width="43" height="43" rx="11" fill="none" stroke="${k.rand}" stroke-width="2"/>`) +
+  `<rect x="14" y="14" width="36" height="36" rx="9" fill="${f}" fill-opacity=".3"/>` + [[15, 15], [49, 15], [15, 49], [49, 49]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8" fill="${k.bolzen}"/>`).join('');
+for (const a in TURM_KOPF) for (const k in SKINS) SVG_TEILE['sockel_' + a + '_' + k] = sockelSkin(TURM_FARBE[a], SKINS[k]);
 for (const a in TURM_KOPF) { SVG_TEILE['sockel_' + a] = sockel(TURM_FARBE[a]); SVG_TEILE['kopf_' + a] = TURM_KOPF[a]; SVG_TEILE['turm_' + a] = sockel(TURM_FARBE[a]) + TURM_KOPF[a]; }
 /* Ausrüstung je Platz und Set: Büro hell und schlicht, Gaming schwarz mit RGB, Server dunkelblau mit Türkis-LEDs, Retro beige-braun */
 const SETF = {
@@ -56,6 +62,7 @@ const SETF = {
   gaming: { k: '#262A33', t: '#454C5A', a: GP.rot },
   server: { k: '#2E4468', t: '#4C6890', a: GP.tuerkis },
   retro: { k: '#EADFC4', t: '#A8845A', a: GP.orange },
+  hackathon: { k: '#3A2E6B', t: '#6C5BC4', a: GP.gelb },
 };
 const rgb = (x, y, w, h) => [GP.rot, GP.gelb, GP.gruen, GP.blau].map((f, i) => `<rect x="${x + i * w / 4}" y="${y}" width="${w / 4 + 0.3}" height="${h}" fill="${f}"/>`).join('');
 const ITEM_SVG = {
@@ -98,6 +105,18 @@ const ITEM_SVG = {
       `<path d="M32 16 V26 M27 21 H37" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M27 45 H37" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`; },
 };
 for (const sl in ITEM_SVG) for (const s in SETF) SVG_TEILE['item_' + sl + '_' + s] = ITEM_SVG[sl](s, SETF[s]);
+/* Seltenheit zusätzlich als Form (nicht nur Farbe): Kreis, Raute, Dreieck, Stern, Sechseck, Funke */
+function rarSym(r, px = 12) {
+  const f = RAR_FARBE[r] || GP.grau, d = [
+    '<circle cx="12" cy="12" r="7"/>',
+    '<path d="M12 3 L20 12 L12 21 L4 12 Z"/>',
+    '<path d="M12 3.5 L21 19.5 H3 Z"/>',
+    '<path d="M12 2.6l2.85 5.9 6.5.92-4.7 4.55 1.13 6.43L12 17.35l-5.78 3.05 1.13-6.43-4.7-4.55 6.5-.92z"/>',
+    '<path d="M12 2.5 L20.2 7.25 V16.75 L12 21.5 L3.8 16.75 V7.25 Z"/>',
+    '<path d="M12 1.5 C13 9 15 11 22.5 12 C15 13 13 15 12 22.5 C11 15 9 13 1.5 12 C9 11 11 9 12 1.5 Z"/>'][r] || '';
+  return '<svg class="rar-sym" viewBox="0 0 24 24" width="' + px + '" height="' + px + '" aria-label="' + (RAR[r] ? RAR[r].n : '') + '" role="img"><g fill="' + f + '" stroke="#1C2E4A" stroke-width="1.8" stroke-linejoin="round">' + d + '</g></svg>'; }
+/* Datenvolumen: Kreis mit Empfangsbalken */
+SVG_TEILE.sym_daten = `<circle cx="32" cy="32" r="26" fill="${GP.blau}" ${sw} stroke-width="4"/>` + [[17, 38, 8], [26, 31, 15], [35, 24, 22], [44, 17, 29]].map(([x, y, h]) => `<rect x="${x}" y="${y}" width="6" height="${h}" rx="2" fill="#fff"/>`).join('');
 /* Helden: kleine Roboter mit Bildschirm-Gesicht, je mit eigenem Merkmal. zu = Augen zu (Blinzeln). */
 const HG = '#7FE3FF'; /* Leuchtfarbe der Gesichter */
 const heldBeine = (x1, x2, y = 49, f = T) => `<rect x="${x1}" y="${y}" width="7" height="9" rx="3" fill="${f}"/><rect x="${x2}" y="${y}" width="7" height="9" rx="3" fill="${f}"/>`;
