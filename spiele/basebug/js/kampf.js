@@ -21,7 +21,7 @@ function turmWerte(t) { const a = TUERME[t.a], l = t.lv || tlv(t.a), evo = t.evo
   if (t.a === 'frost' && hatBuch('eiszeit')) rw += bv('eiszeit', 'rw');
   return { atk, rate, rw }; }
 /* quelle: 'held', 'turm:<art>', 'zauber' oder 'festung'. Zählt den Schaden je Quelle für die Auswertung. */
-function schaden(b, d, quelle) {
+function schaden(b, d, quelle, dauer, krit) {
   if (b.hp <= 0) return;
   const typ = quelle && quelle.startsWith('turm:') ? quelle.slice(5) : null;
   if (S.ping > 0) d *= 1.4;
@@ -31,7 +31,11 @@ function schaden(b, d, quelle) {
   if (b.schild > 0) { const ab = Math.min(b.schild, d); b.schild -= ab; d -= ab; }
   const echt = Math.min(Math.max(0, b.hp), d); b.hp -= d; b.treffT = 0.12; stat(quelle === 'held' ? 'dmg_held' : 'dmg_turm', Math.round(d));
   const k = typ || quelle || 'turm'; S.dmg[k] = (S.dmg[k] || 0) + echt;
+  /* schwebende Schadenszahl: Einzeltreffer sofort, Dauerschaden (Laser, Gift, Brand) gesammelt */
+  if (SP.opt.zahlen !== false && echt > 0.05) { if (dauer) b.zAcc = (b.zAcc || 0) + echt; else zahlZeigen(b, echt, krit, quelle === 'zauber'); }
 }
+function zahlZeigen(b, n, krit, zauber) { if (S.effekte.length > 220) return;
+  S.effekte.push({ art: 'zahl', x: b.x + (Math.random() - 0.5) * 0.35, y: b.y - b.gr - 0.1, t: 0.8, w: n >= 10 ? Math.round(n).toLocaleString('de-DE') : String(Math.round(n * 10) / 10).replace('.', ','), krit, zauber }); }
 function ziel(x, y, rw, ziele, aus) { let z = null, best = -9;
   for (const b of S.bugs) { if (b.hp <= 0 || b.unten || b.tarn || (aus && aus.has(b)) || !ziele.includes(gruppe(b))) continue;
     if (Math.hypot(b.x - x, b.y - y) <= rw && b.y > best) { best = b.y; z = b; } }
@@ -57,7 +61,8 @@ function schritt(dt) {
   /* Bugs */
   for (const b of S.bugs) {
     b.phase += dt * 8; b.t += dt; b.lahm -= dt; b.stop -= dt; b.treffT -= dt; b.hpAnz += (b.hp - b.hpAnz) * Math.min(1, dt * 10);
-    if (b.giftT > 0) { b.giftT -= dt; schaden(b, b.gift * dt, b.giftQ || 'turm'); }
+    if (b.giftT > 0) { b.giftT -= dt; schaden(b, b.gift * dt, b.giftQ || 'turm', true); }
+    if (b.zAcc) { b.zT = (b.zT || 0) - dt; if (b.zT <= 0) { zahlZeigen(b, b.zAcc, false, b.giftQ === 'zauber'); b.zAcc = 0; b.zT = 0.45; } }
     const gg = GEGNER[b.id];
     if (gg.boss) { b.ft += dt; b.ft2 += dt;
       if ((b.id === 'speicherleck' && b.ft > 3) || (b.id === 'kernel' && b.ft > 4)) { b.ft = 0; if (S.bugs.length < 60) erzeuge('mini', b.x, b.y, b); }
@@ -81,7 +86,7 @@ function schritt(dt) {
         if (b.id === 'schleife') b.x = 4.5 + Math.sin(b.t * 1.1) * 3.8;
         else if (b.art === 'luft') b.x = b.wx + Math.sin(b.t * 2) * 0.45; }
     } else { b.unten = false; b.beiss += dt;
-      if (B('dorn')) schaden(b, B('dorn') * dt, 'festung');
+      if (B('dorn')) schaden(b, B('dorn') * dt, 'festung', true);
       if (b.beiss >= 1) { b.beiss = 0; if (h.schild <= 0) { S.hp -= b.atk; S.schaden = true; S.wackel = 0.15; S.effekte.push({ x: b.x, y: WAND, t: 0.3, art: 'treffer' }); partikel(b.x, WAND, 4, F.fehler, 1.5); vib(30); } } }
   }
   /* Held */
@@ -110,8 +115,8 @@ function schritt(dt) {
       for (const z of ziele) {
         if (sp) { const dx = z.x - tx, dy = z.y - ty, l = Math.hypot(dx, dy) || 1;
           for (const b of S.bugs) { if (b.unten || b.tarn) continue; const q = ((b.x - tx) * dx + (b.y - ty) * dy) / l; if (q < 0 || q > w.rw) continue;
-            if (Math.abs((b.x - tx) * dy - (b.y - ty) * dx) / l < 0.4) { schaden(b, w.atk * w.rate * dt, 'turm:laser'); if (brand) { b.gift = Math.max(b.gift, w.atk * brand / 100); b.giftT = 3; b.giftQ = 'turm:laser'; } } } }
-        else { schaden(z, w.atk * w.rate * dt, 'turm:laser'); if (brand) { z.gift = Math.max(z.gift, w.atk * brand / 100); z.giftT = 3; z.giftQ = 'turm:laser'; } } }
+            if (Math.abs((b.x - tx) * dy - (b.y - ty) * dx) / l < 0.4) { schaden(b, w.atk * w.rate * dt, 'turm:laser', true); if (brand) { b.gift = Math.max(b.gift, w.atk * brand / 100); b.giftT = 3; b.giftQ = 'turm:laser'; } } } }
+        else { schaden(z, w.atk * w.rate * dt, 'turm:laser', true); if (brand) { z.gift = Math.max(z.gift, w.atk * brand / 100); z.giftT = 3; z.giftQ = 'turm:laser'; } } }
       continue; }
     /* auch zwischen den Schüssen dem vordersten Ziel folgen, damit der Kopf nicht springt */
     if (t.cd > 0) { if (!reduziert) { const zv = ziel(tx, ty, w.rw, a.ziele); if (zv) t.ziel = Math.atan2(zv.x - tx, -(zv.y - ty)); } continue; }
@@ -135,7 +140,7 @@ function schritt(dt) {
       if (s.fl) { for (const b of S.bugs) if (!b.unten && Math.hypot(b.x - s.z.x, b.y - s.z.y) <= s.fl && (!s.flZiele || s.flZiele.includes(gruppe(b)))) schaden(b, s.atk, q);
         S.effekte.push({ x: s.z.x, y: s.z.y, t: 0.4, art: 'boom', r: s.fl }); partikel(s.z.x, s.z.y, 6, F.akzent, 2.5);
         if (s.brand) S.feuer.push({ x: s.z.x, y: s.z.y, t: 2, atk: s.atk * 0.4, q: 'turm:kanone' }); }
-      else { schaden(s.z, s.atk, q); partikel(s.z.x, s.z.y, 2, s.frost ? F.eisblau : F.akzent, 1.2);
+      else { schaden(s.z, s.atk, q, false, s.krit); partikel(s.z.x, s.z.y, 2, s.frost ? F.eisblau : F.akzent, 1.2);
         if (s.frost) { s.z.lahm = 1.6; if (s.eis && Math.random() < 0.2) s.z.stop = 1;
           if (s.eiszeit) { for (const b of S.bugs) if (Math.hypot(b.x - s.z.x, b.y - s.z.y) < bv('eiszeit', 'fl')) b.lahm = 1.6; S.effekte.push({ x: s.z.x, y: s.z.y, t: 0.35, art: 'boom', r: bv('eiszeit', 'fl') }); } }
         if (s.gift) { s.z.gift = Math.max(s.z.gift, s.atk * s.gift / 100); s.z.giftT = 3; s.z.giftQ = q; } }
@@ -144,7 +149,7 @@ function schritt(dt) {
     s.spur.push([s.x, s.y]); if (s.spur.length > 4) s.spur.shift();
     s.x += dx / d * s.v * dt; s.y += dy / d * s.v * dt; }
   S.schuesse = S.schuesse.filter((s) => !s.weg);
-  for (const f of S.feuer) { f.t -= dt; for (const b of S.bugs) if (b.art !== 'luft' && !b.unten && Math.hypot(b.x - f.x, b.y - f.y) < (f.r || 0.7)) schaden(b, f.atk * dt, f.q || 'turm'); }
+  for (const f of S.feuer) { f.t -= dt; for (const b of S.bugs) if (b.art !== 'luft' && !b.unten && Math.hypot(b.x - f.x, b.y - f.y) < (f.r || 0.7)) schaden(b, f.atk * dt, f.q || 'turm', true); }
   S.feuer = S.feuer.filter((f) => f.t > 0);
   for (const p of S.partikel) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; } S.partikel = S.partikel.filter((p) => p.t > 0);
   for (const b of S.bugs) if (b.hp <= 0 && !b.tot) besiegt(b);

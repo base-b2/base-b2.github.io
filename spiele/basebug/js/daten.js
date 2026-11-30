@@ -89,10 +89,11 @@ const SKINS = {
 const ZIEHEN = { start: 3, maxTuerme: 5, maxZauber: 3, neuTurmGewicht: 2.2, zauberGewicht: 1.3 };
 /* Zauber: kosten Strom und haben eine Abklingzeit (Sekunden). Sie wirken sofort und zielen selbst. */
 const ZAUBER = {
-  rollback: { n: 'Rollback', t: 'Schiebt alle Bugs 2 Felder zurück und hält sie 1 s fest.', strom: 4, cd: 25 },
-  firewall: { n: 'Firewall', t: 'Eine Feuerwand vor dem vordersten Bug: 6 s Schaden für alle, die hindurchlaufen.', strom: 3, cd: 18 },
+  druckwelle: { n: 'Druckwelle', t: 'Eine Welle rollt vom Helden bis zum Spawn: kleine Bugs fliegen 3 Felder zurück, normale 2, große und Bosse 1.', strom: 4, cd: 25, welle: true },
+  feuerwelle: { n: 'Feuerwelle', t: 'Eine Feuerwand rollt vom Helden bis zum Spawn: Schaden für jeden Bug und 3 s Brand.', strom: 5, cd: 22, welle: true },
+  brandherd: { n: 'Brandherd', t: 'Setzt eine Stelle auf dem Feld 6 s in Brand. Ziel selbst antippen.', strom: 3, cd: 18, ziel: true, r: 1.1 },
+  gc: { n: 'Garbage Collector', t: 'Räumt eine Stelle auf: 25 % der max. HP als Schaden (Bosse 8 %). Ziel selbst antippen.', strom: 5, cd: 25, ziel: true, r: 1.8 },
   overclock: { n: 'Overclock', t: 'Alle Türme feuern 8 s lang 50 % schneller.', strom: 4, cd: 30 },
-  gc: { n: 'Garbage Collector', t: 'Räumt die dichteste Gruppe auf: 25 % der max. HP als Schaden (Bosse 8 %).', strom: 5, cd: 25 },
   ping: { n: 'Ping', t: 'Alle Bugs nehmen 6 s lang 40 % mehr Schaden.', strom: 3, cd: 20 },
 };
 /* Wiederbeleben nach einer Niederlage: Kosten in Bits je Versuch (der erste gratis). Im Stresstest nur der Gratis-Versuch. */
@@ -110,9 +111,9 @@ const KOMBIS = {
 const TIPPS = {
   start: 'Strom lädt nur während einer Welle. Starte die erste Welle, dann kannst du Türme bauen.',
   ziehen: 'Weitere Türme und Zauber gibt es als Aufstiegskarten. Höchstens 5 Turmarten und 3 Zauber pro Level, bei jedem Versuch andere.',
-  zauber: 'Zauber kosten Strom und haben eine Abklingzeit. Tippe unten auf das Symbol, um ihn zu wirken.',
+  zauber: 'Zauber kosten Strom und haben eine Abklingzeit. Tippe unten auf das Symbol. Brandherd und Garbage Collector setzt du danach selbst aufs Feld.',
   kombi: 'Turm-Kombination aktiv! Bestimmte Paare von Turmarten stärken sich gegenseitig.',
-  wieder: 'Die Festung ist gefallen. Du kannst bis zu dreimal weitermachen, der erste Versuch ist gratis.',
+  wieder: 'Die Firewall ist gefallen. Du kannst bis zu dreimal weitermachen, der erste Versuch ist gratis.',
   bauen: 'Genug Strom! Zieh einen Turm aus der Leiste unten auf ein freies Feld.',
   aufstieg: 'Aufstieg! Tippe auf den Aufstieg-Knopf, wenn du eine Verbesserung wählen willst. Das darf auch später sein.',
   karten: 'Turmkarten heben alle Türme einer Art um eine Stufe. Ab Stufe 5 kann eine Evolution erscheinen.',
@@ -129,16 +130,16 @@ const LEVELBOSS = { hp: 2.0, atk: 1.5, tempo: 0.85, groesse: 1.3 };
 /* Früher starten: Strom-Bonus, wenn die nächste Welle startet, solange noch Bugs unterwegs sind */
 const FRUEH_BONUS = 1; /* Anzahl Batterien beim früheren Start */
 /* Batterie-Packs: Bugs lassen sie manchmal fallen (Bosse öfter). Vorrat bis max, Antippen gibt strom. */
-const AKKU = { max: 3, strom: 3, chance: 0.035, boss: 0.5, generator: 1.5 };
+const AKKU = { max: 3, strom: 3, chance: 0.012, boss: 0.3, generator: 1.5 };
 const BOSSMULT = { 5: 0.7, 10: 1.0, 15: 1.25, 20: 1.6 };
-const FESTUNG_HP = 250;          // Grund-HP der Mauer
+const FIREWALL_HP = 250;          // Grund-HP der Mauer
 const KAFFEE_MAX = 3, KAFFEE_HEIL = 0.25;  // Kaffee: Tasse antippen heilt 25 %
 const HAERTE = { mult: 1.5, empfohlen: [550, 1300, 2800] };
 
 /* Bilder: 9x9 bzw. 7x7, T Text, A Akzent, G Grund, E Eisblau, L Lavendel, P Aprikose */
 const HELDEN = {
   bit: { n: 'Bit', preis: 0, atk: 8, rate: 1.5, krit: 0.05, art: 'einzel', artT: 'Einzelschuss',
-    f: { n: 'Strg + Z', t: 'Repariert 30 % der Festung und blockt 3 s jeden Schaden.', cd: 25 },
+    f: { n: 'Strg + Z', t: 'Repariert 30 % der Firewall und blockt 3 s jeden Schaden.', cd: 25 },
     info: 'Das Original. Solide, zuverlässig, etwas stur.',
     bild: ['.TT..AAA.', '.TT......', '.TT......', '.TTTTTTT.', '.TTGTTGT.', '.TTTTTTT.', '.TTTTTTT.', '..T...T..', '..T...T..'] },
   pixel: { n: 'Pixel', preis: 150, atk: 3.5, rate: 4.5, krit: 0.08, art: 'einzel', artT: 'Schnellfeuer',
@@ -276,7 +277,7 @@ const SLOTS = {
   kopfhoerer: { n: 'Kopfhörer', stat: 'Turm-Angriff', basis: 6, einh: '%',
     bild: ['..TTT..', '.T...T.', 'T.....T', 'T.....T', 'TT...TT', 'TT...TT', '.......'],
     namen: ['Ohrstöpsel', 'Headset', 'Studio-Kopfhörer', 'Noise-Cancelling Deluxe', 'Raumklang-Helm', 'Quanten-Kopfhörer'] },
-  netzteil: { n: 'Netzteil', stat: 'Festung HP', basis: 20, einh: '',
+  netzteil: { n: 'Netzteil', stat: 'Firewall HP', basis: 20, einh: '',
     bild: ['.TTTTT.', '.T...T.', '.T.A.T.', '.T.A.T.', '.TTTTT.', '...T...', '..TTT..'],
     namen: ['Steckdosenleiste', 'Netzteil 300 W', 'Netzteil 850 W', 'USV mit Notstrom', 'Mini-Fusionsreaktor', 'Quantenbatterie'] },
 };
@@ -293,14 +294,14 @@ const SETS = {
     b2: { t: 'Angriff aller Türme +10 %', boni: { tatk: 10 } },
     b4: { t: 'zusätzlich Angriff aller Türme +12 %, Feuerrate +15 %, Reichweite +0,2', boni: { tatk: 12, trate: 15, rw: 0.2 } } },
   retro: { n: 'Retro', f: '#F29E4C',
-    b2: { t: 'Max. HP der Festung +15 %', boni: { hpmax: 15 } },
+    b2: { t: 'Max. HP der Firewall +15 %', boni: { hpmax: 15 } },
     b4: { t: 'zusätzlich Max. HP +15 %, Selbstheilung 1,5 HP/s, Stromzaun 4/s', boni: { hpmax: 15, regen: 1.5, dorn: 4 } } },
   hackathon: { n: 'Hackathon', f: '#8E6CF2', exklusiv: true,
     b2: { t: 'Strom lädt 10 % schneller, Angriff aller Türme +8 %', boni: { sladen: 10, tatk: 8 } },
     b4: { t: 'zusätzlich Strom lädt 12 % schneller, Turm- und Helden-Angriff je +12 %', boni: { sladen: 12, tatk: 12, hatk: 12 } } },
 };/* Zusatzboni je Platz und Set: ein Teil der Seltenheit r hat die ersten r Boni
    (Selten 1, Episch 2, Legendär 3, Mythisch 4, Quanten 5). Schlüssel wie bei den Verbesserungen.
-   Büro: Strom und Erfahrung | Gaming: Held | Server: Türme | Retro: Festung */
+   Büro: Strom und Erfahrung | Gaming: Held | Server: Türme | Retro: Firewall */
 const NEBEN = {
   tastatur: {
     buero: [{ k: 'xp', w: 10 }, { k: 'sladen', w: 8 }, { k: 'smax', w: 1 }, { k: 'xp', w: 15 }, { k: 'sladen', w: 15 }],
@@ -365,16 +366,16 @@ const UPGRADES = [
   { id: 'sladen', n: 'Schnellladung', z: 'Strom lädt schneller', v: [10, 18, 30, 50], e: '%' },
   { id: 'smax', n: 'Größerer Akku', z: 'Strom-Obergrenze', v: [1, 2, 3, 5], e: '', max: 15 },
   { id: 'xp', n: 'Lernkurve', z: 'Erfahrung pro Bug', v: [10, 18, 30, 50], e: '%', pool: false },
-  { id: 'hpmax', n: 'Neues Netzteil', z: 'Max. HP der Festung', v: [10, 18, 30, 50], e: '%' },
-  { id: 'regen', n: 'Selbstheilung', z: 'Festung heilt HP pro Sekunde', v: [0.5, 1, 1.8, 3], e: '', pool: false },
-  { id: 'dorn', n: 'Stromzaun', z: 'Schaden/s an Bugs an der Mauer', v: [3, 6, 10, 18], e: '', pool: false },
-  { id: 'heal', n: 'Reparatur', z: 'Festung sofort heilen (% der max. HP)', v: [20, 35, 55, 100], e: '%', einmal: true },
+  { id: 'hpmax', n: 'Neues Netzteil', z: 'Max. HP der Firewall', v: [10, 18, 30, 50], e: '%' },
+  { id: 'regen', n: 'Selbstheilung', z: 'Firewall heilt HP pro Sekunde', v: [0.5, 1, 1.8, 3], e: '', pool: false },
+  { id: 'dorn', n: 'Stromzaun', z: 'Schaden/s an Bugs an der Firewall', v: [3, 6, 10, 18], e: '', pool: false },
+  { id: 'heal', n: 'Reparatur', z: 'Firewall sofort heilen (% der max. HP)', v: [20, 35, 55, 100], e: '%', einmal: true },
   { id: 'spende', n: 'Notstrom', z: 'Strom sofort', v: [3, 5, 8, 10], e: '', einmal: true },
 ];
 /* Für wen gilt eine Verbesserung (Etikett auf der Karte) */
 const FUER = { hatk: 'HELD', hrate: 'HELD', krit: 'HELD', kritx: 'HELD', multi: 'HELD', cd: 'HELD',
   tatk: 'ALLE TÜRME', trate: 'ALLE TÜRME', rw: 'ALLE TÜRME',
-  sladen: 'STROM', smax: 'STROM', spende: 'STROM', xp: 'ERFAHRUNG', hpmax: 'FESTUNG', regen: 'FESTUNG', dorn: 'FESTUNG', heal: 'FESTUNG' };
+  sladen: 'STROM', smax: 'STROM', spende: 'STROM', xp: 'ERFAHRUNG', hpmax: 'FIREWALL', regen: 'FIREWALL', dorn: 'FIREWALL', heal: 'FIREWALL' };
 /* Zusatzkarten für Turmarten, die im Level gebaut wurden (ab Episch) */
 const TURM_EXTRA = {
   pfeil: { n: 'Giftpfeile', z: 'Gift: Schaden/s für 3 s (% vom Angriff)', v: [0, 0, 40, 70], e: '%' },
@@ -414,7 +415,7 @@ const MEILEN = [
 /* Erfolge (einmalig) */
 const ERFOLGE = [
   { id: 'erster', n: 'Hallo Welt', t: 'Das erste Level schaffen.', b: 20 },
-  { id: 'fehlerfrei', n: 'Fehlerfrei kompiliert', t: 'Ein Level ohne Schaden an der Festung schaffen.', b: 80 },
+  { id: 'fehlerfrei', n: 'Fehlerfrei kompiliert', t: 'Ein Level ohne Schaden an der Firewall schaffen.', b: 80 },
   { id: 'sparfuchs', n: 'Sparfuchs', t: 'Ein Level mit höchstens drei Türmen schaffen.', b: 80 },
   { id: 'handbetrieb', n: 'Handbetrieb', t: 'Ein Level ohne Spezialfähigkeit schaffen.', b: 50 },
   { id: 'ente', n: 'Quietschfidel', t: 'Eine Gummiente besiegen.', b: 50 },
@@ -484,13 +485,13 @@ const BUECHER = {
   katalog: { art: 'def', n: 'Akku-Katalog', preis: 350, sym: 'sym_strom', v: { smax: [1, 2, 3, 4] },
     t: (r, v) => `Strom-Obergrenze ${bp(v.smax[r])}.` },
   bollwerk: { art: 'def', n: 'Bauplan Bollwerk', preis: 400, sym: 'sym_hp', v: { hp: [10, 20, 30, 45] },
-    t: (r, v) => `Festung ${bp(v.hp[r])} % max. HP.` },
+    t: (r, v) => `Firewall ${bp(v.hp[r])} % max. HP.` },
   kochbuch: { art: 'def', n: 'Kaffee-Kochbuch', preis: 300, sym: 'sym_kaffee', v: { tasse: [1, 1, 2, 2], heil: [25, 30, 35, 45] },
     t: (r, v) => `Kaffee-Vorrat ${bp(v.tasse[r])}, eine Tasse heilt ${v.heil[r]} %.` },
   startkapital: { art: 'def', n: 'Powerbank-Ratgeber', preis: 300, sym: 'sym_strom', v: { strom: [2, 3, 4, 6] },
     t: (r, v) => `Start-Strom ${bp(v.strom[r])}.` },
   wartung: { art: 'def', n: 'Wartungsheft', preis: 450, sym: 'sym_hp', v: { regen: [0.5, 1, 1.5, 2.5] },
-    t: (r, v) => `Festung heilt ${String(v.regen[r]).replace('.', ',')} HP pro Sekunde.` },
+    t: (r, v) => `Firewall heilt ${String(v.regen[r]).replace('.', ',')} HP pro Sekunde.` },
 };
 const BUCH_AUF = [1.5, 3, 6];
 const buchText = (id, r) => BUECHER[id].t(r, BUECHER[id].v);

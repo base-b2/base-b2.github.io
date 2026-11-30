@@ -144,8 +144,8 @@ function levelInfo(L, hf) {
 }
 function starteLevel(info) {
   const hw = heldWerte(), h = HELDEN[SP.held], b = ausrBonus();
-  const hp = Math.round((FESTUNG_HP + b.netzteil) * (1 + kontoWert('festung') / 100));
-  S = { info, welle: 1, strom: STROM.start + kontoWert('startstrom'), geladen: 0, akku: 0, pool: [], zauber: [], zcd: {}, overclock: 0, ping: 0, wiederbelebt: 0, wiederOffen: false, dmg: {}, kombis: new Set(), listen: {}, verbaut: 0, tlv: {}, evo: {}, evoT: {}, kaffeeMax: KAFFEE_MAX + kontoWert('kaffee'), reroll: NEU_ZIEHEN.gratis + kontoWert('reroll'), rerollBezahlt: 0, hp, hpMax: hp, hpBasis: hp, tuerme: new Map(), bugs: [], schuesse: [], effekte: [], partikel: [], feuer: [], laeuft: false, spawn: [], pause: false, ende: false,
+  const hp = Math.round((FIREWALL_HP + b.netzteil) * (1 + kontoWert('festung') / 100));
+  S = { info, welle: 1, strom: STROM.start + kontoWert('startstrom'), geladen: 0, akku: 0, pool: [], zauber: [], zcd: {}, wellenZ: [], zielZauber: null, zielHover: null, overclock: 0, ping: 0, wiederbelebt: 0, wiederOffen: false, dmg: {}, kombis: new Set(), listen: {}, verbaut: 0, tlv: {}, evo: {}, evoT: {}, kaffeeMax: KAFFEE_MAX + kontoWert('kaffee'), reroll: NEU_ZIEHEN.gratis + kontoWert('reroll'), rerollBezahlt: 0, hp, hpMax: hp, hpBasis: hp, tuerme: new Map(), bugs: [], schuesse: [], effekte: [], partikel: [], feuer: [], laeuft: false, spawn: [], pause: false, ende: false,
     boni: {}, zahl: {}, ep: 0, stufe: 1, aufstiege: 0, pad: null, bauWahl: null, schiebe: null, kills: 0, t: 0, frierT: 0, wackel: 0,
     beute: { bits: 0, items: [] }, kaffee: 1, schaden: false, faehigGenutzt: false, maxTuerme: 0, tempo3: SP.opt.tempo >= 3, turmBonus: 1 + b.kopfhoerer / 100,
     held: { id: SP.held, atk: hw.atk, rate: hw.rate, krit: hw.krit, cdMax: h.f.cd, cd: 5, schild: 0, turbo: 0, sudo: 0, frost: 0, feuer: 0, schuss: 0 } };
@@ -181,7 +181,7 @@ function anzeige() { if (!S) return;
   if (offen) { $('aufstieg-n').textContent = S.aufstiege; af.setAttribute('aria-label', 'Aufstieg: ' + S.aufstiege + ' Verbesserung' + (S.aufstiege > 1 ? 'en' : '') + ' wählen'); }
   if (S.bauWahl) bauTipp(); zauberLeiste(); vorschauZeigen();
   const z = epZiel(S.stufe); $('xp-i').style.width = Math.min(100, S.ep / z * 100) + '%'; $('xp-t').textContent = 'Stufe ' + S.stufe + ' | ' + Math.floor(S.ep) + '/' + z + ' EP'; }
-/* Strom-Anzeige selbst zeichnet zeichneFestung() neben der Kaffeetasse.
+/* Strom-Anzeige selbst zeichnet zeichneFirewall() neben der Kaffeetasse.
    Hier nur Turmleiste und Bau-Hinweise auffrischen, wenn sich der ganze Wert ändert. */
 let stromAlt = '';
 function stromZeigen() { if (!S) return; const m = stromMax(), k = Math.floor(S.strom) + '/' + m;
@@ -286,7 +286,7 @@ function kartenBild(k) {
   if (f === 'HELD') return svg('held_' + S.held.id, 40);
   if (/TÜRME/.test(f)) { const typen = [...new Set([...S.tuerme.values()].map((t) => t.a))];
     return `<span class="bild-gruppe">${(typen.length ? typen : TURM_START).slice(0, 4).map((a) => svg('turm_' + a, 22)).join('')}</span>`; }
-  if (f === 'FESTUNG') return svg('sym_hp', 36);
+  if (f === 'FIREWALL') return svg('sym_hp', 36);
   if (f === 'ERFAHRUNG') return svg('sym_xp', 36);
   return svg('sym_strom', 36);
 }
@@ -341,10 +341,10 @@ function boniZeigen() { if (!S) return;
   const stufeChip = (a) => `<span class="chip${istEvo(a) ? ' set' : ''}" title="${TUERME[a].n} Stufe ${tlv(a)}${istEvo(a) ? ' | ' + EVOS[a].t : ''}"><b>${istEvo(a) ? EVOS[a].n : TUERME[a].n}</b> St. ${tlv(a)}<i>${istEvo(a) ? 'Evolution' : stufeText(a, tlv(a))}</i></span>`;
   const html = set + kombiHtml() + stufen.map(stufeChip).join('') + l.map(chip).join('');
   $('boni').innerHTML = html || '<span class="leer">Noch keine Boni. Aufstiege bringen Verbesserungen.</span>';
-  const gruppen = { HELD: [], 'TÜRME': [], FESTUNG: [], 'STROM UND ERFAHRUNG': [] };
+  const gruppen = { HELD: [], 'TÜRME': [], FIREWALL: [], 'STROM UND ERFAHRUNG': [] };
   for (const id of S.kombis || []) gruppen['TÜRME'].push(`<span class="mini-chip kombi-chip" title="${KOMBIS[id].t}"><b>Kombi ${KOMBIS[id].n}</b></span>`);
   for (const a of stufen) gruppen['TÜRME'].push(`<span class="mini-chip${istEvo(a) ? ' set' : ''}" title="${istEvo(a) ? EVOS[a].t : stufeText(a, tlv(a))}">${svg('turm_' + a, 16)}<b>${istEvo(a) ? EVOS[a].n : TUERME[a].n}</b> <i>St. ${tlv(a)}</i></span>`);
-  for (const [k, w] of l) { const f = /^t_/.test(k) ? 'TÜRME' : FUER[k] === 'HELD' ? 'HELD' : FUER[k] === 'FESTUNG' ? 'FESTUNG' : /TÜRME/.test(FUER[k] || '') ? 'TÜRME' : 'STROM UND ERFAHRUNG';
+  for (const [k, w] of l) { const f = /^t_/.test(k) ? 'TÜRME' : FUER[k] === 'HELD' ? 'HELD' : FUER[k] === 'FIREWALL' ? 'FIREWALL' : /TÜRME/.test(FUER[k] || '') ? 'TÜRME' : 'STROM UND ERFAHRUNG';
     const m = k.match(/^t_(\w+)_(atk|spez|extra)$/), wert = m ? (m[2] === 'spez' ? 'aktiv' : m[2] === 'atk' ? '+' + w + ' %' : (TURM_EXTRA[m[1]].e ? '+' + w + ' %' : '+' + w)) : bonusText(k, w).replace(/^.*? ([+-][^ ]+( %)?)$/, '$1');
     const n = S.zahl[k] || 0, tip = m ? boniName(k) : bonusText(k, w);
     gruppen[f].push(`<span class="mini-chip" title="${tip}">${m ? svg('turm_' + m[1], 16) : ''}<b>${boniName(k).replace(/^.*?: /, m ? '' : '')}</b> <i>${wert}</i>${n > 1 ? `<em>${n}x</em>` : ''}</span>`); }
@@ -458,13 +458,14 @@ for (const b of document.querySelectorAll('[data-zu]')) b.onclick = blattZu;
 function feldPunkt(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / Z, y: (e.clientY - r.top) / Z, drin: e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom }; }
 cv.addEventListener('pointerdown', (e) => {
   if (!S || S.ende) return; const { x, y } = feldPunkt(e), i = padBei(x, y);
+  if (S.zielZauber) { zauberZiel(x, y); return; }
   if (x > 0.3 && x < 1.6 && y > 13.4 && y < 14.7) { kaffeeTrinken(); return; }
   if (S.schiebe != null) { if (i >= 0 && i !== S.schiebe) verschieben(S.schiebe, i); else blattZu(); return; }
   if (i >= 0 && S.tuerme.has(i)) { S.bauWahl = null; S.pad = i; ton('klick'); leisteZeigen(); turmBlatt(); return; }
   if (i >= 0 && S.bauWahl) { bauen(S.bauWahl, i); return; }
   blattZu(); leisteZeigen();
 });
-cv.addEventListener('pointermove', (e) => { if (!S || e.pointerType !== 'mouse' || zug) return; const { x, y } = feldPunkt(e); S.hover = S.bauWahl ? { x: Math.floor(x), y: Math.floor(y), i: padBei(x, y) } : null; });
+cv.addEventListener('pointermove', (e) => { if (!S || e.pointerType !== 'mouse' || zug) return; const { x, y } = feldPunkt(e); if (S.zielZauber) S.zielHover = { x, y }; S.hover = S.bauWahl ? { x: Math.floor(x), y: Math.floor(y), i: padBei(x, y) } : null; });
 cv.addEventListener('pointerleave', () => { if (S && !zug) S.hover = null; });
 
 /* ---------- Turmleiste: ziehen oder antippen ---------- */
@@ -531,7 +532,7 @@ function vollbild(an) {
 $('vollbild').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} };
 document.addEventListener('fullscreenchange', () => { $('vollbild').setAttribute('aria-pressed', !!document.fullscreenElement); setTimeout(() => { if (!$('spiel').hidden) groesse(); }, 120); });
 function kaffeeTrinken() {
-  if (!S.kaffee || S.hp >= S.hpMax) { S.effekte.push({ x: 1, y: 13.3, t: 0.9, art: 'text', text: S.kaffee ? 'Festung ist voll' : 'Kein Kaffee' }); return; }
+  if (!S.kaffee || S.hp >= S.hpMax) { S.effekte.push({ x: 1, y: 13.3, t: 0.9, art: 'text', text: S.kaffee ? 'Firewall ist voll' : 'Kein Kaffee' }); return; }
   S.kaffee--; const plus = Math.round(S.hpMax * S.kaffeeHeil); S.hp = Math.min(S.hpMax, S.hp + plus);
   S.effekte.push({ x: 1, y: 13.3, t: 1, art: 'text', text: '+' + plus + ' HP' }); partikel(1, 13.9, 10, F.erfolg, 2); ton('faehig'); anzeige();
 }
@@ -618,6 +619,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'v' && S.tuerme.has(S.pad)) $('t-schieb').click();
   else if ((k === 'delete' || k === 'backspace') && S.tuerme.has(S.pad)) $('t-weg').click();
   else if (k === 'h' || k === '?') $('hilfe').click();
+  else if (k === 'escape' && S.zielZauber) { S.zielZauber = null; S.zielHover = null; zauberAlt = ''; zauberLeiste(); }
   else if (k === 'escape') { if (!$('blatt-bau').hidden || !$('blatt-turm').hidden || S.schiebe != null) blattZu(); else $('pause').click(); }
 });
 

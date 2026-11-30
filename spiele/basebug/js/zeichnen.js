@@ -1,4 +1,4 @@
-/* BaseBug | Zeichnen: Bugs, Festung mit Schreibtisch, Spielfeld und Effekte.
+/* BaseBug | Zeichnen: Bugs, Firewall mit Schreibtisch, Spielfeld und Effekte.
    Wird nach spiel.js geladen; die kleinen Zeichenhilfen (rr, kreis, bild, zeichneTurm) stehen in spiel.js. */
 'use strict';
 /* ---------- Zeichnen ---------- */
@@ -12,7 +12,7 @@ function zeichneBug(b) {
     const kx = b.x * Z, ky = y0 - s * 0.12, kw = s * 0.5; g.beginPath(); g.moveTo(kx - kw / 2, ky); g.lineTo(kx - kw / 2, ky - s * 0.22); g.lineTo(kx - kw / 4, ky - s * 0.1); g.lineTo(kx, ky - s * 0.28);
     g.lineTo(kx + kw / 4, ky - s * 0.1); g.lineTo(kx + kw / 2, ky - s * 0.22); g.lineTo(kx + kw / 2, ky); g.closePath(); g.fillStyle = GP.gelb; g.fill(); g.strokeStyle = GP.tinte; g.lineWidth = 1.5; g.stroke(); }
   if (b.lahm > 0 || b.stop > 0 || S.held.frost > 0) rr(g, x0 - 3, y0 - 3, s + 6, s + 6, s * 0.3, F.eisblau);
-  if (b.giftT > 0) rr(g, x0 - 3, y0 - 3, s + 6, s + 6, s * 0.3, null, F.erfolg, 2);
+  if (b.giftT > 0) rr(g, x0 - 3, y0 - 3, s + 6, s + 6, s * 0.3, null, b.giftQ === 'turm:pfeil' ? F.erfolg : GP.orange, 2); /* Gift grün, Brand orange */
   bild(g, gg.bild, x0, y0, s, false, b.treffT > 0 ? F.linie : null, GEGNER_FARBE[b.id]);
   if (b.schild > 0) rr(g, x0 - 4, y0 - 4, s + 8, s + 8, s * 0.3, null, F.text, 2);
   if (b.hp < b.max) { const bw = Math.max(s, Z * 0.5), bx = b.x * Z - bw / 2;
@@ -25,7 +25,7 @@ function levelBossBalken() { const b = S.bugs.find((x) => x.levelboss && x.hp > 
   rr(g, x - 2, y - Z * 0.36, w + 4, h + Z * 0.44, Z * 0.2, 'rgba(28,46,74,.82)');
   text('LEVEL-BOSS: ' + GEGNER[b.id].n, W * Z / 2, y - Z * 0.08, Math.round(Z * 0.24), '#fff', true);
   rr(g, x + Z * 0.1, y, w - Z * 0.2, h * 0.6, h * 0.3, 'rgba(255,255,255,.25)'); rr(g, x + Z * 0.1, y, (w - Z * 0.2) * q, h * 0.6, h * 0.3, F.fehler); }
-function zeichneFestung() {
+function zeichneFirewall() {
   const h = S.held, muster = [1, 0, 1, 1];
   /* Mauer aus Bits */
   for (let i = 0; i < W * 2; i++) rr(g, i * Z / 2 + 2, WAND * Z, Z / 2 - 4, Z * 0.36, 3, muster[i % 4] ? F.text : F.akzent);
@@ -102,16 +102,19 @@ function zeichnen() {
       g.beginPath(); g.moveTo((p.x + 0.5 + Math.sin(t.w || 0) * 0.4) * Z, (p.y + 0.5 - Math.cos(t.w || 0) * 0.4) * Z); g.lineTo(z.x * Z, z.y * Z); g.stroke(); g.globalAlpha = 1; g.lineCap = 'butt'; } }
   for (const b of S.bugs) if (b.art !== 'luft') zeichneBug(b);
   for (const b of S.bugs) if (b.art === 'luft') zeichneBug(b);
-  levelBossBalken();
+  wellenZeichnen(); levelBossBalken(); zielZeichnen();
   for (const s of S.schuesse) { const r = s.a === 'kanone' ? Z * 0.13 : s.held ? Z * 0.1 : Z * 0.075, f = s.frost ? F.eisblau : s.a === 'kanone' ? F.text : F.akzent;
     s.spur.forEach(([x, y], i) => { g.globalAlpha = (i + 1) / 10; kreis(g, x * Z, y * Z, r * (0.5 + i * 0.1), f); }); g.globalAlpha = 1;
     kreis(g, s.x * Z, s.y * Z, r, f); if (s.frost) { g.strokeStyle = F.text; g.lineWidth = 1; g.beginPath(); g.arc(s.x * Z, s.y * Z, r, 0, 7); g.stroke(); } }
   for (const p of S.partikel) { g.globalAlpha = Math.min(1, p.t * 2); kreis(g, p.x * Z, p.y * Z, p.gr * Z, p.f); } g.globalAlpha = 1;
-  zeichneFestung();
+  zeichneFirewall();
   for (const e of S.effekte) {
     if (e.art === 'boom') { const k = 1 - e.t / 0.8, r = (e.r || 0.5) * Z * (0.3 + k); g.globalAlpha = e.t * 1.5; g.strokeStyle = F.akzent; g.lineWidth = 3; g.beginPath(); g.arc(e.x * Z, e.y * Z, r, 0, 7); g.stroke(); g.globalAlpha = 1; }
     if (e.art === 'blitz') { g.strokeStyle = F.akzent; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); g.moveTo(e.x * Z, e.y * Z);
       g.lineTo((e.x * 2 + e.x2) / 3 * Z + 5, (e.y * 2 + e.y2) / 3 * Z - 4); g.lineTo((e.x + e.x2 * 2) / 3 * Z - 5, (e.y + e.y2 * 2) / 3 * Z + 4); g.lineTo(e.x2 * Z, e.y2 * Z); g.stroke(); }
+    if (e.art === 'zahl') { const a = Math.min(1, e.t * 3), gr = Math.round(Z * (e.krit ? 0.4 : 0.28)), y = (e.y - (0.8 - e.t) * 0.9) * Z;
+      g.globalAlpha = a; g.font = `800 ${gr}px "JetBrains Mono", Consolas, monospace`; g.textAlign = 'center'; g.lineJoin = 'round';
+      g.lineWidth = Math.max(2, gr * 0.22); g.strokeStyle = '#1C2E4A'; g.strokeText(e.w, e.x * Z, y); g.fillStyle = e.krit ? '#F7C948' : e.zauber ? '#C9B8FF' : '#fff'; g.fillText(e.w, e.x * Z, y); g.globalAlpha = 1; }
     if (e.art === 'heil') { g.globalAlpha = e.t * 1.6; g.strokeStyle = F.erfolg; g.lineWidth = 2.5; g.beginPath(); g.arc(e.x * Z, e.y * Z, Z * (1.5 - e.t * 1.6), 0, 7); g.stroke(); g.globalAlpha = 1; }
     if (e.art === 'eis') { g.fillStyle = GP.tuerkis; g.globalAlpha = reduziert ? 0.15 : e.t * 0.45; g.fillRect(0, 0, W * Z, WAND * Z); g.globalAlpha = 1; }
     if (e.art === 'text') { g.globalAlpha = Math.min(1, e.t * 2); text(e.text, e.x * Z, (e.y - (1 - e.t) * 0.6) * Z, Math.round(Z * 0.34), F.akzent); g.globalAlpha = 1; }
@@ -126,6 +129,6 @@ function zeichnen() {
   /* nicht gleichzeitig mit einer Tipp-Blase und nicht in Härtetests oder Herausforderungen */
   const einstieg = S.info.hf == null && !S.info.herausf && S.info.L <= HINWEIS_BIS_LEVEL && !S.laeuft && !S.ende && !S.tuerme.size && $('coach').hidden;
   if (einstieg && S.strom < 3) { text('Welle starten: Strom lädt während der Welle.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Dann Türme aus der Leiste aufs Feld ziehen.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
-  else if (einstieg) { text('Turm aus der Leiste unten auf ein Feld ziehen.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Kaffeetasse antippen: heilt die Festung.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
+  else if (einstieg) { text('Turm aus der Leiste unten auf ein Feld ziehen.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Kaffeetasse antippen: heilt die Firewall.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
   g.restore();
 }

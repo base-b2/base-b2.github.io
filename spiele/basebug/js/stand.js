@@ -8,7 +8,7 @@ function leererStand() {
     items: [], angelegt: { tastatur: null, maus: null, kopfhoerer: null, netzteil: null }, nid: 1,
     stat: {}, gesehen: { gegner: {}, tuerme: {} },
     meil: {}, erfolge: {}, tag: null,
-    opt: { ton: true, vib: true, tempo: 1, auto: false },
+    opt: { ton: true, vib: true, tempo: 1, auto: false, zahlen: true },
     konto: { st: 1, ep: 0 }, buchR: {}, buchAn: { off: null, def: null },
     kiste: [], etappen: {}, tipps: {}, daten: { n: DATENVOL.max, t: Date.now() }, herausf2: { datum: '', erledigt: {} },
     event: { woche: '', marken: 0 }, endlos: { best: 0, tag: '' }, mini: { datum: '', versuche: 0, best: 0 },
@@ -92,7 +92,7 @@ function standReparieren(roh) {
 
   /* Einstellungen */
   const o = obj(roh.opt);
-  s.opt = { ton: wahr(o.ton, true), vib: wahr(o.vib, true), tempo: TEMPO_STUFEN.includes(o.tempo) ? o.tempo : 1, auto: wahr(o.auto, false) };
+  s.opt = { ton: wahr(o.ton, true), vib: wahr(o.vib, true), tempo: TEMPO_STUFEN.includes(o.tempo) ? o.tempo : 1, auto: wahr(o.auto, false), zahlen: wahr(o.zahlen, true) };
 
   /* Spielerstufe: fehlt sie, wird sie später aus der Statistik nachgerechnet */
   if (istObj(roh.konto)) s.konto = { st: ganz(roh.konto.st, 1, 999, 1), ep: zahl(roh.konto.ep, 0, 1e15, 0) };
@@ -213,7 +213,7 @@ function heldWerte(id = SP.held) {
 }
 function kampfkraft() {
   const h = heldWerte(), b = ausrBonus();
-  return Math.round((h.atk * h.rate * (1 + h.krit) * 10 + FESTUNG_HP + b.netzteil + b.kopfhoerer * 4) * (1 + Object.keys(ausrBoni()).length * 0.03) * (1 + Object.values(setStufen()).reduce((s, st) => s + (st >= 4 ? 0.12 : 0.05), 0)));
+  return Math.round((h.atk * h.rate * (1 + h.krit) * 10 + FIREWALL_HP + b.netzteil + b.kopfhoerer * 4) * (1 + Object.keys(ausrBoni()).length * 0.03) * (1 + Object.values(setStufen()).reduce((s, st) => s + (st >= 4 ? 0.12 : 0.05), 0)));
 }
 
 /* Belohnungen vergeben: { bits, item: Seltenheit } -> Text */
@@ -282,7 +282,7 @@ function kontoText(b, ohneItem) { const t = [];
   if (b.kaffee) t.push('Kaffee-Vorrat +' + b.kaffee);
   if (b.reroll) t.push('Karten neu ziehen: +1 gratis pro Level');
   if (b.bitsPlus) t.push('Bits aus Leveln +' + b.bitsPlus + ' %');
-  if (b.festung) t.push('Festung +' + b.festung + ' % HP');
+  if (b.festung) t.push('Firewall +' + b.festung + ' % HP');
   if (b.buch) t.push('Zweiter Platz für Skill-Bücher');
   if (b.aufstieg) t.push('Level startet mit einem Aufstieg');
   if (b.item != null && !ohneItem) t.push('Ausrüstung (' + RAR[b.item].n + ')');

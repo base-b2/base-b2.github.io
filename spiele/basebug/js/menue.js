@@ -144,14 +144,14 @@ function fusZielSet(gr) { const teile = fusTeile(gr), k = gr[0].slot + ':' + gr[
   if (w && teile.some((i) => i.set === w)) return w;
   const z = {}; for (const i of teile) z[i.set] = (z[i.set] || 0) + 1; return Object.keys(z).sort((a, b) => z[b] - z[a])[0]; }
 function werkbank(fg) {
-  return `<div class="werkbank"><div class="etikett">${IK.fusion}FUSION | ${fg.length} MÖGLICH</div>` + fg.map((gr, i) => { const r = gr[0].r, sl = gr[0].slot, teile = fusTeile(gr), ziel = fusZielSet(gr);
+  return `<div class="werkbank"><div class="etikett">${IK.fusion}FUSION | ${fg.length} MÖGLICH</div>` + (fusHinweis ? `<p class="fus-hinweis">${fusHinweis}</p>` : '') + fg.map((gr, i) => { const r = gr[0].r, sl = gr[0].slot, teile = fusTeile(gr), ziel = fusZielSet(gr);
     const sets = [...new Set(teile.map((t) => t.set))];
-    return `<div class="fus-zeile r${r + 1}" data-fz="${i}">
+    return `<div class="fus-zeile r${r + 1}${fusOffen.has(sl + ':' + r) ? ' wahl' : ''}" data-fz="${i}" data-key="${sl}:${r}">
       <div class="fus-teile">${teile.map((it) => `<span class="fus-teil r${it.r}">${cvs('item:' + sl + ':' + it.set, 30)}${rarSym(it.r, 11)}<i>St. ${it.lv}</i></span>`).join('')}</div>
       <span class="fus-pfeil" aria-hidden="true">→</span>
       <span class="fus-ziel r${r + 1}">${cvs('item:' + sl + ':' + ziel, 30)}<i>?</i></span>
       <div class="fus-text"><b>${SLOTS[sl].n}</b><p>${RAR[r].n} → <span class="fus-r">${RAR[r + 1].n}</span>${gr.length > FUSION_ANZAHL ? ' | ' + gr.length + ' Stück' : ''}</p></div>
-      <button class="knopf-klein" data-akt="fusion" data-wert="${i}">Fusionieren</button>
+      <button class="knopf-klein" data-akt="fusion" data-wert="${sl}:${r}">Fusionieren</button>
       <div class="fus-sets"><span class="etikett">ERGEBNIS-SET</span>${sets.map((s) => `<button class="fus-set${s === ziel ? ' an' : ''}" style="--sf:${SETS[s].f}" data-akt="fusset" data-wert="${sl}:${r}:${s}" ${sets.length < 2 ? 'disabled' : ''}>${SETS[s].n}</button>`).join('')}
         <p>${setBonusText(ziel)}</p></div></div>`; }).join('') +
     (fusionenGesamt() > 1 ? `<button class="knopf2 fus-alle" data-akt="fusionalle">${IK.fusion}Alle fusionieren | ${fusionenGesamt()} Fusionen</button>` : '') +
@@ -176,22 +176,41 @@ async function fusionAnimieren(zeile, gr, bevorzugt) {
   zeile.querySelector('.fus-text').innerHTML = `<b>${esc(itemName(e.neu))}</b><p><span class="fus-r">${RAR[e.neu.r].n}</span> | Set ${SETS[e.neu.set].n}${e.rueck ? ' | +' + e.rueck + ' Bits' : ''}</p>`;
   zeile.classList.add('fertig'); ton('drop'); vib(40);
   return e; }
-/* kette = true: nach jeder Runde neu aufbauen und weiterfusionieren, solange etwas geht (Gewöhnlich -> Selten -> Episch -> Legendär) */
-async function fusionStarten(zeilen, gruppen, bevorzugt, kette) {
-  if (fusLaeuft) return; fusLaeuft = true;
+/* Einzelne Fusionen laufen parallel (jede Zeile für sich), neu gezeichnet wird erst, wenn alle fertig sind. */
+let fusAktiv = 0, fusHinweis = '';
+const fusOffen = new Set(); /* Gruppen (Platz:Seltenheit), für die vor dem Weiterfusionieren ein Ziel-Set gewählt werden muss */
+const fusKey = (gr) => gr[0].slot + ':' + gr[0].r;
+const fusGemischt = (gr) => new Set(fusTeile(gr).map((i) => i.set)).size > 1;
+async function fusionEinzeln(zeile, gr, bevorzugt) {
+  if (fusLaeuft || !zeile || zeile.dataset.laeuft) return; zeile.dataset.laeuft = '1'; fusAktiv++;
+  try { await fusionAnimieren(zeile, gr, bevorzugt); fusOffen.delete(fusKey(gr)); erfolg('fusion'); speichern(); await warte(reduziert ? 500 : 1300); }
+  finally { fusAktiv--; if (!fusAktiv && !fusLaeuft && !S) menueZeigen(); } }
+/* Alle fusionieren: Runde für Runde weiter (Gewöhnlich -> Selten -> ...). Hat eine neue Stufe gemischte Sets und
+   wurde noch kein Ziel-Set gewählt, hält die Kette an, damit du wählen kannst. Danach geht es mit „Alle fusionieren“ weiter. */
+async function fusionKette() {
+  if (fusLaeuft || fusAktiv) return; fusLaeuft = true; fusHinweis = '';
+  let sichtbar = new Set(fusionsGruppen().map(fusKey)); /* diese Zeilen hat der Spieler gesehen, ihre Vorauswahl gilt */
   try {
     for (let runde = 0; runde < 12; runde++) {
+      const gruppen = fusionsGruppen(), los = [], warten = [];
+      for (const gr of gruppen) { const k = fusKey(gr); if (fusGemischt(gr) && !sichtbar.has(k) && !fusWahl.has(k)) warten.push(k); else los.push(gr); }
+      if (!los.length) { for (const k of warten) fusOffen.add(k); break; }
       for (const b of document.querySelectorAll('.werkbank button')) b.disabled = true;
-      for (let i = 0; i < gruppen.length; i++) { if (!zeilen[i] || !zeilen[i].isConnected) continue; await fusionAnimieren(zeilen[i], gruppen[i], bevorzugt); if (i < gruppen.length - 1) await warte(reduziert ? 0 : 180); }
+      const zeilen = [...document.querySelectorAll('.fus-zeile')];
+      await Promise.all(los.map(async (gr, i) => { const z = zeilen.find((x) => x.dataset.key === fusKey(gr)); if (!z) return; await warte(i * (reduziert ? 0 : 160)); await fusionAnimieren(z, gr); }));
       erfolg('fusion'); speichern();
-      if (!kette || !fusionsGruppen().length) break;
-      /* nächste Runde: Werkbank neu zeichnen, kurz zeigen, dann weiter */
+      for (const k of warten) fusOffen.add(k);
+      if (!fusionsGruppen().length) break;
       await warte(reduziert ? 300 : 900); menueZeigen();
       const wb = document.querySelector('.werkbank'); if (!wb) break; wb.scrollIntoView({ block: 'nearest', behavior: reduziert ? 'auto' : 'smooth' }); wb.classList.add('kette');
-      zeilen = [...document.querySelectorAll('.fus-zeile')]; gruppen = fusionsGruppen(); bevorzugt = null; await warte(reduziert ? 0 : 350);
+      sichtbar = new Set(); await warte(reduziert ? 0 : 300);
     }
-    await warte(reduziert ? 700 : 1500);
-  } finally { fusLaeuft = false; if (!S) menueZeigen(); } }
+    const offen = fusionsGruppen().filter((gr) => fusOffen.has(fusKey(gr)));
+    if (offen.length) fusHinweis = 'Neue Stufe mit gemischten Sets: Bitte bei den markierten Zeilen das Ergebnis-Set wählen und dann erneut „Alle fusionieren“ tippen.';
+    await warte(reduziert ? 500 : 1200);
+  } finally { fusLaeuft = false; if (!S) { menueZeigen(); if (fusHinweis) { const wb = document.querySelector('.werkbank'); if (wb) wb.scrollIntoView({ block: 'nearest' }); } } } }
+/* Fusion über das Teil-Fenster (bevorzugtes Teil) */
+async function fusionStarten(zeilen, gruppen, bevorzugt) { await fusionEinzeln(zeilen[0], gruppen[0], bevorzugt); }
 function itemZeigen(id) {
   const it = itemById(id); if (!it) return; const sl = SLOTS[it.slot], an = SP.angelegt[it.slot] === it.id, k = itemKosten(it), max = RAR[it.r].max;
   const fusGr = fusionsGruppen().find((gr) => gr.includes(it));
@@ -310,8 +329,9 @@ const AKTION = {
   item: (id) => itemZeigen(+id),
   slotleer: (sl) => { const best = SP.items.filter((i) => i.slot === sl).sort((a, b) => itemWert(b) - itemWert(a))[0];
     if (best) { SP.angelegt[sl] = best.id; menueZeigen(); } else melde('Kein Teil', 'Für ' + SLOTS[sl].n + ' hast du noch nichts gefunden.'); },
-  fusion: (i, btn) => { const gr = fusionsGruppen()[+i]; if (gr) fusionStarten([btn.closest('.fus-zeile')], [gr]); },
-  fusionalle: () => fusionStarten([...document.querySelectorAll('.fus-zeile')], fusionsGruppen(), null, true),
+  /* Gruppe über Platz:Seltenheit suchen, nicht über die Position (die ändert sich, während andere Fusionen laufen) */
+  fusion: (k, btn) => { const [sl, r] = k.split(':'), gr = fusionsGruppen().find((g) => g[0].slot === sl && g[0].r === +r); if (gr) fusionEinzeln(btn.closest('.fus-zeile'), gr); },
+  fusionalle: () => fusionKette(),
   buecher: (art) => buecherZeigen(art),
   zuaufgaben: () => { tab = 'aufgaben'; menueZeigen(); },
   abholen: (key, btn) => abholen(key, btn),
@@ -377,12 +397,13 @@ $('meldung-ok').onclick = () => { $('ov-meldung').hidden = true; if (!S && SP.bi
 /* ---------- Einstellungen ---------- */
 function einstellungen() {
   const dunkel = document.documentElement.getAttribute('data-theme') === 'dunkel';
-  $('opt-ton').setAttribute('aria-checked', SP.opt.ton); $('opt-vib').setAttribute('aria-checked', SP.opt.vib); $('opt-dunkel').setAttribute('aria-checked', dunkel);
+  $('opt-ton').setAttribute('aria-checked', SP.opt.ton); $('opt-vib').setAttribute('aria-checked', SP.opt.vib); $('opt-zahlen').setAttribute('aria-checked', SP.opt.zahlen !== false); $('opt-dunkel').setAttribute('aria-checked', dunkel);
   $('opt-meldung').textContent = ''; $('ov-opt').hidden = false;
 }
 $('einst').onclick = einstellungen;
 $('opt-ton').onclick = () => { SP.opt.ton = !SP.opt.ton; ton('klick'); speichern(); einstellungen(); };
 $('opt-vib').onclick = () => { SP.opt.vib = !SP.opt.vib; vib(30); speichern(); einstellungen(); };
+$('opt-zahlen').onclick = () => { SP.opt.zahlen = SP.opt.zahlen === false; ton('klick'); speichern(); einstellungen(); };
 $('opt-dunkel').onclick = () => { const d = document.documentElement, dn = d.getAttribute('data-theme') !== 'dunkel';
   if (dn) d.setAttribute('data-theme', 'dunkel'); else d.removeAttribute('data-theme');
   try { localStorage.setItem('basebug.thema', dn ? 'dunkel' : 'hell'); } catch (e) {} farben(); einstellungen(); menueZeigen(); };
@@ -593,7 +614,7 @@ Object.assign(AKTION, {
   endlos: () => levelStarten(endlosLevel()),
   mini: () => miniStarten(),
   shop: (w) => shopVorschau(w),
-  fusset: (w) => { const [sl, r, s] = w.split(':'); fusWahl.set(sl + ':' + r, s); menueZeigen(); },
+  fusset: (w) => { if (fusAktiv || fusLaeuft) return; const [sl, r, s] = w.split(':'); fusWahl.set(sl + ':' + r, s); fusOffen.delete(sl + ':' + r); if (!fusOffen.size) fusHinweis = ''; menueZeigen(); },
   skin: (k) => { SP.skin = k && SP.skins[k] ? k : ''; speichern(); menueZeigen(); },
   wocheab: (id, btn) => { wochePruefen(); const z = WOCHENZIELE.find((x) => x.id === id); if (!z || SP.woche.abgeholt[id] || wocheFort(id) < z.z) return;
     SP.woche.abgeholt[id] = 1; bitsDazu(z.b); flieg(btn.getBoundingClientRect(), z.b, 0); ton('muenze'); menueZeigen(); },

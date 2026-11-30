@@ -1,7 +1,7 @@
 /* BaseBug | Welten und Karten.
    Jede Karte: 9 Spalten x 12 Zeilen. Zeichen: . = freies Feld (bebaubar), T = Baum/Palme/Tanne, R = Fels/Berg,
    ~ = Wasser, S/K = früher Serverschrank/Kabeltrommel (werden zu freien Feldern). Wege sind Wegpunkte (Spalte, Zeile) mit geraden Abschnitten;
-   der erste Punkt liegt über dem Feld (Zeile -1), der letzte an der Mauer (Zeile 12). Wege überschreiben Hindernisse. */
+   der erste Punkt liegt über dem Feld (Zeile -1), der letzte an der Firewall (Zeile 12). Wege überschreiben Hindernisse. */
 'use strict';
 const WELTEN = [
   { id: 'tal', n: 'Grünes Tal', boden: '#C4E5A6', boden2: '#B8DE97', fuge: '#A5D184', pfad: '#EAD7A8', pfad2: '#DFC690', wasser: '#7CC6E8', baum: '#3F9E5A', fels: '#9AA4AE' },

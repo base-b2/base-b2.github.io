@@ -798,3 +798,11 @@ h2{font-size:26px;letter-spacing:-.01em}
 .daten-text{display:flex;flex-direction:column;align-items:flex-start;line-height:1.05}
 .daten-text small{font-size:10px;font-weight:600;color:var(--bb-nebentext);font-variant-numeric:tabular-nums}
 .daten-text small[hidden]{display:none}
+.fus-hinweis{margin:8px 0 4px;padding:8px 10px;border-radius:12px;background:rgba(247,201,72,.25);border:1px solid #F29E4C;font-size:13px;font-weight:600}
+.fus-zeile.wahl{box-shadow:0 0 0 2px #F29E4C inset}
+.fus-zeile.wahl .fus-sets .etikett{color:#C46A16}
+.zauber.zielt{background:#8E6CF2;color:#fff;box-shadow:0 0 0 3px rgba(142,108,242,.4);animation:frueh-puls 1.2s ease-in-out infinite}
+.zauber.zielt .z-kosten{color:#fff}
+/* Wellenvorschau hält ihre Höhe, damit das Spielfeld nicht springt */
+.welle-vorschau:empty{display:flex;visibility:hidden}
+.hud-oben .welle-vorschau{height:26px;overflow:hidden;flex-wrap:nowrap}
