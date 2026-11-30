@@ -24,7 +24,11 @@ const WELLEN_LAENGE = 1.5;
 const HINWEIS_BIS_LEVEL = 3;
 /* Höchste Spielgeschwindigkeit. Zum Testen 5, vor der Veröffentlichung wieder auf 3 setzen. */
 const MAX_TEMPO = 5;
-const BOSSMULT = { 5: 0.7, 10: 1.0, 15: 1.25, 20: 1.6 };
+/* Wellen je Level: start im ersten Level, +1 alle jeLevel Level, höchstens max.
+   endStaerke: so stark wie früher Welle Nr. X ist die letzte Welle (das Wachstum verteilt sich auf alle Wellen). */
+const WELLEN = { start: 12, jeLevel: 3, max: 20, endStaerke: 12 };
+const wellenZahl = (L) => Math.min(WELLEN.max, WELLEN.start + Math.floor((L - 1) / WELLEN.jeLevel));
+const BOSSMULT ={ 5: 0.7, 10: 1.0, 15: 1.25, 20: 1.6 };
 const FESTUNG_HP = 250;          // Grund-HP der Mauer
 const KAFFEE_MAX = 3, KAFFEE_HEIL = 0.25;  // Kaffee: Tasse antippen heilt 25 %
 const HAERTE = { mult: 1.5, empfohlen: [550, 1300, 2800] };
@@ -153,16 +157,16 @@ const GEGNER = {
 const SLOTS = {
   tastatur: { n: 'Tastatur', stat: 'Helden-Angriff', basis: 8, einh: '%',
     bild: ['.......', 'TTTTTTT', 'TGTGTGT', 'TTTTTTT', 'TGTTTGT', 'TTTTTTT', '.......'],
-    namen: ['Folientastatur', 'Mechanische Tastatur', 'RGB-Tastatur', 'Tastatur mit Kapitälchen'] },
+    namen: ['Folientastatur', 'Mechanische Tastatur', 'RGB-Tastatur', 'Tastatur mit Kapitälchen', 'Holo-Tastatur', 'Quantentastatur'] },
   maus: { n: 'Maus', stat: 'Helden-Feuerrate', basis: 6, einh: '%',
     bild: ['...T...', '..TTT..', '.TTATT.', '.TTTTT.', '.TTTTT.', '.TTTTT.', '..TTT..'],
-    namen: ['Kugelmaus', 'Optische Maus', 'Gaming-Maus', 'Maus mit 42 Tasten'] },
+    namen: ['Kugelmaus', 'Optische Maus', 'Präzisionsmaus', 'Maus mit 42 Tasten', 'Neuro-Maus', 'Quantenmaus'] },
   kopfhoerer: { n: 'Kopfhörer', stat: 'Turm-Angriff', basis: 6, einh: '%',
     bild: ['..TTT..', '.T...T.', 'T.....T', 'T.....T', 'TT...TT', 'TT...TT', '.......'],
-    namen: ['Ohrstöpsel', 'Headset', 'Studio-Kopfhörer', 'Noise-Cancelling Deluxe'] },
+    namen: ['Ohrstöpsel', 'Headset', 'Studio-Kopfhörer', 'Noise-Cancelling Deluxe', 'Raumklang-Helm', 'Quanten-Kopfhörer'] },
   netzteil: { n: 'Netzteil', stat: 'Festung HP', basis: 20, einh: '',
     bild: ['.TTTTT.', '.T...T.', '.T.A.T.', '.T.A.T.', '.TTTTT.', '...T...', '..TTT..'],
-    namen: ['Steckdosenleiste', 'Netzteil 300 W', 'Netzteil 850 W', 'USV mit Notstrom'] },
+    namen: ['Steckdosenleiste', 'Netzteil 300 W', 'Netzteil 850 W', 'USV mit Notstrom', 'Mini-Fusionsreaktor', 'Quantenbatterie'] },
 };
 /* Sets: alle vier Plätze mit demselben Set = Set-Bonus (Schlüssel wie bei den Verbesserungen) */
 const SETS = {
@@ -171,21 +175,46 @@ const SETS = {
   server: { n: 'Server', t: 'Angriff aller Türme +20 % und Feuerrate aller Türme +10 %', boni: { tatk: 20, trate: 10 } },
   retro: { n: 'Retro', t: 'Max. HP der Festung +30 % und Selbstheilung 1 HP/s', boni: { hpmax: 30, regen: 1 } },
 };
-/* Zusatzbonus je Seltenheit: Selten bekommt den ersten, Episch die ersten zwei, Legendär alle drei */
+/* Zusatzboni je Platz und Set: ein Teil der Seltenheit r hat die ersten r Boni
+   (Selten 1, Episch 2, Legendär 3, Mythisch 4, Quanten 5). Schlüssel wie bei den Verbesserungen.
+   Büro: Strom und Erfahrung | Gaming: Held | Server: Türme | Retro: Festung */
 const NEBEN = {
-  tastatur: [{ k: 'krit', w: 3 }, { k: 'kritx', w: 30 }, { k: 'xp', w: 15 }],
-  maus: [{ k: 'cd', w: 5 }, { k: 'krit', w: 4 }, { k: 'hrate', w: 10 }],
-  kopfhoerer: [{ k: 'rw', w: 0.2 }, { k: 'trate', w: 8 }, { k: 'sladen', w: 10 }],
-  netzteil: [{ k: 'regen', w: 0.5 }, { k: 'dorn', w: 4 }, { k: 'hpmax', w: 10 }],
+  tastatur: {
+    buero: [{ k: 'xp', w: 10 }, { k: 'sladen', w: 8 }, { k: 'smax', w: 1 }, { k: 'xp', w: 15 }, { k: 'sladen', w: 15 }],
+    gaming: [{ k: 'krit', w: 3 }, { k: 'kritx', w: 25 }, { k: 'hatk', w: 8 }, { k: 'krit', w: 5 }, { k: 'multi', w: 1 }],
+    server: [{ k: 'tatk', w: 5 }, { k: 'trate', w: 4 }, { k: 'rw', w: 0.15 }, { k: 'tatk', w: 8 }, { k: 'trate', w: 8 }],
+    retro: [{ k: 'hpmax', w: 5 }, { k: 'regen', w: 0.4 }, { k: 'dorn', w: 3 }, { k: 'hpmax', w: 8 }, { k: 'regen', w: 0.8 }],
+  },
+  maus: {
+    buero: [{ k: 'cd', w: 4 }, { k: 'sladen', w: 6 }, { k: 'xp', w: 10 }, { k: 'cd', w: 6 }, { k: 'smax', w: 1 }],
+    gaming: [{ k: 'hrate', w: 6 }, { k: 'krit', w: 3 }, { k: 'hrate', w: 8 }, { k: 'kritx', w: 30 }, { k: 'hrate', w: 12 }],
+    server: [{ k: 'trate', w: 4 }, { k: 'rw', w: 0.1 }, { k: 'trate', w: 6 }, { k: 'tatk', w: 6 }, { k: 'rw', w: 0.2 }],
+    retro: [{ k: 'regen', w: 0.3 }, { k: 'cd', w: 4 }, { k: 'hpmax', w: 5 }, { k: 'dorn', w: 3 }, { k: 'regen', w: 0.6 }],
+  },
+  kopfhoerer: {
+    buero: [{ k: 'sladen', w: 8 }, { k: 'xp', w: 8 }, { k: 'smax', w: 1 }, { k: 'sladen', w: 10 }, { k: 'xp', w: 15 }],
+    gaming: [{ k: 'hatk', w: 6 }, { k: 'krit', w: 2 }, { k: 'hrate', w: 6 }, { k: 'kritx', w: 25 }, { k: 'hatk', w: 10 }],
+    server: [{ k: 'rw', w: 0.15 }, { k: 'trate', w: 5 }, { k: 'tatk', w: 5 }, { k: 'rw', w: 0.2 }, { k: 'trate', w: 8 }],
+    retro: [{ k: 'dorn', w: 3 }, { k: 'hpmax', w: 5 }, { k: 'regen', w: 0.4 }, { k: 'dorn', w: 5 }, { k: 'hpmax', w: 10 }],
+  },
+  netzteil: {
+    buero: [{ k: 'smax', w: 1 }, { k: 'sladen', w: 8 }, { k: 'xp', w: 8 }, { k: 'smax', w: 1 }, { k: 'sladen', w: 12 }],
+    gaming: [{ k: 'hatk', w: 5 }, { k: 'hrate', w: 5 }, { k: 'krit', w: 3 }, { k: 'kritx', w: 30 }, { k: 'hatk', w: 10 }],
+    server: [{ k: 'tatk', w: 5 }, { k: 'trate', w: 4 }, { k: 'rw', w: 0.15 }, { k: 'tatk', w: 8 }, { k: 'trate', w: 8 }],
+    retro: [{ k: 'regen', w: 0.5 }, { k: 'dorn', w: 4 }, { k: 'hpmax', w: 10 }, { k: 'regen', w: 1 }, { k: 'hpmax', w: 15 }],
+  },
 };
 const FUSION_ANZAHL = 3;
+/* Seltenheiten der Ausrüstung. Mythisch und Quanten gibt es nur durch Fusion. */
 const RAR = [
   { n: 'Gewöhnlich', m: 1, max: 10 },
   { n: 'Selten', m: 1.8, max: 20 },
   { n: 'Episch', m: 3, max: 30 },
   { n: 'Legendär', m: 5, max: 40 },
+  { n: 'Mythisch', m: 8, max: 50 },
+  { n: 'Quanten', m: 12, max: 60 },
 ];
-
+const RAR_MAX = RAR.length - 1;
 /* Erfahrung je besiegtem Gegner */
 const EP = { bug: 1, kaefer: 3, motte: 1, wurm: 2, virus: 2, schild: 2, mini: 0.5, ente: 6, speicherleck: 15, schleife: 15, bluescreen: 25, kernel: 40 };
 /* EP bis zum nächsten Aufstieg im Level (früher 6 + 4 je Stufe) */

@@ -591,3 +591,29 @@ h2{font-size:26px;letter-spacing:-.01em}
 .held-gross{float:right;margin:-4px -2px 4px 10px;width:92px;height:92px;border-radius:24px;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,var(--bb-flaeche),var(--flaeche2))}
 .held-gross.gesperrt svg{filter:grayscale(1);opacity:.45}
 .detail .werte{clear:both}
+
+/* ---------- Neue Seltenheiten: Mythisch (rot) und Quanten (schillernd) ---------- */
+.r4{background:linear-gradient(160deg,rgba(224,86,107,.34),rgba(224,86,107,.08));border-color:#E0566B!important}
+.r5{background:linear-gradient(135deg,rgba(46,196,182,.35),rgba(142,108,242,.25) 50%,rgba(247,201,72,.3));border-color:#2EC4B6!important}
+.item.r5,.slot.r5,.item-gross.r5{animation:quanten 3s linear infinite}
+@keyframes quanten{0%,100%{box-shadow:var(--schatten),0 0 0 2px rgba(46,196,182,.5)}50%{box-shadow:var(--schatten),0 0 10px 3px rgba(142,108,242,.55)}}
+.item.r4{box-shadow:var(--schatten),0 0 0 2px rgba(224,86,107,.3)}
+.werkbank .r4{--rf:#E0566B} .werkbank .r5{--rf:#2EC4B6}
+.rar-punkt{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px;border:0!important}
+.rar-punkt.r1{background:#4C8DF2} .rar-punkt.r2{background:#8E6CF2} .rar-punkt.r3{background:#F29E4C} .rar-punkt.r4{background:#E0566B} .rar-punkt.r5{background:linear-gradient(135deg,#2EC4B6,#8E6CF2)}
+@media (prefers-reduced-motion:reduce){.item.r5,.slot.r5,.item-gross.r5{animation:none}}
+#faehig-name{text-align:center;line-height:1.1}
+#faehig-name small,.tipp b small{font-family:var(--bb-font-mono);font-size:9px;letter-spacing:1px;text-transform:uppercase;opacity:.7;font-weight:700}
+.tipp b small{font-size:10px}
+
+/* ---------- Bauen: Hinweis nur über dem Schreibtisch, Info-Fenster weicht dem gewählten Feld aus ---------- */
+.bau-tipp{max-height:calc(var(--z,40px) * 2.7);overflow:hidden;padding:8px 12px;font-size:13px;line-height:1.4;border-radius:14px;box-shadow:var(--schatten-gross)}
+.bau-tipp b{display:block;font-size:14px;margin-bottom:1px}
+.bau-tipp b small{font-family:var(--bb-font-mono);font-size:11px;font-weight:700;opacity:.75;margin-left:4px}
+.bau-tipp .hinweis{font-size:12px}
+.blatt.oben{bottom:auto;top:8px}
+.blatt{max-height:calc(var(--z,40px) * 6.2);overflow-y:auto}
+@media (min-width:1000px){.blatt{max-height:none}}
+.geist{transition:transform .07s ease-out,filter .15s}
+.geist.rastet{filter:drop-shadow(0 3px 4px rgba(0,0,0,.25)) drop-shadow(0 0 6px rgba(63,185,132,.8))}
+@media (prefers-reduced-motion:reduce){.geist{transition:none}}

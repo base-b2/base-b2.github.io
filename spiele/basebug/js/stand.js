@@ -135,7 +135,7 @@ function neuesItem(r, slot) {
   const slots = Object.keys(SLOTS);
   const it = { id: SP.nid++, slot: slot || slots[Math.random() * slots.length | 0], r, lv: 1, inv: 0, set: zufallSet() };
   SP.items.push(it); stat('items');
-  if (r === 3) erfolg('legendaer');
+  if (r >= 3) erfolg('legendaer');
   return it;
 }
 function rollRar(bonus) { const x = Math.random();
@@ -152,7 +152,7 @@ function ausrBonus() {
 }
 /* Zusatzboni, Sets, Fusion */
 const angelegteItems = () => Object.values(SP.angelegt).map(itemById).filter(Boolean);
-const nebenBoni = (it) => NEBEN[it.slot].slice(0, it.r);
+const nebenBoni = (it) => ((NEBEN[it.slot] || {})[it.set] || []).slice(0, it.r);
 function aktivesSet() { const l = angelegteItems(); if (l.length < 4) return null; return l.every((i) => i.set === l[0].set) ? l[0].set : null; }
 function ausrBoni() { const b = {}, add = (k, w) => { b[k] = (b[k] || 0) + w; };
   for (const it of angelegteItems()) for (const n of nebenBoni(it)) add(n.k, n.w);
@@ -161,7 +161,7 @@ function ausrBoni() { const b = {}, add = (k, w) => { b[k] = (b[k] || 0) + w; };
 function bonusText(k, w) { const u = UPGRADES.find((x) => x.id === k);
   return (u ? u.z : k) + ' ' + (u && u.neg ? '-' : '+') + (Math.round(w * 100) / 100).toLocaleString('de-DE') + (u && u.e ? ' ' + u.e : ''); }
 function fusionsGruppen() { const m = {};
-  for (const it of SP.items) { if (it.r >= 3) continue; const k = it.slot + ':' + it.r; (m[k] = m[k] || []).push(it); }
+  for (const it of SP.items) { if (it.r >= RAR_MAX) continue; const k = it.slot + ':' + it.r; (m[k] = m[k] || []).push(it); }
   return Object.values(m).filter((l) => l.length >= FUSION_ANZAHL); }
 function fusioniere(gruppe, bevorzugt) {
   /* Verbraucht die drei schwächsten Teile (bevorzugtes Teil zuerst), Ergebnis: nächste Seltenheit, Stufe 1, 50 % der investierten Bits zurück */

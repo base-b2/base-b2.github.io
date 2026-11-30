@@ -3,7 +3,7 @@
 'use strict';
 const GP = { tinte: '#1C2E4A', bordeaux: '#6A1B2B', rot: '#E0566B', orange: '#F29E4C', gelb: '#F7C948', gruen: '#3FB984',
   tuerkis: '#2EC4B6', blau: '#4C8DF2', violett: '#8E6CF2', weiss: '#FFFFFF', grau: '#A9AEBB' };
-const RAR_FARBE = [GP.grau, GP.blau, GP.violett, GP.orange];
+const RAR_FARBE = [GP.grau, GP.blau, GP.violett, GP.orange, GP.rot, GP.tuerkis];
 const GEGNER_FARBE = { bug: GP.violett, kaefer: '#2F8F6B', motte: '#6C7A96', wurm: '#D9822B', virus: GP.rot, schild: '#1F9E92', mini: GP.violett,
   ente: GP.gelb, speicherleck: GP.rot, schleife: GP.blau, bluescreen: '#2D63C8', kernel: '#B3364A' };
 
@@ -31,6 +31,73 @@ const SVG_TEILE = {
   sym_xp: `<circle cx="32" cy="32" r="26" fill="${GP.gruen}" ${sw} stroke-width="4"/><path d="M20 34 L32 22 L44 34M20 46 L32 34 L44 46" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   sym_kaffee: `<path d="M12 22 H44 V44 a12 12 0 0 1 -12 12 H24 a12 12 0 0 1 -12 -12 Z" fill="#fff" ${sw} stroke-width="3.5"/><rect x="16" y="26" width="24" height="7" rx="3" fill="#8A5A3B"/><path d="M44 28 h4 a7 7 0 0 1 0 14 h-4" fill="none" ${sw} stroke-width="3.5"/>`,
 };
+/* Türme: fester Sockel (sitzt wie eine Platte auf dem Feld) und ein Kopf, der sich zum Ziel dreht.
+   Köpfe zeigen nach oben, Drehpunkt ist die Bildmitte (32/32). turm_x = Sockel + Kopf für Menüs und Leiste. */
+const TURM_FARBE = { pfeil: GP.blau, kanone: GP.orange, frost: GP.tuerkis, flak: GP.gruen, blitz: GP.violett, laser: GP.rot, mine: GP.gelb };
+const sockel = (f) => `<rect x="9" y="12" width="46" height="46" rx="13" fill="${T}" fill-opacity=".22"/><rect x="8" y="8" width="48" height="48" rx="13" fill="#EEF1F5" ${sw}/>` +
+  `<rect x="12.5" y="12.5" width="39" height="39" rx="10" fill="${f}" fill-opacity=".3"/>` + [[14, 14], [50, 14], [14, 50], [50, 50]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.7" fill="#A9AEBB"/>`).join('');
+const TURM_KOPF = {
+  pfeil: `<circle cx="32" cy="36" r="11" fill="${GP.blau}" ${sw}/><circle cx="28.5" cy="32.5" r="3" fill="#fff" fill-opacity=".45"/><path d="M13 29 Q32 13 51 29" fill="none" stroke="${T}" stroke-width="4.5" stroke-linecap="round"/>` +
+    `<path d="M14 29 L32 37 L50 29" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M32 41 V10" stroke="${T}" stroke-width="3.5" stroke-linecap="round"/><path d="M26.5 15 L32 8 L37.5 15" fill="none" stroke="${GP.rot}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+  kanone: `<rect x="26" y="6" width="12" height="26" rx="4" fill="${T}"/><rect x="24" y="4" width="16" height="7" rx="3" fill="${GP.rot}" ${sw} stroke-width="2.5"/><circle cx="32" cy="37" r="14" fill="${GP.orange}" ${sw}/><circle cx="27" cy="32" r="4" fill="#fff" fill-opacity=".45"/><circle cx="32" cy="37" r="5" fill="${T}" fill-opacity=".25"/>`,
+  frost: `<circle cx="32" cy="32" r="13" fill="${GP.tuerkis}" ${sw}/><g stroke="#fff" stroke-width="4.5" stroke-linecap="round"><path d="M32 13V51M15.5 22.5L48.5 41.5M48.5 22.5L15.5 41.5"/></g>` +
+    `<g stroke="${T}" stroke-width="1.8" stroke-linecap="round" fill="none"><path d="M28 15 L32 18.5 L36 15M28 49 L32 45.5 L36 49"/></g><circle cx="32" cy="32" r="5.5" fill="${GP.blau}" ${sw} stroke-width="2.2"/>`,
+  flak: `<rect x="21" y="6" width="8" height="25" rx="3" fill="${T}"/><rect x="35" y="6" width="8" height="25" rx="3" fill="${T}"/><rect x="20" y="5" width="10" height="5" rx="2" fill="${GP.gelb}"/><rect x="34" y="5" width="10" height="5" rx="2" fill="${GP.gelb}"/>` +
+    `<rect x="15" y="25" width="34" height="22" rx="10" fill="${GP.gruen}" ${sw}/><circle cx="25" cy="36" r="3" fill="#fff" fill-opacity=".6"/><circle cx="39" cy="36" r="3" fill="#fff" fill-opacity=".6"/>`,
+  blitz: `<circle cx="32" cy="32" r="15" fill="${GP.violett}" ${sw}/><circle cx="32" cy="32" r="10.5" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2"/><path d="M35.5 18 L25 34 H31 L28 46 L39.5 29 H33 Z" fill="${GP.gelb}" ${sw} stroke-width="2"/>`,
+  laser: `<circle cx="32" cy="37" r="13" fill="${GP.rot}" ${sw}/><rect x="29" y="3" width="6" height="12" rx="3" fill="${GP.gelb}" ${sw} stroke-width="2"/><path d="M32 10 L45 38 H19 Z" fill="#fff" ${sw}/><circle cx="32" cy="30" r="5.5" fill="${GP.rot}" ${sw} stroke-width="2.2"/>`,
+  mine: `<circle cx="32" cy="32" r="16" fill="${GP.gelb}" ${sw}/>` + [0, 120, 240].map((w) => `<path d="M32 32 L27 17 Q32 13 37 17 Z" fill="#fff" stroke="${T}" stroke-width="2" stroke-linejoin="round" transform="rotate(${w} 32 32)"/>`).join('') +
+    `<circle cx="32" cy="32" r="6" fill="${GP.orange}" ${sw} stroke-width="2.2"/><path d="M33 28 L30 33 H32.5 L31 36.5 L34.5 31.5 H32 Z" fill="#fff"/>`,
+};
+for (const a in TURM_KOPF) { SVG_TEILE['sockel_' + a] = sockel(TURM_FARBE[a]); SVG_TEILE['kopf_' + a] = TURM_KOPF[a]; SVG_TEILE['turm_' + a] = sockel(TURM_FARBE[a]) + TURM_KOPF[a]; }
+/* Ausrüstung je Platz und Set: Büro hell und schlicht, Gaming schwarz mit RGB, Server dunkelblau mit Türkis-LEDs, Retro beige-braun */
+const SETF = {
+  buero: { k: '#EEF1F5', t: '#C8CFDA', a: GP.blau },
+  gaming: { k: '#262A33', t: '#454C5A', a: GP.rot },
+  server: { k: '#2E4468', t: '#4C6890', a: GP.tuerkis },
+  retro: { k: '#EADFC4', t: '#A8845A', a: GP.orange },
+};
+const rgb = (x, y, w, h) => [GP.rot, GP.gelb, GP.gruen, GP.blau].map((f, i) => `<rect x="${x + i * w / 4}" y="${y}" width="${w / 4 + 0.3}" height="${h}" fill="${f}"/>`).join('');
+const ITEM_SVG = {
+  tastatur: (s, p) => {
+    let k = s === 'retro' ? `<path d="M32 15 C30 8 38 8 36 3" fill="none" stroke="${T}" stroke-width="2.5" stroke-linecap="round"/>` : '';
+    k += `<rect x="4" y="${s === 'retro' ? 14 : 17}" width="56" height="${s === 'retro' ? 38 : 33}" rx="8" fill="${p.k}" ${sw}/>`;
+    if (s === 'gaming') k += `<clipPath id="kb-g"><rect x="6" y="46" width="52" height="3" rx="1.5"/></clipPath><g clip-path="url(#kb-g)">${rgb(6, 46, 52, 3)}</g>`;
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 7; i++) {
+      let f = p.t; if (s === 'gaming' && ((r === 0 && i === 1) || (r === 1 && i <= 2))) f = p.a; if (s === 'buero' && r === 1 && i === 6) f = p.a; if (s === 'retro' && r === 2 && i === 0) f = p.a;
+      k += `<rect x="${9 + i * 6.8}" y="${22 + r * 6.6}" width="5.2" height="5" rx="1.5" fill="${f}"/>`; }
+    k += `<rect x="18" y="${s === 'gaming' ? 41 : 42}" width="28" height="4" rx="2" fill="${s === 'retro' ? p.t : p.t}"/>`;
+    if (s === 'server') k += `<rect x="42" y="10" width="15" height="7" rx="2" fill="${T}"/><circle cx="46" cy="13.5" r="1.4" fill="${p.a}"/><circle cx="50.5" cy="13.5" r="1.4" fill="${p.a}"/><circle cx="8" cy="46" r="1.3" fill="${p.t}"/><circle cx="56" cy="46" r="1.3" fill="${p.t}"/>`;
+    return k; },
+  maus: (s, p) => {
+    if (s === 'gaming') return `<path d="M20 12 L32 6 L44 12 L48 40 L41 58 H23 L16 40 Z" fill="${p.k}" ${sw}/><path d="M32 7 V26 M18 26 H46" stroke="${p.t}" stroke-width="2"/><rect x="29.5" y="12" width="5" height="10" rx="2.5" fill="${p.a}"/>` +
+      `<clipPath id="ms-g"><path d="M19 44 L23 56 H41 L45 44 Z"/></clipPath><g clip-path="url(#ms-g)">${rgb(19, 44, 26, 3.5)}</g><rect x="14" y="28" width="3" height="5" rx="1" fill="${p.a}"/><rect x="14" y="34" width="3" height="5" rx="1" fill="${p.a}"/>`;
+    if (s === 'retro') return `<path d="M32 14 C32 6 44 8 44 2" fill="none" stroke="${T}" stroke-width="2.5" stroke-linecap="round"/><rect x="14" y="14" width="36" height="44" rx="11" fill="${p.k}" ${sw}/>` +
+      `<rect x="18" y="18" width="12.5" height="14" rx="4" fill="${p.t}"/><rect x="33.5" y="18" width="12.5" height="14" rx="4" fill="${p.t}"/><circle cx="32" cy="46" r="4" fill="${p.a}"/>`;
+    const brt = s === 'server' ? 26 : 30, x = 32 - brt / 2;
+    return `<rect x="${x}" y="6" width="${brt}" height="52" rx="${brt / 2}" fill="${p.k}" ${sw}/><path d="M32 6V25M${x} 25H${x + brt}" stroke="${s === 'buero' ? T : p.t}" stroke-width="${s === 'buero' ? 2.5 : 2}"/>` +
+      `<rect x="29" y="11" width="6" height="10" rx="3" fill="${p.a}"/>` + (s === 'server' ? `<path d="M25 47 H39" stroke="${p.a}" stroke-width="3" stroke-linecap="round"/>` : `<path d="M25 46 H39" stroke="${p.t}" stroke-width="3" stroke-linecap="round"/>`); },
+  kopfhoerer: (s, p) => {
+    if (s === 'retro') return `<path d="M13 38 V30 a19 19 0 0 1 38 0 V38" fill="none" stroke="${GP.grau}" stroke-width="3" stroke-linecap="round"/><path d="M13 38 V30 a19 19 0 0 1 38 0 V38" fill="none" stroke="${T}" stroke-width="1" stroke-linecap="round" stroke-opacity=".5"/>` +
+      `<circle cx="14" cy="44" r="11" fill="${p.a}" ${sw}/><circle cx="50" cy="44" r="11" fill="${p.a}" ${sw}/><circle cx="14" cy="44" r="4" fill="${p.t}"/><circle cx="50" cy="44" r="4" fill="${p.t}"/>`;
+    const gr = s === 'gaming' ? 17 : 15, band = s === 'buero' ? p.t : p.k;
+    let k = `<path d="M12 40 V32 a20 20 0 0 1 40 0 V40" fill="none" stroke="${s === 'buero' ? T : band}" stroke-width="5" stroke-linecap="round"/>` +
+      `<rect x="${14.5 - gr / 2}" y="31" width="${gr}" height="26" rx="${gr / 2}" fill="${p.k}" ${sw}/><rect x="${49.5 - gr / 2}" y="31" width="${gr}" height="26" rx="${gr / 2}" fill="${p.k}" ${sw}/>`;
+    if (s === 'gaming') k += `<rect x="9" y="37" width="11" height="14" rx="5.5" fill="none" stroke="${p.a}" stroke-width="2"/><rect x="44" y="37" width="11" height="14" rx="5.5" fill="none" stroke="${GP.blau}" stroke-width="2"/><path d="M16 54 Q22 60 30 58" fill="none" stroke="${T}" stroke-width="2.5" stroke-linecap="round"/><circle cx="31" cy="58" r="2.5" fill="${p.a}"/>`;
+    if (s === 'buero') k += `<path d="M14 54 Q18 61 28 59" fill="none" stroke="${T}" stroke-width="2.5" stroke-linecap="round"/><circle cx="29.5" cy="58.5" r="3" fill="${p.a}"/><circle cx="14.5" cy="44" r="3" fill="${p.t}"/><circle cx="49.5" cy="44" r="3" fill="${p.t}"/>`;
+    if (s === 'server') k += `<path d="M14.5 37 V51 M49.5 37 V51" stroke="${p.a}" stroke-width="3" stroke-linecap="round"/>`;
+    return k; },
+  netzteil: (s, p) => {
+    if (s === 'buero') return `<path d="M58 32 C62 40 54 48 60 56" fill="none" stroke="${T}" stroke-width="2.5" stroke-linecap="round"/><rect x="3" y="22" width="54" height="20" rx="6" fill="${p.k}" ${sw}/>` +
+      [12, 26, 40].map((x) => `<circle cx="${x}" cy="32" r="5.5" fill="${p.t}"/><circle cx="${x - 2}" cy="32" r="1.1" fill="${T}"/><circle cx="${x + 2}" cy="32" r="1.1" fill="${T}"/>`).join('') + `<rect x="49" y="28" width="5" height="8" rx="1.5" fill="${GP.rot}"/>`;
+    if (s === 'gaming') return `<rect x="8" y="12" width="48" height="42" rx="8" fill="${p.k}" ${sw}/><clipPath id="nt-g"><circle cx="32" cy="33" r="16"/></clipPath><circle cx="32" cy="33" r="16" fill="none" stroke="${p.a}" stroke-width="3"/>` +
+      `<g clip-path="url(#nt-g)"><circle cx="32" cy="33" r="13" fill="${p.t}"/></g>` + [0, 72, 144, 216, 288].map((w) => `<path d="M32 33 L32 22 Q38 24 36 30 Z" fill="${p.k}" transform="rotate(${w} 32 33)"/>`).join('') + `<circle cx="32" cy="33" r="3.5" fill="${p.a}"/>`;
+    if (s === 'server') return `<rect x="15" y="5" width="34" height="54" rx="6" fill="${p.k}" ${sw}/><rect x="20" y="10" width="24" height="10" rx="2" fill="${T}"/><path d="M23 15 H34" stroke="${p.a}" stroke-width="2.5" stroke-linecap="round"/>` +
+      [26, 32, 38, 44].map((y) => `<path d="M21 ${y} H43" stroke="${p.t}" stroke-width="2.2" stroke-linecap="round"/>`).join('') + `<circle cx="24" cy="52" r="2" fill="${p.a}"/><circle cx="30" cy="52" r="2" fill="${GP.gruen}"/>`;
+    return `<rect x="26" y="5" width="12" height="8" rx="2" fill="${GP.grau}" ${sw} stroke-width="2"/><rect x="14" y="11" width="36" height="48" rx="7" fill="${T}" ${sw}/><path d="M14 30 V18 a7 7 0 0 1 7 -7 H43 a7 7 0 0 1 7 7 V30 Z" fill="${p.a}"/>` +
+      `<path d="M32 16 V26 M27 21 H37" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M27 45 H37" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`; },
+};
+for (const sl in ITEM_SVG) for (const s in SETF) SVG_TEILE['item_' + sl + '_' + s] = ITEM_SVG[sl](s, SETF[s]);
 /* Helden: kleine Roboter mit Bildschirm-Gesicht, je mit eigenem Merkmal. zu = Augen zu (Blinzeln). */
 const HG = '#7FE3FF'; /* Leuchtfarbe der Gesichter */
 const heldBeine = (x1, x2, y = 49, f = T) => `<rect x="${x1}" y="${y}" width="7" height="9" rx="3" fill="${f}"/><rect x="${x2}" y="${y}" width="7" height="9" rx="3" fill="${f}"/>`;
