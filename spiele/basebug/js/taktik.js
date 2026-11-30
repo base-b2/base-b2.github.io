@@ -33,10 +33,11 @@ let zauberAlt = '';
 function zauberLeiste() { if (!S) return; const l = $('zauberleiste');
   const k = S.zauber.map((id) => id + ':' + Math.ceil(S.zcd[id] || 0) + ':' + (S.strom >= ZAUBER[id].strom ? 1 : 0)).join('|') + S.ende + (S.zielZauber || '');
   if (k === zauberAlt) return; zauberAlt = k;
-  /* kommt die Leiste neu dazu (oder verschwindet), das Spielfeld neu vermessen, damit nichts überlappt */
-  if (l.hidden !== !S.zauber.length) { l.hidden = !S.zauber.length; setTimeout(groesse, 0); }
+  /* die Leiste ist immer da (auch ohne Zauber), freie Plätze zeigen „+ Zauber“ */
+  if (l.hidden) { l.hidden = false; setTimeout(groesse, 0); }
   l.innerHTML = S.zauber.map((id) => { const z = ZAUBER[id], cd = S.zcd[id] || 0, bereit = cd <= 0 && S.strom >= z.strom, zielt = S.zielZauber === id;
-    return `<button class="zauber${bereit ? ' bereit' : ''}${zielt ? ' zielt' : ''}" data-z="${id}" title="${z.n}: ${z.t}" aria-pressed="${zielt}" aria-label="Zauber ${z.n}, ${z.strom} Strom" ${bereit || zielt ? '' : 'disabled'}>${zauberSvg(id)}<span>${zielt ? 'Ziel tippen' : z.n}</span><i class="z-kosten">${svg('sym_strom', 11)}${z.strom}</i>${cd > 0 ? `<i class="z-cd">${Math.ceil(cd)}</i>` : ''}</button>`; }).join('');
+    return `<button class="zauber${bereit ? ' bereit' : ''}${zielt ? ' zielt' : ''}" data-z="${id}" title="${z.n}: ${z.t}" aria-pressed="${zielt}" aria-label="Zauber ${z.n}, ${z.strom} Strom" ${bereit || zielt ? '' : 'disabled'}>${zauberSvg(id)}<span>${zielt ? 'Ziel tippen' : z.n}</span><i class="z-kosten">${svg('sym_strom', 11)}${z.strom}</i>${cd > 0 ? `<i class="z-cd">${Math.ceil(cd)}</i>` : ''}</button>`; }).join('') +
+    Array.from({ length: Math.max(0, ZIEHEN.maxZauber - S.zauber.length) }, () => '<button class="zauber leer" disabled title="Freier Platz: Zauber kommen als Aufstiegskarten"><span class="plus">+</span><span>Zauber</span></button>').join('');
   for (const b of l.querySelectorAll('[data-z]')) b.onclick = () => zauberWaehlen(b.dataset.z); }
 /* vorderster Bug (am weitesten unten) */
 const vordersterBug = () => S.bugs.filter((b) => b.hp > 0 && !b.unten && !b.tarn && b.id !== 'ente').sort((a, c) => c.y - a.y)[0];

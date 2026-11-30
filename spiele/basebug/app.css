@@ -806,3 +806,41 @@ h2{font-size:26px;letter-spacing:-.01em}
 /* Wellenvorschau hält ihre Höhe, damit das Spielfeld nicht springt */
 .welle-vorschau:empty{display:flex;visibility:hidden}
 .hud-oben .welle-vorschau{height:26px;overflow:hidden;flex-wrap:nowrap}
+/* Einstellungen: aufklappbare Infos */
+.infos{margin:8px 0;border:1px solid var(--rand);border-radius:14px;background:var(--flaeche2);text-align:left}
+.infos summary{cursor:pointer;padding:10px 14px;font-weight:700}
+.infos .werte{margin:0;background:transparent}
+.infos .werte td{font-family:var(--bb-font-text);font-size:13px}
+
+/* ---------- Aufstiegskarten: einheitliche Größe, Farbe nach Kartenart ---------- */
+#ov-wahl .karte{width:min(440px,100%)}
+.wahl{gap:10px}
+.wahl .karte-wahl{--kf:#4C8DF2;position:relative;display:flex;align-items:stretch;gap:12px;height:124px;width:100%;padding:12px 14px 10px 18px;border-radius:18px;border:2px solid color-mix(in srgb,var(--kf) 45%,var(--bb-linie));background:linear-gradient(115deg,color-mix(in srgb,var(--kf) 16%,var(--bb-flaeche)),var(--bb-flaeche) 60%);box-shadow:var(--schatten);overflow:hidden;transition:transform .12s,box-shadow .12s}
+.wahl .karte-wahl::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--kf)}
+.wahl .karte-wahl:hover{transform:translateY(-2px);box-shadow:var(--schatten),0 0 0 3px color-mix(in srgb,var(--kf) 35%,transparent)}
+.wahl .karte-wahl:active{transform:scale(.98)}
+.wahl .karte-bild{align-self:center;width:56px;height:56px;border-radius:16px;background:color-mix(in srgb,var(--kf) 18%,var(--bb-flaeche));border:0;color:var(--kf)}
+.wahl .karte-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.karte-kopf{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.kt-name{font-family:var(--bb-font-mono);font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--kf)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kt-rar{flex:none;display:inline-flex!important;align-items:center;gap:3px;font-family:var(--bb-font-mono);font-size:10px!important;font-weight:700;border-radius:999px;padding:1px 7px 1px 4px;border:1px solid var(--rand);background:var(--bb-flaeche)!important;color:var(--bb-text)!important}
+.wahl .kt-titel{font-size:16px;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wahl .kt-text{font-size:13px!important;line-height:1.35!important;display:-webkit-box!important;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;flex:1}
+.wahl .karte-wahl .stapel{margin-top:auto;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kt-turm{--kf:#4C8DF2} .kt-neuturm{--kf:#2A9D5C} .kt-zauber{--kf:#8E6CF2} .kt-held{--kf:#E0566B}
+.kt-firewall{--kf:#F29E4C} .kt-strom{--kf:#D9A400} .kt-xp{--kf:#1FA99C} .kt-evo{--kf:#F29E4C}
+.wahl .karte-wahl.evo{background:linear-gradient(115deg,rgba(247,201,72,.35),rgba(242,158,76,.15) 60%,var(--bb-flaeche));border-color:#F29E4C}
+/* Seltenheit: Legendär und Episch etwas auffälliger */
+.wahl .karte-wahl.s2 .kt-rar{border-color:#8E6CF2}
+.wahl .karte-wahl.s3 .kt-rar{border-color:#F29E4C;background:#FFF3DE!important}
+:root[data-theme="dunkel"] .wahl .karte-wahl.s3 .kt-rar{background:#3B3631!important}
+/* ältere Seltenheits-Farben der Karten überschreiben: Farbe kommt jetzt von der Kartenart */
+.wahl .karte-wahl.s0,.wahl .karte-wahl.s1,.wahl .karte-wahl.s2,.wahl .karte-wahl.s3{border:2px solid color-mix(in srgb,var(--kf) 45%,var(--bb-linie));background:linear-gradient(115deg,color-mix(in srgb,var(--kf) 16%,var(--bb-flaeche)),var(--bb-flaeche) 60%)}
+.wahl .karte-wahl.evo.s3{background:linear-gradient(115deg,rgba(247,201,72,.35),rgba(242,158,76,.15) 60%,var(--bb-flaeche));border-color:#F29E4C}
+.wahl .karte-wahl .karte-kopf{display:flex!important}
+.zauber.leer{background:rgba(255,255,255,.4);border:2px dashed rgba(28,46,74,.25);justify-content:center;color:rgba(28,46,74,.55)}
+.zauber.leer .plus{flex:none;font-size:18px;font-weight:700}
+.zauber.leer span{flex:none}
+/* Kartenfarben mit genug Gewicht, damit sie die Grundfarbe überschreiben */
+.wahl .karte-wahl.kt-turm{--kf:#4C8DF2} .wahl .karte-wahl.kt-neuturm{--kf:#2A9D5C} .wahl .karte-wahl.kt-zauber{--kf:#8E6CF2} .wahl .karte-wahl.kt-held{--kf:#E0566B}
+.wahl .karte-wahl.kt-firewall{--kf:#F29E4C} .wahl .karte-wahl.kt-strom{--kf:#D9A400} .wahl .karte-wahl.kt-xp{--kf:#1FA99C} .wahl .karte-wahl.kt-evo{--kf:#F29E4C}

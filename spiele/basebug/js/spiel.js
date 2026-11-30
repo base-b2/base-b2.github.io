@@ -256,9 +256,16 @@ function rollSelten() { const sum = SELTEN.reduce((a, s) => a + s.w, 0) ; let x 
 const KARTEN_MAX = 3;
 /* Angebot beim Aufstieg: höchstens drei Karten. Turmstufen nur für freigeschaltete Türme,
    Evolution erst ab Stufe 5 und nur bei epischem oder legendärem Zug. */
+/* Kategorie einer Karte: turm (Stufe, neuer Turm, Evolution, Turm-Extra), zauber oder die Gruppe aus FUER */
+const kartenKat = (p) => (p.neu || p.stufe || p.evo || p.turm ? 'turm' : p.zauber ? 'zauber' : FUER[p.key] || 'sonst');
+/* Optimiertes Angebot (bleibt zufällig, aber ausgewogen):
+   Platz 1 = Turm-Karte (solange erst 1 Turmart gezogen ist: ein neuer Turm), Platz 2 = Taktik (Zauber oder allgemeine Verbesserung),
+   Platz 3 = frei. Keine zwei Karten derselben Gruppe (außer Türme), Karten vom letzten Angebot kommen seltener. */
 function angebote() {
-  const gebaut = new Set([...S.tuerme.values()].map((t) => t.a)), out = [], ids = new Set();
+  const gebaut = new Set([...S.tuerme.values()].map((t) => t.a)), out = [], ids = new Set(), kats = new Set(), letzte = S.letzteKarten || new Set();
+  const plaetze = ['turm', 'taktik', 'frei'];
   for (let g2 = 0; out.length < KARTEN_MAX && g2 < 200; g2++) {
+    const platz = plaetze[out.length] || 'frei';
     const r = rollSelten(), pool = [];
     for (const u of UPGRADES) if (u.pool !== false && r >= (u.minR || 0) && !(u.max && B(u.id) >= u.max) && !(u.id === 'heal' && S.hp >= S.hpMax * 0.9)) pool.push({ ...u, key: u.id, w: 1 });
     for (const a in TUERME) { if (!turmErlaubt(a)) continue; const tn = TUERME[a].n, lv = tlv(a), da = gebaut.has(a);
@@ -271,16 +278,26 @@ function angebote() {
       pool.push({ n: 'Neuer Turm: ' + TUERME[a].n, z: TUERME[a].info + ' ' + kosten(a) + ' Strom.', key: 'neu_' + a, turm: a, neu: true, fest: 1, w: ZIEHEN.neuTurmGewicht / Math.max(1, S.pool.length) });
     if (S.zauber && S.zauber.length < ZIEHEN.maxZauber) for (const id in ZAUBER) if (!S.zauber.includes(id))
       pool.push({ n: 'Zauber: ' + ZAUBER[id].n, z: ZAUBER[id].t + ' ' + ZAUBER[id].strom + ' Strom, ' + ZAUBER[id].cd + ' s Abklingzeit.', key: 'z_' + id, zauber: id, fest: 1, w: ZIEHEN.zauberGewicht / (1 + S.zauber.length) });
-    const frei = pool.filter((p) => !ids.has(p.key) && (p.fest != null || p.v[r] > 0)); if (!frei.length) continue;
-    let sum = frei.reduce((s, p) => s + p.w, 0), x = Math.random() * sum, c = frei[0];
-    for (const p of frei) { x -= p.w; if (x < 0) { c = p; break; } }
-    ids.add(c.key); out.push({ ...c, r: c.fest != null ? c.fest : r, wert: c.fest != null ? 0 : c.v[r] });
+    let frei = pool.filter((p) => !ids.has(p.key) && (p.fest != null || p.v[r] > 0) && (kartenKat(p) === 'turm' || !kats.has(kartenKat(p))));
+    /* Platz-Regeln; findet sich nichts Passendes (nach einigen Versuchen), gilt der Platz als frei */
+    const streng = g2 < 60;
+    if (streng && platz === 'turm') { const t = frei.filter((p) => kartenKat(p) === 'turm'), neu = t.filter((p) => p.neu);
+      frei = S.pool && S.pool.length < 2 && neu.length ? neu : t; }
+    if (streng && platz === 'taktik') frei = frei.filter((p) => kartenKat(p) !== 'turm');
+    if (!frei.length) continue;
+    const gew = (p) => p.w * (letzte.has(p.key) ? 0.35 : 1);
+    let sum = frei.reduce((s, p) => s + gew(p), 0), x = Math.random() * sum, c = frei[0];
+    for (const p of frei) { x -= gew(p); if (x < 0) { c = p; break; } }
+    ids.add(c.key); kats.add(kartenKat(c)); out.push({ ...c, r: c.fest != null ? c.fest : r, wert: c.fest != null ? 0 : c.v[r] });
   }
-  return out;
+  /* gemischt anzeigen, damit die Turm-Karte nicht immer oben steht */
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [out[i], out[j]] = [out[j], out[i]]; }
+  S.letzteKarten = ids; return out;
 }
 const fz = (v, e, neg) => (neg ? '-' : '+') + (Math.round(v * 100) / 100).toLocaleString('de-DE') + (e ? ' ' + e : '');
 /* Bild auf der Karte: für welche Einheit gilt die Verbesserung? */
 function kartenBild(k) {
+  if (k.zauber) return zauberSvg(k.zauber, 34);
   if (k.turm) return k.evo ? `<span class="evo-bild">${svg('turm_' + k.turm, 40)}</span>` : svg('turm_' + k.turm, 40);
   const f = FUER[k.key] || '';
   if (f === 'HELD') return svg('held_' + S.held.id, 40);
@@ -299,14 +316,18 @@ function aufstiegZeigen(neuZiehen) {
   $('wahl-et').textContent = 'AUFSTIEG | STUFE ' + (S.stufe - S.aufstiege + 1) + (S.aufstiege > 1 ? ' | NOCH ' + (S.aufstiege - 1) + ' DANACH' : '');
   $('wahl-h').textContent = 'Verbesserung wählen';
   for (const k of S.angebot) {
-    const vor = B(k.key), n = S.zahl[k.key] || 0, b = document.createElement('button'); b.className = 'karte-wahl s' + k.r + (k.evo ? ' evo' : '');
+    /* Kartenart bestimmt die Farbe, die Seltenheit steht als Abzeichen oben rechts */
+    const f = FUER[k.key] || '', typ = k.evo ? ['evo', 'Evolution'] : k.neu ? ['neuturm', 'Neuer Turm'] : k.zauber ? ['zauber', 'Zauber'] : k.stufe ? ['turm', 'Turmstufe']
+      : k.turm || /TÜRME/.test(f) ? ['turm', k.turm ? TUERME[k.turm].n : 'Alle Türme'] : f === 'HELD' ? ['held', 'Held'] : f === 'FIREWALL' ? ['firewall', 'Firewall'] : f === 'ERFAHRUNG' ? ['xp', 'Erfahrung'] : ['strom', 'Strom'];
+    const vor = B(k.key), n = S.zahl[k.key] || 0, b = document.createElement('button'); b.className = 'karte-wahl kt-' + typ[0] + ' s' + k.r + (k.evo ? ' evo' : '');
     const anzahl = [...S.tuerme.values()].filter((t) => t.a === k.turm).length;
     const wertZeile = k.stufe ? `<span class="alt">Stufe ${k.stufe - 1}</span> -> <b class="neu">Stufe ${k.stufe}</b>: ${k.z}`
-      : k.evo ? k.z : k.einmal ? k.z + ': ' + fz(k.wert, k.e) :
+      : k.evo || k.neu || k.zauber ? k.z : k.einmal ? k.z + ': ' + fz(k.wert, k.e) :
       `${k.z}: ${vor ? '<span class="alt">' + fz(vor, k.e, k.neg) + '</span>' : '0'} -> <b class="neu">${fz(vor + k.wert, k.e, k.neg)}</b>`;
     const fuer = k.evo ? 'EVOLUTION' : k.turm ? TUERME[k.turm].n.toUpperCase() : FUER[k.key] || '';
     const hinweis = k.stufe || k.evo ? `<span class="stapel">${anzahl ? 'Gilt für ' + (anzahl > 1 ? 'alle ' + anzahl + ' gebauten' : 'den gebauten') + ' und alle neuen' : 'Noch keiner gebaut | gilt für alle neuen'}</span>` : n ? `<span class="stapel">${n}x gewählt</span>` : '';
-    b.innerHTML = `<span class="karte-bild">${kartenBild(k)}</span><span class="karte-text"><span class="seltenheit">${SELTEN[k.r].n}${fuer ? ' | ' + fuer : ''}</span><b>${k.n}</b><span>${wertZeile}</span>${hinweis}</span>`;
+    b.innerHTML = `<span class="karte-bild">${kartenBild(k)}</span><span class="karte-text"><span class="karte-kopf"><span class="kt-name">${typ[1]}${fuer && !k.evo && fuer !== typ[1].toUpperCase() && k.stufe ? ' | ' + TUERME[k.turm].n : ''}</span><span class="kt-rar r${k.r}">${rarSym(k.r, 11)}${SELTEN[k.r].n}</span></span>` +
+      `<b class="kt-titel">${k.n}</b><span class="kt-text">${wertZeile}</span>${hinweis || '<span class="stapel">&nbsp;</span>'}</span>`;
     b.onclick = () => { waehle(k); S.aufstiege--; S.angebot = null; ton('klick'); boniZeigen();
       if (S.aufstiege > 0) aufstiegZeigen(); else $('ov-wahl').hidden = true; anzeige(); };
     w.appendChild(b);

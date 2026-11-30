@@ -398,7 +398,7 @@ $('meldung-ok').onclick = () => { $('ov-meldung').hidden = true; if (!S && SP.bi
 function einstellungen() {
   const dunkel = document.documentElement.getAttribute('data-theme') === 'dunkel';
   $('opt-ton').setAttribute('aria-checked', SP.opt.ton); $('opt-vib').setAttribute('aria-checked', SP.opt.vib); $('opt-zahlen').setAttribute('aria-checked', SP.opt.zahlen !== false); $('opt-dunkel').setAttribute('aria-checked', dunkel);
-  $('opt-meldung').textContent = ''; $('ov-opt').hidden = false;
+  $('opt-meldung').textContent = ''; infosZeigen(); $('ov-opt').hidden = false;
 }
 $('einst').onclick = einstellungen;
 $('opt-ton').onclick = () => { SP.opt.ton = !SP.opt.ton; ton('klick'); speichern(); einstellungen(); };
@@ -641,3 +641,19 @@ function shopVorschau(wert) { eventPruefen(); const [id, sl] = wert.split(':'), 
 
 /* Start: erst ganz am Ende, wenn alle Funktionen und Konstanten dieser Datei bereitstehen */
 farben(); menueZeigen(); requestAnimationFrame(schleife);
+
+/* Einstellungen -> Infos: Version und nützliche Angaben zum Spielstand */
+function infosZeigen() {
+  let groesse = 0; try { groesse = (localStorage.getItem(SPEICHER) || '').length; } catch (e) {}
+  const zeit = SP.stat.zeit || 0, offline = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+  const zeilen = [
+    ['Version', 'v' + SPIEL_VERSION + ' <span class="leer">(Stand ' + SPIEL_STAND + ')</span>'],
+    ['Spielerstufe', SP.konto.st + ' | ' + rang(SP.konto.st)],
+    ['Fortschritt', 'Level ' + Math.min(SP.frei, MAXLV) + ' von ' + MAXLV + ' | ' + statWert('sterne') + ' Sterne'],
+    ['Spielzeit', Math.floor(zeit / 3600) + ' h ' + Math.floor(zeit % 3600 / 60) + ' min'],
+    ['Ausrüstung', SP.items.length + ' Teile | ' + Object.keys(SP.helden).length + ' von ' + Object.keys(HELDEN).length + ' Helden'],
+    ['Spielstand', (groesse / 1024).toFixed(1).replace('.', ',') + ' KB, nur auf diesem Gerät'],
+    ['Offline spielbar', offline ? 'Ja' : 'Noch nicht (beim nächsten Start)'],
+    ['Tempo im Test', TEMPO_STUFEN.map((t) => t + 'x').join(', ')],
+  ];
+  $('opt-infos').innerHTML = zeilen.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join(''); }

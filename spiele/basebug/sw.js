@@ -1,5 +1,5 @@
 /* BaseBug | Service Worker: Netz zuerst, ohne Netz die gespeicherte Kopie (wie BaseDays). */
-const VERSION = 'basebug-v27';
+const VERSION = 'basebug-v28';
 const DATEIEN = ['./', './index.html', './manifest.webmanifest', './app.css', './js/daten.js', './js/grafik.js', './js/karten.js', './js/stand.js', './js/ton.js', './js/spiel.js', './js/kampf.js', './js/taktik.js', './js/zeichnen.js', './js/menue.js', '/assets/css/tokens.css',
   '/assets/fonts/lexend.woff', '/assets/fonts/jetbrains-mono.woff', '/favicon.ico', '/favicon.svg', '/favicon-192.png', '/favicon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil((async () => {
