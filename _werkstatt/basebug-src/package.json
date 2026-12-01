@@ -1,0 +1,19 @@
+{
+  "name": "basebug",
+  "private": true,
+  "version": "0.30.0",
+  "description": "BaseBug von Base B: Quelltext, Tests und Build (Ausgabe nach spiele/basebug/)",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:browser": "echo Browser-Tests: _werkstatt/basebug-src/tests/index.html ueber einen lokalen Server oeffnen",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run test && vite build"
+  },
+  "devDependencies": {
+    "jsdom": "25.0.1",
+    "typescript": "5.6.3",
+    "vite": "5.4.11",
+    "vitest": "2.1.8"
+  }
+}

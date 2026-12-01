@@ -1,6 +1,6 @@
 /* BaseBug | Menü: Ausrüstung, Helden, Spielen, Aufgaben, Archiv, Einstellungen. */
 'use strict';
-let gewLv = Math.min(SP.frei, MAXLV), tab = 'spielen', unter = { aufgaben: 'taeglich', archiv: 'helden' }, zeigeHeld = null;
+let gewLv = Math.min(SP.frei, MAXLV), tab = 'spielen', unter = { aufgaben: '', archiv: 'wiki' }, zeigeHeld = null;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const zahl = (n) => Math.round(n).toLocaleString('de-DE');
 const fmt = (n, d = 1) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('de-DE');
@@ -22,14 +22,20 @@ const balken = (a, z) => `<div class="balken"><i style="width:${Math.min(100, a 
 const seg = (id, opts) => `<div class="segment" role="tablist">${opts.map(([k, n]) => `<button role="tab" data-seg="${id}:${k}" aria-selected="${unter[id] === k}">${n}</button>`).join('')}</div>`;
 
 function menueZeigen() {
+  if (typeof geistAufraeumen === 'function') geistAufraeumen();
+  /* laufen gerade Upcycles, nicht dazwischen neu zeichnen (sonst hängende oder doppelte Karten); werkbankNeu() holt es nach */
+  if (!fusIntern && (fusAktiv || fusLaeuft) && !$('menue').hidden && tab === 'ausruestung') { kontoZeigen(); return; }
   $('menue').hidden = false; $('spiel').hidden = true;
+  /* Menü in den Farben der Welt, in der man gerade spielt (Kapitel des gewählten Levels) */
+  const welt = WELTEN[Math.min(2, Math.floor((Math.min(gewLv, MAXLV) - 1) / 10))];
+  const m = $('menue').style; m.setProperty('--m-boden', welt.boden); m.setProperty('--m-boden2', welt.boden2); m.setProperty('--m-fuge', welt.fuge); m.setProperty('--m-pfad', welt.pfad);
   const inh = $('inhalt');
   try {
     tagPruefen(); erfolgePruefen(); kontoZeigen(); datenZeigen();
     if (!bitsAnim) { $('m-bits').textContent = zahl(SP.bits); bitsAnz = SP.bits; }
     for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
-    const n = offeneBelohnungen(); $('punkt-aufgaben').hidden = !n;
-    inh.innerHTML = ({ spielen: tabSpielen, helden: tabHelden, ausruestung: tabAusruestung, aufgaben: tabAufgaben, archiv: tabArchiv })[tab]();
+    const n = offeneBelohnungen(); $('punkt-aufgaben').hidden = !(n || hubPunkte()); $('punkt-store').hidden = !storePunkt();
+    inh.innerHTML = ({ spielen: tabSpielen, helden: tabHelden, ausruestung: tabAusruestung, aufgaben: tabAufgaben, archiv: tabArchiv, store: tabStore })[tab]();
     malen(inh); meldungZeigen();
   } catch (e) {
     /* Notfall-Ansicht: nie einen leeren Bildschirm zeigen */
@@ -41,6 +47,7 @@ function menueZeigen() {
   }
   for (const b of inh.querySelectorAll('[data-seg]')) b.onclick = () => { const [i, k] = b.dataset.seg.split(':'); unter[i] = k; ton('klick'); menueZeigen(); };
   for (const b of inh.querySelectorAll('[data-akt]')) b.onclick = () => { ton('klick'); AKTION[b.dataset.akt](b.dataset.wert, b); };
+  extrasBinden(inh);
   speichern();
 }
 function erfolgePruefen() {
@@ -70,14 +77,12 @@ function tabSpielen() {
   ${kisteHtml()}
   <button class="knopf" data-akt="spielen">Spielen${datenKostenHtml()}</button>${(() => { const n = naechsteFreischaltung(); return n ? `<p class="leer" style="text-align:center">Nächste Freischaltung bei Spielerstufe ${n.st}: ${n.t}</p>` : ''; })()}
   ${herausfHtml()}
-  ${eventHtml()}
-  ${extrasHtml()}
   <div class="etikett" style="margin-top:24px">HÄRTETESTS | 20 WELLEN, 4 BOSSE</div><div class="liste">`;
   const kk = kampfkraft();
   for (let i = 0; i < 3; i++) {
-    const frei = SP.frei > (i + 1) * 10 || SP.sterne[(i + 1) * 10], done = SP.herausf[i];
+    const stufeOk = istFrei('haertetests'), frei = stufeOk && (SP.frei > (i + 1) * 10 || SP.sterne[(i + 1) * 10]), done = SP.herausf[i];
     h += `<div class="zeile ${frei ? '' : 'gesperrt-zeile'}"><div style="flex:1"><b>Härtetest ${i + 1}: ${KAPITEL[i].n}</b>
-     <p>${frei ? `Empfohlene Kampfkraft ${zahl(HAERTE.empfohlen[i])} | deine: ${zahl(kk)}` : `Ab Level ${(i + 1) * 10} geschafft`}</p>
+     <p>${frei ? `Empfohlene Kampfkraft ${zahl(HAERTE.empfohlen[i])} | deine: ${zahl(kk)}` : stufeOk ? `Ab Level ${(i + 1) * 10} geschafft` : abStufe('haertetests') + ' | ' + L('Level {n} geschafft', { n: (i + 1) * 10 })}</p>
      <p>${done ? 'Geschafft ✓ | Wiederholung: ' + 120 * (i + 1) + ' Bits + Ausrüstung' : 'Belohnung: ' + 400 * (i + 1) + ' Bits + ' + (i >= 1 ? 'legendäre' : 'epische') + ' Ausrüstung'}</p></div>
      <button class="knopf-klein" data-akt="haerte" data-wert="${i}" ${frei ? '' : 'disabled'}>${frei ? 'Start' : IK.schloss}</button></div>`;
   }
@@ -101,7 +106,7 @@ function tabHelden() {
   if (!lv) s += `<button class="knopf" data-akt="heldkauf" data-wert="${id}" ${SP.bits < h.preis ? 'disabled' : ''}>Freischalten | ${h.preis} Bits</button>`;
   else { if (SP.held !== id) s += `<button class="knopf" data-akt="heldwahl" data-wert="${id}">Einsetzen</button>`;
     if (lv < HELD_MAX) s += `<button class="knopf2" data-akt="heldauf" data-wert="${id}" ${SP.bits < heldKosten(lv) ? 'disabled' : ''}>Verbessern | ${heldKosten(lv)} Bits</button>`;
-    else s += '<p>Höchste Stufe erreicht.</p>'; }
+    else s += '<p>Höchste Stufe erreicht.</p>'; s += talenteHtml(id); }
   return s + '</div>';
 }
 
@@ -126,7 +131,7 @@ function tabAusruestung() {
       <p class="${stf >= 2 ? 'an' : ''}"><span class="set-stufe">2</span>${st.b2.t}</p><p class="${stf >= 4 ? 'an' : ''}"><span class="set-stufe">4</span>${st.b4.t}</p></div>`; }).join('') + '</div>';
   const fg = fusionsGruppen();
   if (fg.length) s += werkbank(fg);
-  s += `<div class="etikett" style="margin-top:16px">INVENTAR | ${SP.items.length} TEILE</div><p class="leer">${FUSION_ANZAHL} gleiche Teile (gleicher Platz, gleiche Seltenheit) lassen sich zur nächsten Seltenheit fusionieren.</p>`;
+  s += `<div class="etikett" style="margin-top:16px">INVENTAR | ${SP.items.length} TEILE</div><p class="leer">${FUSION_ANZAHL} gleiche Teile (gleicher Platz, gleiche Seltenheit) lassen sich zur nächsten Seltenheit upcyceln.</p>`;
   if (!SP.items.length) return s + '<p class="leer">Noch leer. Bosse, Gummienten und jedes fünfte Level lassen Ausrüstung fallen.</p>' + skinHtml() + zusatz;
   const angelegt = new Set(Object.values(SP.angelegt));
   s += '<div class="inventar">';
@@ -144,17 +149,17 @@ function fusZielSet(gr) { const teile = fusTeile(gr), k = gr[0].slot + ':' + gr[
   if (w && teile.some((i) => i.set === w)) return w;
   const z = {}; for (const i of teile) z[i.set] = (z[i.set] || 0) + 1; return Object.keys(z).sort((a, b) => z[b] - z[a])[0]; }
 function werkbank(fg) {
-  return `<div class="werkbank"><div class="etikett">${IK.fusion}FUSION | ${fg.length} MÖGLICH</div>` + (fusHinweis ? `<p class="fus-hinweis">${fusHinweis}</p>` : '') + fg.map((gr, i) => { const r = gr[0].r, sl = gr[0].slot, teile = fusTeile(gr), ziel = fusZielSet(gr);
+  return `<div class="werkbank"><div class="etikett">${IK.fusion}UPCYCLING | ${fg.length} MÖGLICH</div>` + (fusHinweis ? `<p class="fus-hinweis">${fusHinweis}</p>` : '') + fg.map((gr, i) => { const r = gr[0].r, sl = gr[0].slot, teile = fusTeile(gr), ziel = fusZielSet(gr);
     const sets = [...new Set(teile.map((t) => t.set))];
     return `<div class="fus-zeile r${r + 1}${fusOffen.has(sl + ':' + r) ? ' wahl' : ''}" data-fz="${i}" data-key="${sl}:${r}">
       <div class="fus-teile">${teile.map((it) => `<span class="fus-teil r${it.r}">${cvs('item:' + sl + ':' + it.set, 30)}${rarSym(it.r, 11)}<i>St. ${it.lv}</i></span>`).join('')}</div>
       <span class="fus-pfeil" aria-hidden="true">→</span>
       <span class="fus-ziel r${r + 1}">${cvs('item:' + sl + ':' + ziel, 30)}<i>?</i></span>
       <div class="fus-text"><b>${SLOTS[sl].n}</b><p>${RAR[r].n} → <span class="fus-r">${RAR[r + 1].n}</span>${gr.length > FUSION_ANZAHL ? ' | ' + gr.length + ' Stück' : ''}</p></div>
-      <button class="knopf-klein" data-akt="fusion" data-wert="${sl}:${r}">Fusionieren</button>
+      <button class="knopf-klein" data-akt="fusion" data-wert="${sl}:${r}">Upcyceln</button>
       <div class="fus-sets"><span class="etikett">ERGEBNIS-SET</span>${sets.map((s) => `<button class="fus-set${s === ziel ? ' an' : ''}" style="--sf:${SETS[s].f}" data-akt="fusset" data-wert="${sl}:${r}:${s}" ${sets.length < 2 ? 'disabled' : ''}>${SETS[s].n}</button>`).join('')}
         <p>${setBonusText(ziel)}</p></div></div>`; }).join('') +
-    (fusionenGesamt() > 1 ? `<button class="knopf2 fus-alle" data-akt="fusionalle">${IK.fusion}Alle fusionieren | ${fusionenGesamt()} Fusionen</button>` : '') +
+    (fusionenGesamt() > 1 ? `<button class="knopf2 fus-alle" data-akt="fusionalle">${IK.fusion}Alles upcyceln | ${fusionenGesamt()} Upcycles</button>` : '') +
     `<p class="leer">Die schwächsten Teile werden zuerst verwendet, 50 % der investierten Bits gibt es zurück.</p></div>`; }
 /* Wie viele Fusionen „Alle fusionieren“ insgesamt macht, wenn neue Teile gleich weiterfusioniert werden */
 function fusionenGesamt() { const n = {}; let summe = 0;
@@ -184,7 +189,12 @@ const fusGemischt = (gr) => new Set(fusTeile(gr).map((i) => i.set)).size > 1;
 async function fusionEinzeln(zeile, gr, bevorzugt) {
   if (fusLaeuft || !zeile || zeile.dataset.laeuft) return; zeile.dataset.laeuft = '1'; fusAktiv++;
   try { await fusionAnimieren(zeile, gr, bevorzugt); fusOffen.delete(fusKey(gr)); erfolg('fusion'); speichern(); await warte(reduziert ? 500 : 1300); }
-  finally { fusAktiv--; if (!fusAktiv && !fusLaeuft && !S) menueZeigen(); } }
+  finally { fusAktiv--; if (!fusAktiv && !fusLaeuft && !S) werkbankNeu(); } }
+/* Werkbank komplett neu aufbauen (nur von hier aus, während Upcycles laufen sperrt menueZeigen sich selbst);
+   gibt es danach nichts mehr zu upcyceln, kurz Bescheid geben */
+let fusIntern = false;
+function werkbankNeu() { fusIntern = true; try { menueZeigen(); } finally { fusIntern = false; }
+  if (!fusionsGruppen().length && SP.items.length) toast('Nichts mehr zu upcyceln.'); }
 /* Alle fusionieren: Runde für Runde weiter (Gewöhnlich -> Selten -> ...). Hat eine neue Stufe gemischte Sets und
    wurde noch kein Ziel-Set gewählt, hält die Kette an, damit du wählen kannst. Danach geht es mit „Alle fusionieren“ weiter. */
 async function fusionKette() {
@@ -201,14 +211,14 @@ async function fusionKette() {
       erfolg('fusion'); speichern();
       for (const k of warten) fusOffen.add(k);
       if (!fusionsGruppen().length) break;
-      await warte(reduziert ? 300 : 900); menueZeigen();
+      await warte(reduziert ? 300 : 900); fusIntern = true; try { menueZeigen(); } finally { fusIntern = false; }
       const wb = document.querySelector('.werkbank'); if (!wb) break; wb.scrollIntoView({ block: 'nearest', behavior: reduziert ? 'auto' : 'smooth' }); wb.classList.add('kette');
       sichtbar = new Set(); await warte(reduziert ? 0 : 300);
     }
     const offen = fusionsGruppen().filter((gr) => fusOffen.has(fusKey(gr)));
-    if (offen.length) fusHinweis = 'Neue Stufe mit gemischten Sets: Bitte bei den markierten Zeilen das Ergebnis-Set wählen und dann erneut „Alle fusionieren“ tippen.';
+    if (offen.length) fusHinweis = 'Neue Stufe mit gemischten Sets: Bitte bei den markierten Zeilen das Ergebnis-Set wählen und dann erneut „Alles upcyceln“ tippen.';
     await warte(reduziert ? 500 : 1200);
-  } finally { fusLaeuft = false; if (!S) { menueZeigen(); if (fusHinweis) { const wb = document.querySelector('.werkbank'); if (wb) wb.scrollIntoView({ block: 'nearest' }); } } } }
+  } finally { fusLaeuft = false; if (!S) { werkbankNeu(); if (fusHinweis) { const wb = document.querySelector('.werkbank'); if (wb) wb.scrollIntoView({ block: 'nearest' }); } } } }
 /* Fusion über das Teil-Fenster (bevorzugtes Teil) */
 async function fusionStarten(zeilen, gruppen, bevorzugt) { await fusionEinzeln(zeilen[0], gruppen[0], bevorzugt); }
 function itemZeigen(id) {
@@ -223,7 +233,7 @@ function itemZeigen(id) {
    <div class="etikett" style="text-align:left;margin-top:-4px">SET ${SETS[it.set].n.toUpperCase()} | ${SLOTS[it.slot].n.toUpperCase()}</div>
    <ul class="neben">${NEBEN[it.slot][it.set].map((n, i) => `<li class="${i < it.r ? 'an' : ''}"><span class="rar-punkt r${i + 1}"></span>${i < it.r ? '✓' : RAR[i + 1].n + ':'} ${bonusText(n.k, n.w)}</li>`).join('')}</ul>
    <p class="set-info" style="--sf:${SETS[it.set].f}">${setBonusText(it.set)}</p>
-   ${fusGr ? `<button class="knopf2" data-iakt="fusion">${IK.fusion}Fusionieren (${fusGr.length}/${FUSION_ANZAHL}) -> ${RAR[it.r + 1].n}</button>` : it.r < RAR_MAX ? `<p class="leer">Fusion: ${SP.items.filter((x) => x.slot === it.slot && x.r === it.r).length} / ${FUSION_ANZAHL} gleiche Teile</p>` : ''}
+   ${fusGr ? `<button class="knopf2" data-iakt="fusion">${IK.fusion}Upcyceln (${fusGr.length}/${FUSION_ANZAHL}) -> ${RAR[it.r + 1].n}</button>` : it.r < RAR_MAX ? `<p class="leer">Upcyceln: ${SP.items.filter((x) => x.slot === it.slot && x.r === it.r).length} / ${FUSION_ANZAHL} gleiche Teile</p>` : ''}
    <button class="knopf" data-iakt="${an ? 'ab' : 'an'}">${an ? 'Ablegen' : 'Anlegen'}</button>
    <button class="knopf2" data-iakt="auf" ${it.lv >= max || SP.bits < k ? 'disabled' : ''}>${it.lv >= max ? 'Höchste Stufe' : 'Verbessern | ' + k + ' Bits'}</button>
    <button class="knopf2" data-iakt="zerlegen">Zerlegen | +${itemZerlegen(it)} Bits</button>
@@ -245,15 +255,11 @@ function itemZeigen(id) {
 }
 
 /* ---------- Aufgaben ---------- */
-function tabAufgaben() {
-  const ab = abholListe();
-  let s = `<div class="etikett">AUFGABEN</div><h2>Zu tun</h2>`;
-  if (ab.length) s += `<div class="abholen-box"><div class="etikett" style="color:var(--bb-text)">ABHOLBEREIT | ${ab.length}</div><div class="liste" style="margin-top:8px">` +
-    ab.map((a) => `<div class="zeile"><div style="flex:1"><b>${a.n}</b><p>${a.bel}</p></div><button class="knopf-klein" data-akt="abholen" data-wert="${a.key}">Abholen</button></div>`).join('') +
-    `</div>${ab.length > 1 ? '<button class="knopf" data-akt="alleab" style="margin-top:12px;height:48px;font-size:16px">Alle abholen</button>' : ''}</div>`;
-  s += seg('aufgaben', [['taeglich', 'Täglich'], ['woche', 'Wöchentlich'], ['meilen', 'Meilen'], ['erfolge', 'Erfolge']]);
-  if (unter.aufgaben === 'woche') s += wocheHtml();
-  if (unter.aufgaben === 'taeglich') {
+/* Teilansichten der Aufgaben-Übersicht (die Kacheln selbst stehen in extras.js) */
+function aufgabenTeil(teil) {
+  let s = '';
+  if (teil === 'woche') s += wocheHtml();
+  if (teil === 'taeglich') {
     s += '<div class="liste">';
     for (const [i, a] of SP.tag.aufgaben.entries()) { const fertig = a.fort >= a.ziel;
       s += `<div class="zeile"><div style="flex:1"><b>${a.t}</b>${balken(a.fort, a.ziel)}<p>${zahl(a.fort)} / ${zahl(a.ziel)} | ${a.b} Bits</p></div>
@@ -263,7 +269,7 @@ function tabAufgaben() {
      ${SP.tag.bonus ? '<span class="ok">✓</span>' : `<button class="knopf-klein" data-akt="tagbonus" ${alle ? '' : 'disabled'}>Abholen</button>`}</div></div>
      <p class="leer">Neue Aufgaben gibt es jeden Tag ab Mitternacht.</p>`;
   }
-  if (unter.aufgaben === 'meilen') {
+  if (teil === 'meilen') {
     s += '<div class="liste">';
     for (const m of MEILEN) { const st = meilStufe(m), w = statWert(m.id), fertig = st >= m.s.length, ziel = fertig ? m.s[m.s.length - 1][0] : m.s[st][0];
       s += `<div class="zeile"><div style="flex:1"><b>${m.n}</b> <span class="etikett">STUFE ${Math.min(st + 1, m.s.length)} / ${m.s.length}</span>
@@ -272,7 +278,7 @@ function tabAufgaben() {
        ${fertig ? '<span class="ok">✓</span>' : `<button class="knopf-klein" data-akt="meil" data-wert="${m.id}" ${meilAbholbar(m) ? '' : 'disabled'}>Abholen</button>`}</div>`; }
     s += '</div>';
   }
-  if (unter.aufgaben === 'erfolge') {
+  if (teil === 'erfolge') {
     const n = ERFOLGE.filter((e) => SP.erfolge[e.id]).length;
     s += `<p class="leer">${n} von ${ERFOLGE.length} freigeschaltet.</p><div class="liste">`;
     for (const e of ERFOLGE) { const ok = SP.erfolge[e.id];
@@ -284,7 +290,9 @@ function tabAufgaben() {
 
 /* ---------- Archiv: Enzyklopädie und Statistik ---------- */
 function tabArchiv() {
-  let s = `<div class="etikett">ARCHIV</div><h2>Enzyklopädie</h2>` + seg('archiv', [['helden', 'Helden'], ['tuerme', 'Türme'], ['gegner', 'Gegner'], ['statistik', 'Statistik']]);
+  let s = `<div class="etikett">ARCHIV</div><h2>Enzyklopädie</h2>` + seg('archiv', [['wiki', 'Wiki'], ['helden', 'Helden'], ['tuerme', 'Türme'], ['gegner', 'Gegner'], ['album', 'Album'], ['statistik', 'Statistik']]);
+  if (unter.archiv === 'wiki') s += wikiHtml();
+  if (unter.archiv === 'album') s += albumHtml();
   const eintrag = (b, gesperrt, name, tag, info, werte) => `<div class="eintrag">${cvs(b, 56, gesperrt)}<div style="flex:1"><b>${gesperrt ? '???' : name}</b> <span class="etikett">${tag}</span>
    ${gesperrt ? '<p>' + info + '</p>' : `<p>${info}</p><table class="werte klein">${werte.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`}</div></div>`;
   if (unter.archiv === 'helden') for (const k in HELDEN) { const h = HELDEN[k];
@@ -314,7 +322,7 @@ function tabArchiv() {
 const AKTION = {
   lvzur: () => { if (gewLv > 1) { gewLv--; menueZeigen(); } },
   lvvor: () => { if (gewLv < Math.min(SP.frei, MAXLV)) { gewLv++; menueZeigen(); } },
-  spielen: () => levelStarten(levelInfo(gewLv)),
+  spielen: () => quizVorLevel(levelInfo(gewLv)),
   haerte: (i) => levelStarten(levelInfo(null, +i)),
   herausf: (stufe) => levelStarten(herausfLevel(stufe)),
   kisteab: (_, btn) => { const r = btn.getBoundingClientRect(), e = kisteAbholen(); ton(e.items ? 'drop' : 'muenze'); flieg(r, e.bits, e.items); menueZeigen();
@@ -397,19 +405,26 @@ $('meldung-ok').onclick = () => { $('ov-meldung').hidden = true; if (!S && SP.bi
 /* ---------- Einstellungen ---------- */
 function einstellungen() {
   const dunkel = document.documentElement.getAttribute('data-theme') === 'dunkel';
-  $('opt-ton').setAttribute('aria-checked', SP.opt.ton); $('opt-vib').setAttribute('aria-checked', SP.opt.vib); $('opt-zahlen').setAttribute('aria-checked', SP.opt.zahlen !== false); $('opt-dunkel').setAttribute('aria-checked', dunkel);
+  $('opt-ton').setAttribute('aria-checked', SP.opt.ton); $('opt-vib').setAttribute('aria-checked', SP.opt.vib); $('opt-zahlen').setAttribute('aria-checked', SP.opt.zahlen !== false); $('opt-dunkel').setAttribute('aria-checked', dunkel); $('opt-farbenblind').setAttribute('aria-checked', !!SP.opt.farbenblind);
   $('opt-meldung').textContent = ''; infosZeigen(); $('ov-opt').hidden = false;
 }
 $('einst').onclick = einstellungen;
 $('opt-ton').onclick = () => { SP.opt.ton = !SP.opt.ton; ton('klick'); speichern(); einstellungen(); };
 $('opt-vib').onclick = () => { SP.opt.vib = !SP.opt.vib; vib(30); speichern(); einstellungen(); };
-$('opt-zahlen').onclick = () => { SP.opt.zahlen = SP.opt.zahlen === false; ton('klick'); speichern(); einstellungen(); };
+$('opt-farbenblind').onclick = () => { SP.opt.farbenblind = !SP.opt.farbenblind; speichern(); location.reload(); };
+$('opt-qr').onclick = () => { $('ov-opt').hidden = true; qrSenden(); };
+$('opt-einf').onclick = () => { $('ov-opt').hidden = true; einfuehrungZeigen(); };
+$('opt-presenter').onclick = () => { $('ov-opt').hidden = true; presenterFragen(); };
+for (const b of document.querySelectorAll('[data-sprache]')) { b.setAttribute('aria-selected', b.dataset.sprache === SPRACHE); b.setAttribute('aria-checked', b.dataset.sprache === SPRACHE);
+  b.onclick = () => { if (b.dataset.sprache !== SPRACHE) { speichern(); spracheSetzen(b.dataset.sprache); } }; }
+$('opt-zahlen').onclick =() => { SP.opt.zahlen = SP.opt.zahlen === false; ton('klick'); speichern(); einstellungen(); };
 $('opt-dunkel').onclick = () => { const d = document.documentElement, dn = d.getAttribute('data-theme') !== 'dunkel';
   if (dn) d.setAttribute('data-theme', 'dunkel'); else d.removeAttribute('data-theme');
   try { localStorage.setItem('basebug.thema', dn ? 'dunkel' : 'hell'); } catch (e) {} farben(); einstellungen(); menueZeigen(); };
 $('opt-export').onclick = () => {
   speichern(); const d = new Date(), p = (n) => String(n).padStart(2, '0');
-  const blob = new Blob([JSON.stringify({ spiel: 'BaseBug', version: 1, exportiert: d.toISOString(), stand: SP }, null, 1)], { type: 'application/json' });
+  /* Export mit Prüfsumme über den Stand: wird die Datei von Hand verändert, lehnt der Import sie ab */
+  const blob = new Blob([JSON.stringify(exportDaten(), null, 1)], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = `BaseBug_Spielstand_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.json`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000); $('opt-meldung').textContent = '✓ Spielstand gespeichert.'; };
@@ -419,10 +434,11 @@ $('opt-import').onclick = () => { const b = $('opt-import');
 $('opt-datei').onchange = async () => {
   const f = $('opt-datei').files[0]; if (!f) return;
   let j; try { j = JSON.parse(await f.text()); } catch (e) { $('opt-meldung').textContent = '✗ Die Datei ist kein gültiges JSON. Der aktuelle Spielstand bleibt unverändert.'; return; }
-  /* Exportierte Datei ({ spiel, stand }) oder der reine Stand */
+  /* Exportierte Datei ({ spiel, stand, pruef }) oder der reine Stand (alt) */
   const st = j && j.spiel === 'BaseBug' ? j.stand : j;
+  const pr = importPruefen(j); if (pr === 'falsch') { $('opt-meldung').textContent = '✗ Die Datei wurde verändert (Prüfsumme passt nicht). Der aktuelle Spielstand bleibt unverändert.'; return; }
   if (!st || typeof st !== 'object' || st.v !== 1) { $('opt-meldung').textContent = '✗ Diese Datei ist kein BaseBug-Spielstand. Der aktuelle Spielstand bleibt unverändert.'; return; }
-  const n = standUebernehmen(st); speichern(); gewLv = Math.min(SP.frei, MAXLV); bitsAnz = SP.bits; tab = 'spielen'; autoZeigen(); tempoZeigen();
+  const n = standUebernehmen(st); if (pr === 'ohne') SP.bearbeitet = true; speichern(); gewLv = Math.min(SP.frei, MAXLV); bitsAnz = SP.bits; tab = 'spielen'; autoZeigen(); tempoZeigen();
   $('opt-meldung').textContent = '✓ Spielstand geladen: Level ' + gewLv + ', ' + zahl(SP.bits) + ' Bits.' + (n ? ' ' + eintraege(n) + ' korrigiert.' : '');
   menueZeigen(); };
 const eintraege = (n) => n === 1 ? '1 ungültiger Eintrag wurde' : n + ' ungültige Einträge wurden';
@@ -438,11 +454,11 @@ let schleifenFehler = 0;
 function schleife(n) {
   /* Nächsten Frame zuerst anmelden: ein Fehler darf die Schleife nie anhalten */
   requestAnimationFrame(schleife);
-  const roh = Math.min(0.1, Math.max(0, (n - letzt) / 1000)); letzt = n; vt += roh;
+  const roh = Math.min(0.1, Math.max(0, (n - letzt) / 1000)); letzt = n; vt += roh; leiseMessen(roh);
   try {
     if (S) { if (!S.pause && !S.ende && $('ov-wahl').hidden && $('ov-meldung').hidden) {
         SP.stat.zeit = (SP.stat.zeit || 0) + roh;
-        let rest = roh * Math.min(MAX_TEMPO, Math.max(1, SP.opt.tempo || 1)); while (rest > 0) { const d = Math.min(0.033, rest); schritt(d); rest -= d; if (!S || S.ende) break; }
+        let rest = roh * Math.min(MAX_TEMPO, Math.max(0.25, SP.opt.tempo || 1)); while (rest > 0) { const d = Math.min(0.033, rest); schritt(d); rest -= d; if (!S || S.ende) break; }
         anz += roh; if (anz > 0.1 && S) { anz = 0; anzeige(); if (S && S.pad != null && S.tuerme.has(S.pad)) turmBlatt(); } }
       if (S) zeichnen(); }
     else if (!$('menue').hidden && tab === 'spielen') vorschau();
@@ -461,7 +477,8 @@ function levelSicher(info) {
   catch (e) { console.error('BaseBug: Level konnte nicht gestartet werden', e); S = null;
     melde('Level startet nicht', 'Der Spielstand enthält ungültige Werte. Tipp: Im Menü „Spielstand reparieren“ oder einen anderen Stand importieren.'); menueZeigen(); }
 }
-if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+/* lokal (Entwicklung) ohne Offline-Speicher, damit Änderungen sofort sichtbar sind */
+if ('serviceWorker' in navigator && location.protocol !== 'file:' && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
 /* ---------- Spielerstufe ---------- */
 function kontoZeigen() { const k = SP.konto, z = kontoZiel(k.st);
@@ -469,7 +486,7 @@ function kontoZeigen() { const k = SP.konto, z = kontoZiel(k.st);
 function naechsteFreischaltung() { for (let st = SP.konto.st + 1; st <= 60; st++) if (KONTO[st] && kontoText(KONTO[st], true).length) return { st, t: kontoText(KONTO[st], true).join(', ') }; return null; }
 $('konto').onclick = () => { const k = SP.konto, z = kontoZiel(k.st); let h = `<div class="etikett">SPIELERSTUFE</div><h2>${rang(k.st)}</h2>
   <div class="konto-gross"><span>${k.st}</span></div>${balken(k.ep, z)}<p>${zahl(k.ep)} / ${zahl(z)} EP bis Stufe ${k.st + 1}</p>
-  <p class="leer">EP gibt es für Bugs (1), Wellen (5), Bosse (25), Gummienten (20), geschaffte Level (40 + 5 je Levelnummer), Tagesaufgaben (30), Fusionen (10) und Erfolge (25).</p>
+  <p class="leer">EP gibt es für Bugs (1), Wellen (5), Bosse (25), Gummienten (20), geschaffte Level (40 + 5 je Levelnummer), Tagesaufgaben (30), Upcycles (10) und Erfolge (25).</p>
   <div class="liste konto-liste">`;
   for (let st = 2; st <= 40; st++) { const b = KONTO[st] || {}, erreicht = k.st >= st, txt = [kontoBits(st) + ' Bits'].concat(kontoText(b));
     h += `<div class="zeile ${erreicht ? 'k1' : 'offen'} ${b.turm ? 'r2' : ''}"><span class="orden">${erreicht ? '✓' : st}</span><div style="flex:1;text-align:left"><b>Stufe ${st}${RAENGE.find(([a]) => a === st) ? ' | ' + rang(st) : ''}</b><p>${txt.join(' | ')}</p></div></div>`; }
@@ -587,7 +604,7 @@ function miniStarten() { miniPruefen(); if (SP.mini.versuche >= MINI.versuche) r
     $('mini-p').textContent = punkte; setTimeout(() => leeren(f), 120); };
   const takt = setInterval(zeige, 420), uhr = setInterval(() => { zeit--; $('mini-z').textContent = zeit; if (zeit <= 0) ende(); }, 1000);
   const ende = () => { clearInterval(takt); clearInterval(uhr); for (const f of [...belegt.keys()]) leeren(f);
-    const bits = punkte * MINI.bitsJePunkt, rekord = punkte > SP.mini.best; if (rekord) SP.mini.best = punkte; stat('mini'); if (punkte >= 30) erfolg('mini30');
+    const bits = punkte * MINI.bitsJePunkt, rekord = punkte > SP.mini.best; if (rekord) SP.mini.best = punkte; stat('mini'); bestenEintrag('debug', punkte); passEP(punkte * 2); if (punkte >= 30) erfolg('mini30');
     if (bits) kisteDazu('Debugging: ' + punkte + ' Punkte', bits);
     if (punkte >= MINI.datenAb) { datenAktualisieren(); SP.daten.n += MINI.datenPlus; }
     ov.querySelector('.karte').innerHTML = `<div class="etikett">MINI-GAME | ERGEBNIS</div><h2>${punkte} Punkte${rekord ? ' | Rekord!' : ''}</h2>
@@ -639,8 +656,8 @@ function shopVorschau(wert) { eventPruefen(); const [id, sl] = wert.split(':'), 
   o.querySelector('[data-shop="kaufen"]').onclick = () => { $('ov-item').hidden = true; shopKaufen(wert); };
   o.querySelector('[data-shop="zu"]').onclick = () => { $('ov-item').hidden = true; }; }
 
-/* Start: erst ganz am Ende, wenn alle Funktionen und Konstanten dieser Datei bereitstehen */
-farben(); menueZeigen(); requestAnimationFrame(schleife);
+/* Der Start des Menüs steht in start.js (nach allen Erweiterungen) */
+
 
 /* Einstellungen -> Infos: Version und nützliche Angaben zum Spielstand */
 function infosZeigen() {
@@ -652,8 +669,18 @@ function infosZeigen() {
     ['Fortschritt', 'Level ' + Math.min(SP.frei, MAXLV) + ' von ' + MAXLV + ' | ' + statWert('sterne') + ' Sterne'],
     ['Spielzeit', Math.floor(zeit / 3600) + ' h ' + Math.floor(zeit % 3600 / 60) + ' min'],
     ['Ausrüstung', SP.items.length + ' Teile | ' + Object.keys(SP.helden).length + ' von ' + Object.keys(HELDEN).length + ' Helden'],
-    ['Spielstand', (groesse / 1024).toFixed(1).replace('.', ',') + ' KB, nur auf diesem Gerät'],
+    ['Spielstand', (groesse / 1024).toFixed(1).replace('.', ',') + ' KB, nur auf diesem Gerät' + (SP.bearbeitet ? ' | <b>bearbeitet</b>' : ' | Prüfsumme in Ordnung')],
     ['Offline spielbar', offline ? 'Ja' : 'Noch nicht (beim nächsten Start)'],
     ['Tempo im Test', TEMPO_STUFEN.map((t) => t + 'x').join(', ')],
   ];
   $('opt-infos').innerHTML = zeilen.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join(''); }
+
+/* kurze Einblendung unten (verschwindet von selbst) */
+let toastZeit = null;
+function toast(text) { let t = document.getElementById('toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = text; t.classList.add('an'); clearTimeout(toastZeit); toastZeit = setTimeout(() => t.classList.remove('an'), 2600); }
+
+/* Export-Daten mit Prüfsumme (auch für die QR-Übertragung) */
+function exportDaten() { const stand = JSON.parse(JSON.stringify(SP)); return { spiel: 'BaseBug', version: 2, exportiert: new Date().toISOString(), stand, pruef: pruefsumme(JSON.stringify(stand)) }; }
+/* 'ok' = Prüfsumme stimmt, 'falsch' = Datei wurde verändert, 'ohne' = ältere Datei ohne Prüfsumme (wird als bearbeitet markiert) */
+function importPruefen(j) { if (!j || j.spiel !== 'BaseBug' || !j.pruef) return 'ohne'; return pruefsumme(JSON.stringify(j.stand)) === j.pruef ? 'ok' : 'falsch'; }

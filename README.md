@@ -60,3 +60,5 @@ Einrichtung, Datenmodell, Rechte-Tabelle, Veröffentlichen und der Weg zur Andro
 ## Gestaltung
 
 Alles folgt dem CD-Manual "Base B - Corporate Design Manual". Kurz: Bordeaux #6A1B2B, Tinte #1C2E4A, Lexend + JetBrains Mono, nur Zeichen von der deutschen Tastatur (Ausnahmen: →, tiefgestellte Basis, ✓ ✗).
+
+**Ausnahme nur für BaseBug (`spiele/basebug/`):** Das Spiel darf bunte Spielfarben verwenden, also Weltfarben, Seltenheitsfarben, Set-Farben, Wetter und Spielfeld. Seiten und Bedienelemente rund ums Spiel bleiben im CD: Schriften, Bordeaux-Knöpfe, Etiketten. Für alle anderen Seiten und Werkzeuge gilt die Ausnahme nicht. Quelltext-Werkzeuge, Tests und Konzept des Spiels liegen in [`_werkstatt/basebug-src/`](_werkstatt/basebug-src/README.md).

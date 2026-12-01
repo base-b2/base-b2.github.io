@@ -1,0 +1,53 @@
+/* BaseBug | Automatische Tests: Spielstand, Belohnungen, Balancing-Formeln, Sprachen, QR-Code.
+   Läuft im Browser (tests/index.html lädt das Spiel in einem iframe) und später unter Vitest (siehe vitest.config.js).
+   Jeder Test bekommt w = das window des Spiels. */
+export const TESTS = {
+  /* ---------- Spielstand ---------- */
+  'Leerer Stand übersteht die Reparatur ohne Korrektur': (w, t) => { const e = w.standReparieren(w.leererStand()); t.gleich(e.korrigiert, 0); },
+  'Müll wird zu einem gültigen Stand': (w, t) => { for (const roh of [null, 42, 'x', [], { bits: 'viel', frei: -3, helden: { niemand: 9 }, items: 'nein' }]) {
+    const e = w.standReparieren(roh); t.ok(e.stand.helden.bit >= 1, 'Bit fehlt'); t.ok(e.stand.frei >= 1 && e.stand.frei <= w.MAXLV, 'frei'); t.ok(Number.isFinite(e.stand.bits), 'bits'); } },
+  'Neue Felder werden geprüft (Wiki, Talente, Liste)': (w, t) => {
+    const roh = w.leererStand(); roh.wiki = { bit: 1, gibtsnicht: 1 }; roh.talente = { bit: { 10: 'a', 20: 'z' }, niemand: { 10: 'a' } }; roh.liste = [{ m: 'stress', w: 12, d: '2026-12-1', h: 'bit' }, { m: '<script>', w: 1 }];
+    const e = w.standReparieren(roh); t.gleich(Object.keys(e.stand.wiki).join(), 'bit'); t.gleich(e.stand.talente.bit[10], 'a'); t.gleich(e.stand.talente.bit[20], undefined);
+    t.gleich(e.stand.talente.niemand, undefined); t.gleich(e.stand.liste.length, 1); t.ok(e.korrigiert >= 3, 'Korrekturen gezählt'); },
+  'Alte Stände ohne neue Felder bekommen Standardwerte': (w, t) => { const roh = w.leererStand(); for (const k of ['wiki', 'login', 'pass', 'store', 'album', 'fotos', 'talente', 'binaer', 'liste']) delete roh[k];
+    const s = w.standReparieren(roh).stand; t.ok(s.login && s.pass && s.store && Array.isArray(s.liste), 'Standardwerte fehlen'); },
+  'Prüfsumme ist stabil und erkennt Änderungen': (w, t) => { const a = JSON.stringify({ bits: 10 }), b = JSON.stringify({ bits: 11 });
+    t.gleich(w.pruefsumme(a), w.pruefsumme(a)); t.ok(w.pruefsumme(a) !== w.pruefsumme(b), 'Änderung nicht erkannt'); },
+  'Export: verändert = abgelehnt, ohne Prüfsumme = markiert': (w, t) => { const d = w.exportDaten(); t.gleich(w.importPruefen(d), 'ok');
+    const f = JSON.parse(JSON.stringify(d)); f.stand.bits += 1000; t.gleich(w.importPruefen(f), 'falsch');
+    const o = JSON.parse(JSON.stringify(d)); delete o.pruef; t.gleich(w.importPruefen(o), 'ohne'); },
+  /* ---------- Belohnungen ---------- */
+  'Login-Kalender: 7 Tage, Tag 7 episch': (w, t) => { t.gleich(w.LOGIN.length, 7); t.gleich(w.LOGIN[6].item, 2); },
+  'Saison-Pass: jede Stufe hat eine Belohnung, Stufe 30 premium legendär': (w, t) => { for (let i = 1; i <= w.PASS.stufen; i++) for (const p of [false, true]) { const b = w.passBel(i, p); t.ok(b.bits || b.daten || b.item != null, 'Stufe ' + i); }
+    t.gleich(w.passBel(30, true).item, 3); },
+  'Store: nur feste Inhalte, Preise als Text, Echtgeld aus': (w, t) => { t.gleich(w.ECHTGELD_AKTIV, false); for (const p of w.PAKETE) { t.ok(/€$/.test(p.preis), p.id + ' Preis'); t.ok(p.inhalt || p.dauer || p.pass, p.id + ' Inhalt'); } },
+  'Wiki: jeder Begriff hat DE und EN, Links nur auf Wikipedia': (w, t) => { const ids = new Set();
+    for (const e of w.WIKI) { t.ok(!ids.has(e.id), 'doppelt ' + e.id); ids.add(e.id); t.ok(e.de.n && e.de.t && e.en.n && e.en.t, e.id);
+      for (const l of Object.values(e.wp || {})) t.ok(!l || /^https:\/\/(de|en)\.wikipedia\.org\/wiki\//.test(l), e.id + ' Link'); } },
+  'Schnappschüsse: zwei je Gegner, Texte in beiden Sprachen': (w, t) => { for (const g in w.FOTOS) { t.gleich(w.FOTOS[g].length, 2); t.ok(w.GEGNER[g], g); for (const f of w.FOTOS[g]) t.ok(f.de && f.en, g); } },
+  /* ---------- Balancing-Formeln ---------- */
+  'Spielerstufe: steigend, Freischaltungen in sinnvoller Reihenfolge': (w, t) => { let vor = 0; for (let st = 1; st < 40; st++) { const z = w.kontoZiel(st); t.ok(z > vor, 'kontoZiel ' + st); vor = z; }
+    const summe = (n) => { let s = 0; for (let st = 1; st < n; st++) s += w.kontoZiel(st); return s; };
+    t.ok(summe(18) > 2 * summe(10), 'Event deutlich später als Stresstest'); t.ok(w.FREI.minispiele < w.FREI.stresstest && w.FREI.stresstest < w.FREI.haertetests && w.FREI.haertetests < w.FREI.event, 'Reihenfolge'); },
+  'Wellen, Heldenkosten, EP-Ziel': (w, t) => { t.gleich(w.wellenZahl(1), 12); t.ok(w.wellenZahl(30) <= w.WELLEN.max, 'max'); t.ok(w.heldKosten(10) > w.heldKosten(9), 'heldKosten'); t.ok(w.epZiel(5) > w.epZiel(4), 'epZiel'); },
+  'Paket 6 startet in der 2. Welt, in dieser Reihenfolge': (w, t) => { const f = w.FEATURE_AB; t.ok(f.gelaende === 11 && f.gelaende < f.wetter && f.wetter < f.synergie && f.synergie < f.elite, 'FEATURE_AB'); },
+  /* ---------- Sprachen ---------- */
+  'Englisch: Muster, Zahlen und Rückfall auf Deutsch': (w, t) => { if (w.SPRACHE !== 'en') return t.uebersprungen('Spiel läuft auf Deutsch');
+    t.gleich(w.uebersetze('Welle 3 geschafft'), 'Wave 3 cleared'); t.gleich(w.zahlEn('1.234 und 1,5'), '1,234 und 1.5'); t.gleich(w.zahlEn('1,000'), '1,000');
+    t.gleich(w.uebersetze('Xyzzy 123'), 'Xyzzy 123'); },
+  /* ---------- QR-Code ---------- */
+  'QR: Formatinformation und Reed-Solomon-Prüfung stimmen': (w, t) => {
+    const daten = new TextEncoder().encode('https://base-b.de/spiele/basebug/#bb=1.1.abc.' + 'x'.repeat(300));
+    const m = w.qrErzeugen(daten), n = m.length; t.ok((n - 17) % 4 === 0, 'Größe');
+    /* Format aus der ersten Kopie lesen und gegen alle 32 gültigen Codewörter prüfen */
+    const bit = (x, y) => (m[y][x] ? 1 : 0); let f = 0;
+    for (let i = 0; i <= 5; i++) f |= bit(8, i) << i; f |= bit(8, 7) << 6; f |= bit(8, 8) << 7; f |= bit(7, 8) << 8; for (let i = 9; i < 15; i++) f |= bit(14 - i, 8) << i;
+    let ok = false; for (let d = 0; d < 32; d++) { let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537); if ((((d << 10) | r) ^ 0x5412) === f) { ok = (d >> 3) === 1; } }
+    t.ok(ok, 'Formatinformation (Stufe L) ungültig');
+    /* zweite Kopie muss gleich sein */
+    let f2 = 0; for (let i = 0; i < 8; i++) f2 |= bit(n - 1 - i, 8) << i; for (let i = 8; i < 15; i++) f2 |= bit(8, n - 15 + i) << i; t.gleich(f2, f);
+    /* Reed-Solomon: Rest eines Blocks mit seinem Prüfteil ist null */
+    const d = Array.from({ length: 40 }, (_, i) => (i * 37 + 11) & 255), tl = w.qrTeiler(20), e = w.qrRest(d, tl);
+    t.ok(w.qrRest(d.concat(e), tl).every((x) => x === 0), 'Reed-Solomon'); },
+};

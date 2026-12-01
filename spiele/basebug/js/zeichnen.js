@@ -15,6 +15,7 @@ function zeichneBug(b) {
   if (b.giftT > 0) rr(g, x0 - 3, y0 - 3, s + 6, s + 6, s * 0.3, null, b.giftQ === 'turm:pfeil' ? F.erfolg : GP.orange, 2); /* Gift grün, Brand orange */
   bild(g, gg.bild, x0, y0, s, false, b.treffT > 0 ? F.linie : null, GEGNER_FARBE[b.id]);
   if (b.schild > 0) rr(g, x0 - 4, y0 - 4, s + 8, s + 8, s * 0.3, null, F.text, 2);
+  if (b.elite) eliteKrone(b, x0, y0, s);
   if (b.hp < b.max) { const bw = Math.max(s, Z * 0.5), bx = b.x * Z - bw / 2;
     rr(g, bx, y0 - 8, bw, 4, 2, F.linie); rr(g, bx, y0 - 8, bw * Math.max(0, b.hpAnz / b.max), 4, 2, gg.boss ? F.akzent : F.fehler); }
   g.globalAlpha = 1;
@@ -76,7 +77,7 @@ function text(t, x, y, gr, f, mono, w) { g.fillStyle = f; g.font = `${w || 700} 
 function zeichnen() {
   if (!S) return; const bg = [F.eisblau, F.lavendel, F.aprikose][S.info.kap];
   g.save(); if (S.wackel > 0 && !S.ende && !reduziert) g.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4);
-  g.fillStyle = F.grund; g.fillRect(-4, -4, W * Z + 8, H * Z + 8);
+  hintergrundZeichnen();
   if (S.terrain) g.drawImage(S.terrain, 0, 0, W * Z, 13 * Z);
   /* freie Felder hervorheben, wenn gebaut oder verschoben wird */
   if (S.bauWahl || S.schiebe != null) { g.globalAlpha = 0.5 + 0.2 * Math.sin(S.t * 5);
@@ -100,9 +101,11 @@ function zeichnen() {
     if (S.pad === t.p || S.schiebe === t.p) rr(g, p.x * Z + 1, p.y * Z + 1, Z - 2, Z - 2, Z * 0.25, null, F.akzent, 2.5);
     if (t.strahl) for (const z of t.strahl) { if (z.hp <= 0) continue; g.strokeStyle = istEvo('laser') ? GP.orange : F.akzent; g.lineCap = 'round'; g.lineWidth = spezAktiv(t) ? 5 : 3; g.globalAlpha = 0.85;
       g.beginPath(); g.moveTo((p.x + 0.5 + Math.sin(t.w || 0) * 0.4) * Z, (p.y + 0.5 - Math.cos(t.w || 0) * 0.4) * Z); g.lineTo(z.x * Z, z.y * Z); g.stroke(); g.globalAlpha = 1; g.lineCap = 'butt'; } }
+  synergieZeichnen();
   for (const b of S.bugs) if (b.art !== 'luft') zeichneBug(b);
   for (const b of S.bugs) if (b.art === 'luft') zeichneBug(b);
-  wellenZeichnen(); levelBossBalken(); zielZeichnen();
+  wetterZeichnen();
+  wellenZeichnen(); nebelZeichnen(); levelBossBalken(); zielZeichnen();
   for (const s of S.schuesse) { const r = s.a === 'kanone' ? Z * 0.13 : s.held ? Z * 0.1 : Z * 0.075, f = s.frost ? F.eisblau : s.a === 'kanone' ? F.text : F.akzent;
     s.spur.forEach(([x, y], i) => { g.globalAlpha = (i + 1) / 10; kreis(g, x * Z, y * Z, r * (0.5 + i * 0.1), f); }); g.globalAlpha = 1;
     kreis(g, s.x * Z, s.y * Z, r, f); if (s.frost) { g.strokeStyle = F.text; g.lineWidth = 1; g.beginPath(); g.arc(s.x * Z, s.y * Z, r, 0, 7); g.stroke(); } }
@@ -131,4 +134,28 @@ function zeichnen() {
   if (einstieg && S.strom < 3) { text('Welle starten: Strom lädt während der Welle.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Dann Türme aus der Leiste aufs Feld ziehen.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
   else if (einstieg) { text('Turm aus der Leiste unten auf ein Feld ziehen.', W * Z / 2, Z * 1.5, Math.round(Z * 0.34), F.nebentext, false, 600); text('Kaffeetasse antippen: heilt die Firewall.', W * Z / 2, Z * 2.05, Math.round(Z * 0.26), F.nebentext, false, 400); }
   g.restore();
+}
+
+/* Fläche außerhalb des Feldes (seitlich und oberhalb): Weltfarbe, oberhalb setzen sich die Wege fort */
+function hintergrundZeichnen() {
+  const w = S.karte.welt, x0 = -FX / Z, y0 = -FY / Z, x1 = x0 + CW / Z, y1 = y0 + CH / Z;
+  g.fillStyle = w.fuge; g.fillRect(x0 * Z - 4, y0 * Z - 4, (x1 - x0) * Z + 8, (y1 - y0) * Z + 8);
+  if (y0 < 0) { /* Zufahrt oberhalb der Karte: Kacheln und die Wege bis zum Bildschirmrand */
+    for (let gy = Math.floor(y0); gy < 0; gy++) for (let gx = 0; gx < W; gx++) { g.fillStyle = (gx + gy) % 2 ? w.boden : w.boden2; rr(g, gx * Z + 1.5, gy * Z + 1.5, Z - 3, Z - 3, Z * 0.16, g.fillStyle); }
+    for (const weg of S.karte.wege) { g.fillStyle = w.pfad; g.fillRect(weg[0][0] * Z, y0 * Z - 2, Z, -y0 * Z + 2); } }
+}
+/* Nebel oben: die Bugs tauchen daraus auf. Die Eingangspfeile bleiben darüber sichtbar. */
+function nebelZeichnen() {
+  const w = S.karte.welt, oben = -FY / Z - 0.1, bis = NEBEL_BIS, voll = Math.max(oben, bis - 0.9);
+  const gr = g.createLinearGradient(0, oben * Z, 0, bis * Z);
+  const f = (a) => w.id === 'berge' ? `rgba(240,244,248,${a})` : w.id === 'kueste' ? `rgba(250,244,228,${a})` : `rgba(232,244,226,${a})`;
+  gr.addColorStop(0, f(0.97)); gr.addColorStop(Math.max(0, Math.min(0.98, (voll - oben) / Math.max(0.01, bis - oben))), f(0.9)); gr.addColorStop(1, f(0));
+  g.fillStyle = gr; g.fillRect(-FX, oben * Z, CW, (bis - oben) * Z);
+  if (!reduziert && !LEISE) { g.globalAlpha = 0.25; for (let i = 0; i < 4; i++) { const x = ((S.t * 0.25 + i * 0.27) % 1.2 - 0.1) * W * Z;
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, (bis - 0.55) * Z, Z * 1.4, Z * 0.28, 0, 0, 7); g.fill(); } g.globalAlpha = 1; }
+  /* Eingänge: zwei Pfeile am Nebelrand */
+  const y = (bis - 0.45) * Z, pulse = reduziert ? 0 : Math.sin(S.t * 4) * Z * 0.04;
+  for (const weg of S.karte.wege) { const ex = (weg[0][0] + 0.5) * Z; g.fillStyle = 'rgba(28,46,74,.55)';
+    for (let i = 0; i < 2; i++) { const yy = y + i * Z * 0.22 + pulse; g.beginPath(); g.moveTo(ex - Z * 0.16, yy); g.lineTo(ex, yy + Z * 0.14); g.lineTo(ex + Z * 0.16, yy);
+      g.lineTo(ex + Z * 0.16, yy + Z * 0.06); g.lineTo(ex, yy + Z * 0.2); g.lineTo(ex - Z * 0.16, yy + Z * 0.06); g.fill(); } }
 }

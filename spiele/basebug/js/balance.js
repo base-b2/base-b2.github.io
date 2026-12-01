@@ -41,29 +41,35 @@ function balanceLevel(info) {
 async function balanceTest(level) {
   const liste = level || Array.from({ length: MAXLV }, (_, i) => i + 1), echt = SP, echtSpeichern = window.speichern, echtMelde = window.melde;
   window.speichern = () => {}; window.melde = () => {}; window.BALANCE_LAEUFT = true; const ergebnisse = [];
+  /* Spieler-EP je Level mitzählen, um das Tempo der Spielerstufe zu prüfen */
+  const echtKonto = window.kontoEP; let epLevel = 0; window.kontoEP = (n, still) => { if (!still && n > 0) epLevel += n; return echtKonto(n, still); };
   const box = balanceBox(); box.querySelector('pre').textContent = 'Läuft ...';
   try {
     for (const L of liste) {
       SP = leererStand(); SP.konto = { st: Math.round(1 + L * 1.3), ep: 0 }; SP.helden = { bit: Math.max(1, Math.round(L * 0.8)) }; SP.held = 'bit'; SP.frei = L; SP.opt.auto = false;
       /* typische Ausrüstung für dieses Level: vier Teile, Seltenheit und Stufe wachsen mit */
       for (const sl of Object.keys(SLOTS)) { const it = neuesItem(Math.min(3, Math.floor(L / 8)), sl); it.lv = Math.min(RAR[it.r].max, Math.max(1, Math.round(L * 0.7))); SP.angelegt[sl] = it.id; }
-      ergebnisse.push(balanceLevel(levelInfo(L)));
+      epLevel = 0; const e = balanceLevel(levelInfo(L)); e.ep = Math.round(epLevel); ergebnisse.push(e);
       box.querySelector('pre').textContent = balanceText(ergebnisse) + '\n\nLäuft ...';
       await new Promise((ok) => setTimeout(ok, 0));
     }
-  } finally { window.BALANCE_LAEUFT = false; SP = echt; window.speichern = echtSpeichern; window.melde = echtMelde; MELDUNGEN.length = 0; S = null; for (const id of ['ov-ende', 'ov-wahl', 'ov-meldung']) $(id).hidden = true; menueZeigen(); }
+  } finally { window.kontoEP = echtKonto; window.BALANCE_LAEUFT = false; SP = echt; window.speichern = echtSpeichern; window.melde = echtMelde; MELDUNGEN.length = 0; S = null; for (const id of ['ov-ende', 'ov-wahl', 'ov-meldung']) $(id).hidden = true; menueZeigen(); }
   box.querySelector('pre').textContent = balanceText(ergebnisse); console.table(ergebnisse); return ergebnisse;
 }
+/* Spielerstufe nach jedem Level, wenn man nur die Level spielt (Aufgaben, Erfolge und Minispiele bringen in echt noch mehr) */
+function balanceKonto(l) { let st = 1, ep = 0; return l.map((e) => { ep += e.ep || 0; while (ep >= kontoZiel(st)) { ep -= kontoZiel(st); st++; } return st; }); }
 function balanceText(l) {
-  const kopf = 'Level  Ergebnis       HP    Türme  Arten  Stufe  Aufst.  Min.  Bewertung';
+  const ks = balanceKonto(l);
+  const kopf = 'Level  Ergebnis       HP    Türme  Arten  Stufe  Aufst.  Min.  Sp.-EP  Sp.-St.  Bewertung';
   return [kopf, ...l.map((e) => {
     const bew = !e.sieg ? 'zu schwer' : e.hp >= 95 ? 'zu leicht?' : e.hp < 25 ? 'knapp' : 'passt';
     return [String(e.L).padStart(5), (e.sieg ? 'geschafft' : 'Welle ' + e.welle + '/' + e.wellen).padEnd(14), (e.hp + ' %').padStart(5), String(e.tuerme).padStart(6), String(e.arten).padStart(6),
-      String(e.maxStufe).padStart(6), String(e.aufstiege).padStart(7), String(e.minuten).padStart(5), ' ' + bew].join(' '); })].join('\n');
+      String(e.maxStufe).padStart(6), String(e.aufstiege).padStart(7), String(e.minuten).padStart(5), String(e.ep || 0).padStart(7), String(ks[l.indexOf(e)]).padStart(8), ' ' + bew].join(' '); })].join('\n') +
+    '\n\nSp.-St. = Spielerstufe nach diesem Level, nur aus Leveln (Ziele: Minispiele 6, Stresstest 10, Härtetests 14, Event 18).';
 }
 function balanceBox() {
   let b = document.getElementById('balance-box'); if (b) return b;
-  b = document.createElement('div'); b.id = 'balance-box';
+  b = document.createElement('div'); b.id = 'balance-box'; b.setAttribute('data-roh', '');
   b.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:99;max-width:min(640px,calc(100vw - 24px));max-height:70vh;overflow:auto;background:#1C2E4A;color:#fff;border-radius:14px;padding:12px 14px;font:12px/1.45 "JetBrains Mono",monospace;box-shadow:0 20px 50px rgba(0,0,0,.4)';
   b.innerHTML = '<b style="font-family:Lexend,sans-serif;font-size:14px">Balance-Test</b> <button style="float:right" onclick="this.parentNode.remove()">x</button><pre style="margin:8px 0 0;white-space:pre"></pre>';
   document.body.appendChild(b); return b;

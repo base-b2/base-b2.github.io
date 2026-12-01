@@ -4,7 +4,7 @@
 
 /* ---------- Startwahl: 1 aus 3 zufälligen Türmen ---------- */
 function startwahlZeigen() {
-  if (!S || window.BALANCE_LAEUFT) return;
+  if (!S || window.BALANCE_LAEUFT) return; geistAufraeumen();
   const moeglich = Object.keys(TUERME).filter(turmMoeglich), angebot = [];
   while (angebot.length < ZIEHEN.start && moeglich.length) angebot.push(moeglich.splice(Math.random() * moeglich.length | 0, 1)[0]);
   if (angebot.length <= 1) { S.pool = angebot; leisteZeigen(); return; }
@@ -97,7 +97,7 @@ function taktikSchritt(dt) {
 
 /* ---------- Turm-Kombinationen ---------- */
 const kombi = (id) => !!(S && S.kombis && S.kombis.has(id));
-function kombisPruefen() { if (!S) return; const da = new Set([...S.tuerme.values()].map((t) => t.a)), neu = new Set();
+function kombisPruefen() { if (!S) return; nachbarPruefen(); const da = new Set([...S.tuerme.values()].map((t) => t.a)), neu = new Set();
   for (const id in KOMBIS) if (KOMBIS[id].a.every((a) => da.has(a))) neu.add(id);
   for (const id of neu) if (!S.kombis.has(id)) { S.effekte.push({ t: 1.8, art: 'ansage', text: 'Kombi: ' + KOMBIS[id].n + '!', hell: true }); tutorial('kombi'); stat('kombi'); }
   S.kombis = neu; if (neu.size >= 3) erfolg('kombi3'); boniZeigen(); }
@@ -108,7 +108,7 @@ const wiederMax = () => (S.info.endlos ? 1 : WIEDER.kosten.length);
 function niederlage() {
   const n = S.wiederbelebt, kosten = WIEDER.kosten[n];
   if (window.BALANCE_LAEUFT || n >= wiederMax()) { S.ende = true; levelEnde(false); return; }
-  S.wiederOffen = true; S.pause = true; tutorial('wieder');
+  S.wiederOffen = true; S.pause = true; geistAufraeumen(); tutorial('wieder');
   $('wieder-et').textContent = 'FIREWALL GEFALLEN | VERSUCH ' + (n + 1) + ' VON ' + wiederMax();
   $('wieder-p').textContent = 'Die Firewall kommt mit ' + Math.round(WIEDER.hp * 100) + ' % HP zurück, alle Bugs werden ' + WIEDER.zurueck + ' Felder zurückgeschoben und ' + WIEDER.betaeubt + ' s festgehalten.' +
     (kosten ? ' Kostet ' + kosten + ' Bits, du hast ' + Math.floor(SP.bits).toLocaleString('de-DE') + '.' : ' Dieser Versuch ist gratis.');
@@ -131,7 +131,7 @@ function vorschauZeigen() { if (!S) return; const el = $('welle-vorschau');
   const k = w + ':' + S.laeuft; if (k === vorschauAlt) return; vorschauAlt = k;
   const n = {}; for (const a of wellenListe(w)) { const id = a.replace('LB:', ''); n[id] = (n[id] || 0) + 1; }
   const lb = wellenListe(w).find((a) => a.startsWith('LB:'));
-  el.innerHTML = `<span class="etikett">${S.laeuft ? 'DANACH' : 'NÄCHSTE'} | WELLE ${w}${istFinale(w) ? ' | FINALE' : ''}</span>` +
+  el.innerHTML = `<span class="etikett">${S.laeuft ? 'DANACH' : 'NÄCHSTE'} | WELLE ${w}${istFinale(w) ? ' | FINALE' : ''}</span>${wetterChip(w)}` +
     Object.entries(n).filter(([id]) => id !== 'ente').map(([id, z]) => `<span class="v-bug${GEGNER[id].boss ? ' boss' : ''}${lb && lb === 'LB:' + id ? ' lb' : ''}" title="${GEGNER[id].n}">${cvs('gegner:' + id, 18)}<b>${z}</b></span>`).join('');
   malen(el); }
 

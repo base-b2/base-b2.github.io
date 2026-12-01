@@ -19,6 +19,11 @@ function turmWerte(t) { const a = TUERME[t.a], l = t.lv || tlv(t.a), evo = t.evo
   if (t.a === 'laser' && hatBuch('orbital')) { rw = GANZE_KARTE; atk *= 1 + bv('orbital', 'atk') / 100; }
   if (t.a === 'kanone' && hatBuch('artillerie')) { rw += bv('artillerie', 'rw'); rate *= 1 + bv('artillerie', 'rate') / 100; }
   if (t.a === 'frost' && hatBuch('eiszeit')) rw += bv('eiszeit', 'rw');
+  /* Paket 6: Berg (+Reichweite), Regen (-Reichweite), Nachbar-Synergien */
+  if (rw && rw < GANZE_KARTE) { if (t.p != null && PADS[t.p] && PADS[t.p].berg && S.karte.gelaende) rw += GELAENDE.berg + B('berg');
+    const wt = wetterJetzt(); if (wt && WETTER[wt].rw) rw = Math.max(1, rw - WETTER[wt].rw * (1 - Math.min(100, B('schirm')) / 100)); }
+  if (t.synAtk) atk *= 1 + t.synAtk / 100 * (1 + B('team') / 100);
+  if (t.synRate) rate *= 1 + t.synRate / 100 * (1 + B('team') / 100);
   return { atk, rate, rw }; }
 /* quelle: 'held', 'turm:<art>', 'zauber' oder 'festung'. Zählt den Schaden je Quelle für die Auswertung. */
 function schaden(b, d, quelle, dauer, krit) {
@@ -28,6 +33,7 @@ function schaden(b, d, quelle, dauer, krit) {
   if (typ === 'blitz' && b.lahm > 0 && kombi('leitfaehig')) d *= 1.3;
   if (typ === 'kanone' && b.lahm > 0 && kombi('eisbrecher')) d *= 1.25;
   if (typ === 'pfeil' && b.art === 'luft' && kombi('luftabwehr')) d *= 1.25;
+  if (b.elite && B('kopfgeld')) d *= 1 + B('kopfgeld') / 100;
   if (b.schild > 0) { const ab = Math.min(b.schild, d); b.schild -= ab; d -= ab; }
   const echt = Math.min(Math.max(0, b.hp), d); b.hp -= d; b.treffT = 0.12; stat(quelle === 'held' ? 'dmg_held' : 'dmg_turm', Math.round(d));
   const k = typ || quelle || 'turm'; S.dmg[k] = (S.dmg[k] || 0) + echt;
@@ -43,7 +49,7 @@ function ziel(x, y, rw, ziele, aus) { let z = null, best = -9;
 function kette(von, z, atk, n, ziele, quelle, weite = 1.8) { const ge = new Set(); let akt = z;
   for (let i = 0; i < n && akt; i++) { ge.add(akt); schaden(akt, atk, quelle); S.effekte.push({ x: von.x, y: von.y, x2: akt.x, y2: akt.y, t: 0.18, art: 'blitz' }); von = akt;
     let nx = null, nb = weite; for (const b of S.bugs) { if (b.hp > 0 && !b.unten && !b.tarn && !ge.has(b) && ziele.includes(gruppe(b))) { const d = Math.hypot(b.x - akt.x, b.y - akt.y); if (d < nb) { nb = d; nx = b; } } } akt = nx; } }
-function partikel(x, y, n, f, v = 2) { if (reduziert) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, s = v * (0.4 + Math.random());
+function partikel(x, y, n, f, v = 2) { if (reduziert) return; if (LEISE) n = Math.ceil(n / 3); for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, s = v * (0.4 + Math.random());
   S.partikel.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0.5 + Math.random() * 0.3, f, gr: 0.05 + Math.random() * 0.06 }); } }
 
 function schritt(dt) {
@@ -75,8 +81,8 @@ function schritt(dt) {
     if (b.id === 'glitch') { b.ft3 += dt; if (b.ft3 > 5) { let best = null, bd = 1.8;
       for (const t of S.tuerme.values()) { const p = PADS[t.p], d = Math.hypot(p.x + 0.5 - b.x, p.y + 0.5 - b.y); if (d < bd) { bd = d; best = t; } }
       if (best) { b.ft3 = 0; best.stoer = 2; S.effekte.push({ x: PADS[best.p].x + 0.5, y: PADS[best.p].y + 0.2, t: 0.8, art: 'text', text: 'Glitch!' }); } } }
-    if (h.frost > 0 || b.stop > 0) continue;
-    const v = b.v * (b.lahm > 0 ? lahmF : 1);
+    if (h.frost > 0 || b.stop > 0 || S.eingefroren) continue;
+    const v = b.v * (b.lahm > 0 ? lahmF : 1) * tempoGelaende(b);
     if (b.id === 'ente') { b.x += b.dir * 0.9 * dt; if (b.x < 0.4 || b.x > 8.6) b.dir *= -1; b.y += 0.35 * dt;
       if (b.y > WAND - 1.2) { b.weg = true; S.effekte.push({ x: b.x, y: b.y, t: 0.9, art: 'text', text: 'Quak!' }); ton('quak'); } continue; }
     if (b.art === 'tunnel') b.unten = (b.t % 3.2) > 2.1 && b.y < WAND - 1;
@@ -87,7 +93,7 @@ function schritt(dt) {
         else if (b.art === 'luft') b.x = b.wx + Math.sin(b.t * 2) * 0.45; }
     } else { b.unten = false; b.beiss += dt;
       if (B('dorn')) schaden(b, B('dorn') * dt, 'festung', true);
-      if (b.beiss >= 1) { b.beiss = 0; if (h.schild <= 0) { S.hp -= b.atk; S.schaden = true; S.wackel = 0.15; S.effekte.push({ x: b.x, y: WAND, t: 0.3, art: 'treffer' }); partikel(b.x, WAND, 4, F.fehler, 1.5); vib(30); } } }
+      if (b.beiss >= 1) { b.beiss = 0; if (h.schild <= 0 && !S.unverwundbar) { S.hp -= b.atk; S.schaden = true; S.wackel = 0.15; S.effekte.push({ x: b.x, y: WAND, t: 0.3, art: 'treffer' }); partikel(b.x, WAND, 4, F.fehler, 1.5); vib(30); } } }
   }
   /* Held */
   h.feuer -= dt;
@@ -182,10 +188,10 @@ function besiegt(b) {
   S.kills++;
   stat('kills'); if (b.art === 'luft') stat('kills_luft');
   if (gg.boss) stat('bosse'); if (b.id === 'ente') { stat('enten'); erfolg('ente'); ton('quak'); }
-  SP.gesehen.gegner[b.id] = 1;
+  SP.gesehen.gegner[b.id] = 1; fotoChance(b);
   partikel(b.x, b.y, gg.boss ? 24 : 8, b.id === 'virus' || gg.boss ? F.akzent : F.text, gg.boss ? 4 : 2.2);
   /* Erfahrung */
-  S.ep += (EP[b.id] || 1) * (1 + B('xp') / 100);
+  S.ep += (EP[b.id] || 1) * (1 + B('xp') / 100) * (b.elite ? ELITE.ep : 1);
   while (S.ep >= epZiel(S.stufe)) { S.ep -= epZiel(S.stufe); S.stufe++; S.aufstiege++; ton('drop'); tutorial('aufstieg');
     S.effekte.push({ t: 1.6, art: 'ansage', text: 'Aufstieg!', hell: true }); anzeige(); }
   if (b.id === 'virus') { erzeuge('mini', b.x - 0.2, b.y, b); erzeuge('mini', b.x + 0.2, b.y, b); }
@@ -199,6 +205,8 @@ function besiegt(b) {
   else { if (Math.random() < 0.08) bits = 2 + Math.ceil(L / 2); if (Math.random() < 0.006) rar = Math.min(1, rollRar(0));
     if (Math.random() < AKKU.chance * akkuFaktor()) akkuDazu(1, b.x, b.y);
     if (Math.random() < 0.04 && S.kaffee < S.kaffeeMax) { S.kaffee++; S.effekte.push({ x: b.x, y: b.y - 0.2, t: 1.2, art: 'text', text: '+1 Kaffee' }); S.effekte.push({ x: b.x, y: b.y, t: 0.7, art: 'kflug' }); } }
+  if (b.elite) { bits = Math.max(bits, 3 + Math.ceil(L / 2)) * ELITE.bits; if (rar == null && Math.random() < 0.25) rar = Math.min(2, rollRar(0.5)); }
+  if (bits) bits = Math.round(bits * wetterBits());
   if (bits) { S.beute.bits += bits; S.effekte.push({ x: b.x, y: b.y + 0.4, t: 1.1, art: 'text', text: '+' + bits + ' Bits' }); ton('muenze'); }
   if (rar != null) { const it = neuesItem(rar); S.beute.items.push(it); S.effekte.push({ x: b.x, y: b.y - 0.5, t: 1.5, art: 'text', text: RAR[rar].n + '!' }); ton('drop'); vib(60); }
 }

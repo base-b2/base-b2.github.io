@@ -75,14 +75,38 @@ const padBei = (x, y) => (S && S.padIdx && x >= 0 && x < W && y >= 0 && y < 12 ?
 const HELD_X = 4.5, HELD_Y = 13.55;
 const cv = $('feld'), g = cv.getContext('2d'); let Z = 40;
 const BREIT = matchMedia('(min-width: 1000px)');
+/* Kamera: FX/FY = Bildschirmposition des Feld-Ursprungs auf der Zeichenfläche, CW/CH = Größe der Zeichenfläche.
+   Handy: Zeichenfläche bildschirmfüllend, Feld so breit wie der Bildschirm, die Firewall sitzt direkt über der
+   unteren Leiste. Oben liegen Anzeigen und Nebel; was davon verdeckt wird, ist keine Bauzone (S.sperrBis).
+   Desktop: Feld in der linken Spalte neben der Seitenleiste. */
+let FX = 0, FY = 0, CW = 0, CH = 0, NEBEL_BIS = 0.6;
+/* LEISE: weniger Effekte, wenn das Gerät langsam ist (wird in der Spielschleife gemessen) */
+let LEISE = false;
 function groesse() {
-  const h = (id) => $(id).getBoundingClientRect().height, sp = $('spiel'), weit = BREIT.matches;
+  const h = (id) => $(id).getBoundingClientRect().height, sp = $('spiel'), weit = BREIT.matches, d = devicePixelRatio || 1;
   for (const id of ['blatt-bau', 'blatt-turm']) { const ziel = weit ? $('seite-blatt') : $('buehne'); if ($(id).parentElement !== ziel) ziel.appendChild($(id)); }
-  const frei = sp.clientHeight - h('s-kopf') - h('s-unten') - (weit ? 0 : h('boni')) - 6, breit = weit ? Math.min(sp.clientWidth - 380, 620) : sp.clientWidth;
-  Z = Math.max(10, Math.floor(Math.min(breit / W, frei / H))); const d = devicePixelRatio || 1;
+  sp.classList.toggle('vollbildfeld', !weit);
+  if (weit) {
+    const frei = sp.clientHeight - h('s-kopf') - h('s-unten') - 6, breit = Math.min(sp.clientWidth - 380, 620);
+    Z = Math.max(10, Math.floor(Math.min(breit / W, frei / H))); FX = 0; FY = 0; CW = W * Z; CH = H * Z; NEBEL_BIS = 0.6;
+  } else {
+    const vw = sp.clientWidth, vh = sp.clientHeight, ht = h('s-kopf'), hb = h('s-unten');
+    /* so breit wie möglich, aber höchstens ~1,5 Zeilen dürfen oben unter Anzeigen und Nebel verschwinden */
+    Z = Math.max(10, Math.min(vw / W, (vh - hb - ht) / (H - 1.5)));
+    CW = vw; CH = vh; FX = (vw - W * Z) / 2; FY = vh - hb - H * Z + Z * 0.15;
+    NEBEL_BIS = Math.max(0.5, Math.min(1.6, (ht - FY) / Z + 0.6));
+    sp.style.setProperty('--ht', ht + 'px'); sp.style.setProperty('--hb', hb + 'px');
+  }
+  if (S) S.sperrBis = Math.max(1, Math.ceil(NEBEL_BIS - 0.15));
   sp.style.setProperty('--fb', (W * Z) + 'px'); sp.style.setProperty('--z', Z + 'px');
-  cv.width = W * Z * d; cv.height = H * Z * d; cv.style.width = W * Z + 'px'; cv.style.height = H * Z + 'px'; g.setTransform(d, 0, 0, d, 0, 0);
+  cv.width = Math.round(CW * d); cv.height = Math.round(CH * d); cv.style.width = CW + 'px'; cv.style.height = CH + 'px'; g.setTransform(d, 0, 0, d, FX * d, FY * d);
   if (S && S.karte) S.terrain = terrainMalen(S.karte, Z, d); }
+/* Bildschirm-Koordinaten der Zeichenfläche -> Feld-Koordinaten */
+/* Bauplätze: freie Felder ohne die oberste Randzone (unter Anzeigen und Nebel) und ohne die unterste Zeile an der Firewall.
+   Einmal je Level, damit gebaute Türme ihre Plätze behalten (auch wenn das Handy gedreht wird). */
+function padsBauen() { PADS = []; S.padIdx = new Array(W * 12).fill(-1); const von = Math.max(1, S.sperrBis || 1);
+  for (let y = von; y < 11; y++) for (let x = 0; x < W; x++) { const c = S.karte.grid[y][x]; if (c === '.' || c === 'B') { S.padIdx[y * W + x] = PADS.length; PADS.push({ x, y, berg: c === 'B' }); } } }
+const feldVon = (r, cx, cy) => ({ x: (cx - r.left - FX) / Z, y: (cy - r.top - FY) / Z });
 addEventListener('resize', () => { if (!$('spiel').hidden) groesse(); });
 
 const gruppe = (b) => b.art === 'luft' ? 'luft' : 'boden';
@@ -155,18 +179,18 @@ function starteLevel(info) {
   if ('bollwerk' in S.buch) S.boni.hpmax = B('hpmax') + bw('bollwerk', 'hp');
   if ('wartung' in S.buch) S.boni.regen = B('regen') + bw('wartung', 'regen');
   if ('startkapital' in S.buch) S.strom += bw('startkapital', 'strom');
+  if (info.quiz) S.strom += QUIZ_BONUS.strom;
   S.strom = Math.min(S.strom, stromMax());
   if ('kochbuch' in S.buch) { S.kaffeeMax += bw('kochbuch', 'tasse'); S.kaffeeHeil = bw('kochbuch', 'heil') / 100; } S.ausr = { ...S.boni }; S.sets = setStufen();
   if (B('hpmax')) { S.hpMax = Math.round(S.hpBasis * (1 + B('hpmax') / 100)); S.hp = S.hpMax; }
   S.karte = karteBauen(info); PADS = []; S.padIdx = new Array(W * 12).fill(-1);
-  for (let y = 0; y < 12; y++) for (let x = 0; x < W; x++) if (S.karte.grid[y][x] === '.') { S.padIdx[y * W + x] = PADS.length; PADS.push({ x, y }); }
   $('spiel').style.setProperty('--welt', S.karte.welt.fuge);
   $('menue').hidden = true; $('spiel').hidden = false; vollbild(true);
   const fb = $('faehig-bild').getContext('2d'); fb.clearRect(0, 0, 56, 56); heldMalen(fb, SP.held, 0, 0, 56); $('faehig-name').innerHTML = '<small>Skill</small><br>' + h.f.n;
   $('faehig-tipp').innerHTML = `<b><small>Skill</small><br>${h.f.n}</b>${h.f.t}<br><span>Abklingzeit ${h.f.cd} s. Lädt während der Wellen.</span>`;
   S.skin = SP.skin && SKINS[SP.skin] ? SP.skin : '';
   $('s-level').textContent = info.endlos ? 'STRESSTEST' : info.event ? EVENT.n.toUpperCase() : info.herausf ? 'HERAUSFORDERUNG' : info.hf != null ? 'HÄRTETEST ' + (info.hf + 1) : 'LEVEL ' + info.L;
-  stromAlt = ''; tempoZeigen(); autoZeigen(); groesse(); blattZu(); leisteZeigen(); anzeige(); boniZeigen();
+  stromAlt = ''; tempoZeigen(); autoZeigen(); groesse(); padsBauen(); blattZu(); leisteZeigen(); anzeige(); boniZeigen();
   $('coach').hidden = true; akkuZeigen(); zauberLeiste(); vorschauZeigen(); startwahlZeigen(); tutorial('start');
 }
 function anzeige() { if (!S) return;
@@ -212,7 +236,7 @@ function starteWelle() {
   /* die Gegnerliste steht schon fest (Wellenvorschau), damit die Vorschau stimmt */
   const liste = wellenListe(w); if (finale) tutorial('levelboss');
   let t = 0.4; S.spawn = liste.map((a) => ({ a, t: t += Math.max(0.3, 1.1 - L * 0.015 - ws * 0.03) * (ANLAUF.abstand[w - 1] || 1) })); S.zeit = 0;
-  ton(boss ? 'boss' : 'welle'); if (boss) vib([60, 40, 60]); anzeige();
+  ton(boss ? 'boss' : 'welle'); if (boss) vib([60, 40, 60]); anzeige(); wetterAnsage(w); if (w === 1) gelaendeHinweis();
 }
 /* Gegnerliste einer Welle; einmal ausgewürfelt bleibt sie gleich (S.listen), so zeigt die Vorschau die echte Welle */
 function wellenListe(w) { S.listen = S.listen || {}; if (S.listen[w]) return S.listen[w];
@@ -240,12 +264,15 @@ function erzeuge(id, x, y, eltern) {
   let pfad = null, wi = 1, off = (Math.random() - 0.5) * 0.36;
   if (eltern && eltern.pfad) { pfad = eltern.pfad; wi = eltern.wi; off = eltern.off + (Math.random() - 0.5) * 0.2; }
   else if (x === undefined && gg.art !== 'luft' && id !== 'ente') { pfad = S.karte.wege[Math.random() * S.karte.wege.length | 0]; x = pfad[0][0] + 0.5 + off; y = -0.5; }
-  if (x === undefined) { x = id === 'ente' ? 1 + Math.random() * 7 : 0.5 + Math.random() * 8; y = -0.5; }
+  if (x === undefined) { x = id === 'ente' ? 1 + Math.random() * 7 : 0.5 + Math.random() * 8; y = -0.5;
+    /* Gelände: Flieger kommen gern über das Wasser */
+    if (gg.art === 'luft' && id !== 'schleife' && S.karte.gelaende && S.karte.wasserX.length && Math.random() < 0.7) x = S.karte.wasserX[Math.random() * S.karte.wasserX.length | 0] + 0.5; }
   const hp = id === 'ente' ? 1 : gg.hp * fh;
   const tempoPfad = pfad ? Math.min(1.6, Math.sqrt(S.karte.laenge[S.karte.wege.indexOf(pfad)] / 13)) : 1;
   S.bugs.push({ id, art: gg.art, x, y, wx: x, hp, max: hp, hpAnz: hp, schild: id === 'schild' ? hp * 0.5 : 0,
     atk: gg.atk * fa * (gg.boss ? BOSSMULT[w] || BOSSMULT[20] : 1), v: gg.v * (1 + L * 0.008) * (lb ? LEVELBOSS.tempo : 1) * (regel('eilig') ? 1.25 : 1), gr: gg.gr * (lb ? LEVELBOSS.groesse : 1), levelboss: lb,
     pfad, wi, off, tempoPfad, lahm: 0, stop: 0, phase: Math.random() * 6, t: 0, ft: 0, ft2: 0, ft3: Math.random() * 3, dir: Math.random() < 0.5 ? -1 : 1, unten: false, tarn: false, beiss: 0, treffT: 0, gift: 0, giftT: 0 });
+  eliteVielleicht(S.bugs[S.bugs.length - 1], eltern);
   if (lb) { S.effekte.push({ t: 2.2, art: 'ansage', text: 'LEVEL-BOSS: ' + gg.n }); S.wackel = 0.3; vib([80, 40, 120]); }
   else if (gg.boss) S.effekte.push({ t: 1.8, art: 'ansage', text: 'BOSS: ' + gg.n });
 }
@@ -267,7 +294,7 @@ function angebote() {
   for (let g2 = 0; out.length < KARTEN_MAX && g2 < 200; g2++) {
     const platz = plaetze[out.length] || 'frei';
     const r = rollSelten(), pool = [];
-    for (const u of UPGRADES) if (u.pool !== false && r >= (u.minR || 0) && !(u.max && B(u.id) >= u.max) && !(u.id === 'heal' && S.hp >= S.hpMax * 0.9)) pool.push({ ...u, key: u.id, w: 1 });
+    for (const u of UPGRADES) if (u.pool !== false && (!u.feat || featAktiv(u.feat)) && r >= (u.minR || 0) && !(u.max && B(u.id) >= u.max) && !(u.id === 'heal' && S.hp >= S.hpMax * 0.9)) pool.push({ ...u, key: u.id, w: 1 });
     for (const a in TUERME) { if (!turmErlaubt(a)) continue; const tn = TUERME[a].n, lv = tlv(a), da = gebaut.has(a);
       if (lv < TURM_MAX) pool.push({ n: tn + ' | Stufe ' + (lv + 1), z: stufeText(a, lv + 1), key: 'stufe_' + a, turm: a, stufe: lv + 1, fest: STUFE_SELTEN[lv - 1], w: da ? 2.2 : 0.6 });
       else if (!istEvo(a) && r >= 2) pool.push({ n: 'Evolution: ' + EVOS[a].n, z: EVOS[a].t, key: 'evo_' + a, turm: a, evo: true, fest: 3, w: da ? 4 : 1 });
@@ -290,6 +317,7 @@ function angebote() {
     for (const p of frei) { x -= gew(p); if (x < 0) { c = p; break; } }
     ids.add(c.key); kats.add(kartenKat(c)); out.push({ ...c, r: c.fest != null ? c.fest : r, wert: c.fest != null ? 0 : c.v[r] });
   }
+  introKarte(out, ids);
   /* gemischt anzeigen, damit die Turm-Karte nicht immer oben steht */
   for (let i = out.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [out[i], out[j]] = [out[j], out[i]]; }
   S.letzteKarten = ids; return out;
@@ -310,7 +338,7 @@ function kartenBild(k) {
 /* Aufstieg: der Spieler öffnet die Auswahl selbst (Knopf oder L). Das Angebot bleibt bis zur Wahl gleich,
    „Später wählen“ zieht also keine neuen Karten. */
 function aufstiegZeigen(neuZiehen) {
-  if (!S || S.ende || S.aufstiege <= 0) return;
+  if (!S || S.ende || S.aufstiege <= 0) return; geistAufraeumen();
   if (neuZiehen || !S.angebot) S.angebot = angebote(); tutorial('karten');
   const w = $('wahl'); w.innerHTML = '';
   $('wahl-et').textContent = 'AUFSTIEG | STUFE ' + (S.stufe - S.aufstiege + 1) + (S.aufstiege > 1 ? ' | NOCH ' + (S.aufstiege - 1) + ' DANACH' : '');
@@ -406,7 +434,7 @@ function welleFertig(frueh) {
 /* Levelende: Bits und Belohnungs-Teile gehen in die Kiste (abholen unter „Spielen“), gefundene Beute ist schon im Inventar */
 function levelEnde(sieg) {
   /* Spielfeld beruhigen: nach dem Ende läuft schritt() nicht mehr, Wackeln und Effekte würden sonst stehen bleiben */
-  S.wackel = 0; S.effekte = S.effekte.filter((e) => e.art === 'ansage'); $('coach').hidden = true;
+  S.wackel = 0; S.effekte = S.effekte.filter((e) => e.art === 'ansage'); $('coach').hidden = true; geistAufraeumen();
   blattZu(); $('ov-wahl').hidden = true; const info = S.info, L = info.L, hf = info.hf, hz = info.herausf; let st = 0, bits = 0; const extra = [];
   if (S.geladen) { stat('strom', Math.round(S.geladen)); S.geladen = 0; }
   const ev = info.event, en = info.endlos, sonder = hz || ev || en; let marken = 0, extraText = '';
@@ -430,7 +458,7 @@ function levelEnde(sieg) {
     if (ev) marken = EVENT.marken.jeWelle * (S.welle - 1);
     /* Stresstest endet immer mit einer Niederlage: Rekord merken, einmal am Tag Bits für die erreichte Welle */
     if (en) { const erreicht = S.welle - 1, rekord = erreicht > SP.endlos.best; if (rekord) SP.endlos.best = erreicht; stat('endlos');
-      if (erreicht >= 30) erfolg('stress30');
+      if (erreicht >= 30) erfolg('stress30'); bestenEintrag('stress', erreicht);
       if (SP.endlos.tag !== heute()) { SP.endlos.tag = heute(); bits += Math.min(ENDLOS.maxBits, erreicht * ENDLOS.bitsJeWelle); }
       extraText = `<span class="ende-stat"><b>${erreicht}</b> Wellen überstanden</span><span class="ende-stat"><b>${SP.endlos.best}</b> ${rekord ? 'neuer Rekord!' : 'Rekord'}</span>`; } }
   if (marken) { eventPruefen(); SP.event.marken += marken; stat('marken', marken);
@@ -457,6 +485,7 @@ function levelEnde(sieg) {
   else if (sieg && !sonder) { const i = [0, 1, 2].find((n) => htFrei(n) && !SP.herausf[n]); if (i != null) ziel = { info: levelInfo(null, i), t: 'Weiter | Härtetest ' + (i + 1) }; }
   $('ende-weiter').hidden = !ziel; if (ziel) $('ende-weiter').innerHTML = ziel.t + datenKostenHtml();
   $('ende-weiter').onclick = () => { if (!ziel) return; $('ov-ende').hidden = true; if (ziel.lv) gewLv = ziel.lv; levelStarten(ziel.info); };
+  $('ende-nochmal').hidden = !!sieg; /* nach einem Sieg kein Nochmal, nur Weiter und Menü */
   $('ende-nochmal').className = sieg ? 'knopf2' : 'knopf'; $('ende-nochmal').innerHTML = (sieg ? 'Nochmal' : 'Nochmal versuchen') + datenKostenHtml();
   $('ende-nochmal').onclick = () => { $('ov-ende').hidden = true; levelStarten(en ? endlosLevel() : ev ? eventLevel() : hz ? herausfLevel(hz.stufe) : levelInfo(L, hf)); };
   $('ende-menue').className = sieg && !ziel ? 'knopf' : 'knopf2'; $('ende-menue').textContent = 'Menü';
@@ -466,17 +495,20 @@ function levelEnde(sieg) {
 function levelVerlassen() { if (S && S.info.endlos && !S.ende) { S.ende = true; levelEnde(false); return; } if (S && S.beute.bits) kisteDazu((S.info.herausf ? 'Herausforderung' : 'Level ' + S.info.L) + ' | abgebrochen', S.beute.bits); stat('niederlagen'); S = null; speichern(); menueZeigen(); }
 
 /* ---------- Einführung: kurze Tipps, je einmal ---------- */
-let tippZeit = null;
+let tippZeit = null; const tippWarte = [];
+/* Tipps nacheinander: läuft gerade einer, wartet der nächste, bis der aktuelle weg ist */
 function tutorial(id) {
   if (!TIPPS[id] || !SP.tipps || SP.tipps[id] || !S || S.ende) return;
+  const el = $('coach'); if (!el.hidden) { if (!tippWarte.includes(id)) tippWarte.push(id); return; }
   SP.tipps[id] = 1; speichern();
-  const el = $('coach'); el.querySelector('p').textContent = TIPPS[id]; el.hidden = false; el.classList.remove('neu'); void el.offsetWidth; el.classList.add('neu');
-  clearTimeout(tippZeit); tippZeit = setTimeout(() => { el.hidden = true; }, 9000); }
-$('coach-ok').onclick = () => { $('coach').hidden = true; clearTimeout(tippZeit); };
+  el.querySelector('p').textContent = TIPPS[id]; el.hidden = false; el.classList.remove('neu'); void el.offsetWidth; el.classList.add('neu');
+  clearTimeout(tippZeit); tippZeit = setTimeout(tippWeg, 9000); }
+function tippWeg() { $('coach').hidden = true; clearTimeout(tippZeit); const n = tippWarte.shift(); if (n) setTimeout(() => tutorial(n), 400); }
+$('coach-ok').onclick = tippWeg;
 /* ---------- Bedienung im Level ---------- */
 function blattZu() { if (S) S.hover = null; if (S && S.bauWahl) { S.bauWahl = null; setTimeout(leisteZeigen); } $('blatt-bau').hidden = true; $('blatt-turm').hidden = true; $('schnell').hidden = true; infoAuf = false; if (S) { S.pad = null; S.bauWahl = null; S.schiebe = null; } }
 for (const b of document.querySelectorAll('[data-zu]')) b.onclick = blattZu;
-function feldPunkt(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / Z, y: (e.clientY - r.top) / Z, drin: e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom }; }
+function feldPunkt(e) { const r = cv.getBoundingClientRect(), p = feldVon(r, e.clientX, e.clientY); return { x: p.x, y: p.y, drin: e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom }; }
 cv.addEventListener('pointerdown', (e) => {
   if (!S || S.ende) return; const { x, y } = feldPunkt(e), i = padBei(x, y);
   if (S.zielZauber) { zauberZiel(x, y); return; }
@@ -491,7 +523,7 @@ cv.addEventListener('pointerleave', () => { if (S && !zug) S.hover = null; });
 
 /* ---------- Turmleiste: ziehen oder antippen ---------- */
 /* Turmleiste: nur die in diesem Level gezogenen Türme, dazu freie Plätze bis ZIEHEN.maxTuerme */
-function leisteZeigen() { if (!S) return; const n = $('turmleiste'); n.innerHTML = '';
+function leisteZeigen() { if (!S) return; if (zug) { leisteMarkieren(); return; } const n = $('turmleiste'); n.innerHTML = '';
   for (const id of (S.pool || Object.keys(TUERME))) { const t = TUERME[id], frei = turmErlaubt(id), b = document.createElement('button');
     b.className = 'leiste-turm' + (S.bauWahl === id ? ' gewaehlt' : '') + (frei ? '' : ' gesperrt'); b.dataset.t = id;
     const lv = tlv(id), stufe = frei && (lv > 1 || istEvo(id)) ? `<i class="lv${istEvo(id) ? ' evo' : ''}">${istEvo(id) ? 'EVO' : lv}</i>` : '';
@@ -514,31 +546,43 @@ function bauTipp() { const tp = $('bau-tipp'), id = S && S.bauWahl;
   const t = TUERME[id], w = turmWerte({ a: id });
   const werte = id === 'mine' ? '+' + zk(generatorLeistung()) + ' Strom/s je Generator' : `Atk. ${w.atk.toFixed(0)} | Rate ${w.rate.toFixed(1)}/s | Reichw. ${w.rw >= GANZE_KARTE ? 'ganze Karte' : w.rw.toFixed(1)}`;
   tp.innerHTML = `<b>${istEvo(id) ? EVOS[id].n : t.n} <small>St. ${tlv(id)} | ${kosten(id)} Strom</small></b>${werte}<br><span class="hinweis">${stromWarten(id) || 'Auf ein freies Feld ziehen oder Feld antippen.'}</span>`; tp.hidden = false; }
+/* Turm aus der Leiste ziehen. Der Zug hängt fest am Finger (setPointerCapture); jede Unterbrechung
+   (pointercancel, verlorener Capture, Overlay, Levelende, App im Hintergrund) räumt den Geist sicher weg. */
 let zug = null;
 function zugStart(e, id) {
   if (!S || S.ende) return; e.preventDefault();
+  if (zug) zugAufraeumen(); /* ein alter, hängengebliebener Zug wird zuerst aufgeräumt */
   /* Mit dem Finger liegt der Turm etwas über dem Finger (sonst verdeckt), mit der Maus direkt am Zeiger */
-  zug = { id, sx: e.clientX, sy: e.clientY, aktiv: false, geist: null, off: e.pointerType === 'mouse' ? 0 : Math.round(Z * 0.8) };
+  zug = { id, sx: e.clientX, sy: e.clientY, aktiv: false, geist: null, off: e.pointerType === 'mouse' ? 0 : Math.round(Z * 0.8), el: e.currentTarget, pid: e.pointerId };
+  try { zug.el.setPointerCapture(e.pointerId); } catch (f) {}
+  zug.el.addEventListener('lostpointercapture', zugVerloren);
   document.addEventListener('pointermove', zugBewegen); document.addEventListener('pointerup', zugEnde); document.addEventListener('pointercancel', zugAbbruch);
 }
-function zugBewegen(e) { if (!zug) return;
+/* Capture verloren, ohne dass der Finger losgelassen wurde (z. B. Element neu gezeichnet): abbrechen */
+function zugVerloren() { if (zug && !zug.beendet) setTimeout(() => { if (zug && !zug.beendet) zugAbbruch(); }, 0); }
+/* alle Geister entfernen und den Zug-Zustand zurücksetzen (Levelende, Menü, Overlay, Hintergrund) */
+function geistAufraeumen() { for (const g2 of document.querySelectorAll('.geist')) g2.remove(); if (zug) zugAufraeumen(); if (S) { S.hover = null; if (S.bauWahl && !$('blatt-bau').hidden) return; } }
+function zugBewegen(e) { if (!zug || (zug.pid != null && e.pointerId !== zug.pid)) return;
   if (!zug.aktiv) { if (Math.hypot(e.clientX - zug.sx, e.clientY - zug.sy) < 8) return;
     zug.aktiv = true; S.bauWahl = zug.id; S.pad = null; $('schnell').hidden = true; $('blatt-turm').hidden = true;
-    const gst = document.createElement('div'); gst.className = 'geist'; gst.innerHTML = svg('turm_' + zug.id, Math.round(Z * 0.95)); document.body.appendChild(gst); zug.geist = gst; leisteZeigen(); }
-  const r = cv.getBoundingClientRect(), px = e.clientX, py = e.clientY - zug.off, x = (px - r.left) / Z, y = (py - r.top) / Z, gh = Z * 0.95 / 2;
+    const gst = document.createElement('div'); gst.className = 'geist'; gst.innerHTML = svg('turm_' + zug.id, Math.round(Z * 0.95)); document.body.appendChild(gst); zug.geist = gst; leisteMarkieren(); }
+  const r0 = cv.getBoundingClientRect(), r = { left: r0.left + FX, top: r0.top + FY }, px = e.clientX, py = e.clientY - zug.off, x = (px - r.left) / Z, y = (py - r.top) / Z, gh = Z * 0.95 / 2;
   S.hover = x >= 0 && x < W && y >= 0 && y < 12 ? { x: Math.floor(x), y: Math.floor(y), i: padBei(x, y) } : null;
   /* Über einem freien Bauplatz rastet der Turm sanft auf der Feldmitte ein, sonst folgt er dem Zeiger */
   const frei = S.hover && S.hover.i >= 0 && !S.tuerme.has(S.hover.i);
   const gx = frei ? r.left + (S.hover.x + 0.5) * Z : px, gy = frei ? r.top + (S.hover.y + 0.5) * Z : py;
   zug.geist.classList.toggle('rastet', !!frei);
   zug.geist.style.transform = `translate(${gx - gh}px, ${gy - gh}px)`; }
-function zugEnde() { if (!zug) return; const z = zug; zugAufraeumen();
+function zugEnde(e) { if (!zug || (e && zug.pid != null && e.pointerId !== zug.pid)) return; zug.beendet = true; const z = zug; zugAufraeumen();
   if (!z.aktiv) { S.bauWahl = S.bauWahl === z.id ? null : z.id; S.pad = null; $('schnell').hidden = true; ton('klick'); leisteZeigen(); return; }
   const h = S.hover; S.hover = null;
   if (h && h.i >= 0 && !S.tuerme.has(h.i)) bauen(z.id, h.i); else { S.bauWahl = null; leisteZeigen(); } }
-function zugAbbruch() { if (zug && S) { S.hover = null; S.bauWahl = null; } zugAufraeumen(); leisteZeigen(); }
-function zugAufraeumen() { if (zug && zug.geist) zug.geist.remove(); zug = null;
+function zugAbbruch() { if (zug && S) { S.hover = null; S.bauWahl = null; } if (zug) zug.beendet = true; zugAufraeumen(); leisteZeigen(); }
+function zugAufraeumen() { if (zug) { if (zug.geist) zug.geist.remove(); if (zug.el) { zug.el.removeEventListener('lostpointercapture', zugVerloren); try { zug.el.releasePointerCapture(zug.pid); } catch (f) {} } }
+  zug = null; for (const g2 of document.querySelectorAll('.geist')) g2.remove();
   document.removeEventListener('pointermove', zugBewegen); document.removeEventListener('pointerup', zugEnde); document.removeEventListener('pointercancel', zugAbbruch); }
+/* während eines Zugs die Leiste nicht neu bauen, nur die Markierung setzen */
+function leisteMarkieren() { for (const b of $('turmleiste').children) b.classList.toggle('gewaehlt', !!S && S.bauWahl === b.dataset.t); leisteStrom(); }
 function bauen(id, i) { const k = kosten(id);
   if (S.strom < k) { S.effekte.push({ x: PADS[i].x + 0.5, y: PADS[i].y + 0.3, t: 0.9, art: 'text', text: 'Zu wenig Strom' }); ton('treffer'); return; }
   S.strom -= k; S.verbaut += k; if (S.verbaut >= 42) erfolg('g42');
@@ -589,8 +633,8 @@ let infoAuf = false;
 function schnellZeigen(t) {
   const q = $('schnell'); if (!t || S.schiebe != null) { q.hidden = true; return; }
   const p = PADS[t.p];
-  q.hidden = false; const qb = q.offsetWidth / 2 || 90; q.style.left = (cv.offsetLeft + Math.min(W * Z - qb - 2, Math.max(qb + 2, (p.x + 0.5) * Z))) + 'px';
-  const oben = p.y > 1.5; q.style.top = (cv.offsetTop + (oben ? p.y * Z - 6 : (p.y + 1) * Z + 6)) + 'px'; q.classList.toggle('unter', !oben);
+  q.hidden = false; const qb = q.offsetWidth / 2 || 90; q.style.left = (cv.offsetLeft + FX + Math.min(W * Z - qb - 2, Math.max(qb + 2, (p.x + 0.5) * Z))) + 'px';
+  const oben = p.y > (S.sperrBis || 1) + 1.5; q.style.top = (cv.offsetTop + FY + (oben ? p.y * Z - 6 : (p.y + 1) * Z + 6)) + 'px'; q.classList.toggle('unter', !oben);
   $('q-weg-k').textContent = '+' + verkaufWert(t); $('q-info').setAttribute('aria-pressed', infoAuf);
   q.hidden = false; }
 function turmBlatt() { const t = S.tuerme.get(S.pad); if (!t) return blattZu(); $('blatt-bau').hidden = true; schnellZeigen(t);
@@ -614,10 +658,10 @@ $('start').onclick = starteWelle;
 function autoZeigen() { $('auto').setAttribute('aria-pressed', !!SP.opt.auto); }
 $('auto').onclick = () => { SP.opt.auto = !SP.opt.auto; autoZeigen(); speichern(); ton('klick'); if (SP.opt.auto && S && !S.laeuft && S.welle > 1) S.autoT = 1; };
 autoZeigen();
-$('pause').onclick = () => { S.pause = true; $('ov-pause').hidden = false; };
+$('pause').onclick = () => { geistAufraeumen(); $('pause-boni').innerHTML = $('boni').innerHTML; S.pause = true; $('ov-pause').hidden = false; };
 $('weiter').onclick = () => { S.pause = false; $('ov-pause').hidden = true; };
 $('aufgeben').onclick = () => { $('ov-pause').hidden = true; levelVerlassen(); };
-document.addEventListener('visibilitychange', () => { if (document.hidden && S && S.laeuft && !S.ende) { S.pause = true; $('ov-pause').hidden = false; } if (document.hidden) speichern(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) geistAufraeumen(); if (document.hidden && S && S.laeuft && !S.ende) { S.pause = true; $('ov-pause').hidden = false; } if (document.hidden) speichern(); });
 
 /* ---------- Tastenkürzel (Desktop) ---------- */
 document.addEventListener('keydown', (e) => {
@@ -627,7 +671,7 @@ document.addEventListener('keydown', (e) => {
     else if ((k === 'escape' || k === 'l') && !$('wahl-spaeter').hidden) { e.preventDefault(); $('wahl-spaeter').click(); } return; }
   if (!$('ov-hilfe').hidden) { if (k === 'escape' || k === '?' || k === 'h' || k === 'enter') { e.preventDefault(); $('hilfe-zu').click(); } return; }
   if (!$('ov-pause').hidden) { if (k === 'escape' || k === 'p') { e.preventDefault(); $('weiter').click(); } return; }
-  if (!$('ov-ende').hidden && $('ov-meldung').hidden && (k === 'enter' || k === ' ')) { e.preventDefault(); ($('ende-weiter').hidden ? $('ende-nochmal') : $('ende-weiter')).click(); return; }
+  if (!$('ov-ende').hidden && $('ov-meldung').hidden && (k === 'enter' || k === ' ')) { e.preventDefault(); [$('ende-weiter'), $('ende-nochmal'), $('ende-menue')].find((b) => !b.hidden).click(); return; }
   if (!$('ov-ende').hidden || !$('ov-meldung').hidden) return;
   if (k === ' ') { e.preventDefault(); starteWelle(); }
   else if (k === 'f') faehigkeit();

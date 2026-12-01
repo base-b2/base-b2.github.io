@@ -1,6 +1,8 @@
 /* BaseBug | Speicherstand, Ausrüstung, Aufgaben, Meilensteine, Erfolge. Alles nur im localStorage dieses Geräts. */
 'use strict';
 const SPEICHER = 'basebug.stand';
+/* Hinweis aus dem Laden: '' | 'repariert' (auf letzten gültigen Stand zurückgesetzt) | 'bearbeitet' (Prüfsumme passt nicht) */
+let STAND_HINWEIS = '';
 function leererStand() {
   return {
     v: 1, bits: 0, frei: 1, sterne: {}, herausf: {}, garantie: {},
@@ -8,11 +10,15 @@ function leererStand() {
     items: [], angelegt: { tastatur: null, maus: null, kopfhoerer: null, netzteil: null }, nid: 1,
     stat: {}, gesehen: { gegner: {}, tuerme: {} },
     meil: {}, erfolge: {}, tag: null,
-    opt: { ton: true, vib: true, tempo: 1, auto: false, zahlen: true },
+    opt: { ton: true, vib: true, tempo: 1, auto: false, zahlen: true, farbenblind: false },
     konto: { st: 1, ep: 0 }, buchR: {}, buchAn: { off: null, def: null },
     kiste: [], etappen: {}, tipps: {}, daten: { n: DATENVOL.max, t: Date.now() }, herausf2: { datum: '', erledigt: {} },
     event: { woche: '', marken: 0 }, endlos: { best: 0, tag: '' }, mini: { datum: '', versuche: 0, best: 0 },
     woche: null, skins: {}, skin: '',
+    /* seit dem großen Update (Dez. 2026) */
+    wiki: {}, neuGesehen: {}, login: { datum: '', tag: 0 }, pass: { saison: '', ep: 0, frei: 0, prem: 0, premium: false },
+    store: { kaeufe: {}, datum: '', gratis: {}, werbung: {} }, album: {}, fotos: {}, seiten: {}, talente: {},
+    binaer: { datum: '', versuche: 0, best: 0 }, quiz: { richtig: 0, gesamt: 0 }, liste: [], tutorial: 0,
   };
 }
 /* Zufalls-Set für Drops: exklusive Sets (Event-Shop) fallen nicht */
@@ -126,6 +132,28 @@ function standReparieren(roh) {
       for (const id of l) { s.woche.start[id] = zahl(obj(wo.start)[id], 0, 1e15, 0); if (obj(wo.abgeholt)[id]) s.woche.abgeholt[id] = 1; } } else k++; }
   for (const [id, v] of Object.entries(obj(roh.skins))) if (SKINS[id] && v) s.skins[id] = 1;
   s.skin = typeof roh.skin === 'string' && s.skins[roh.skin] ? roh.skin : '';
+  /* seit dem großen Update: Wiki, Hinweise, Login-Kalender, Saison-Pass, Store, Album, Talente, Binär, Quiz, Bestenliste */
+  const marken = (v, ok) => { const r = {}; for (const [id, x] of Object.entries(obj(v))) { if (ok(id)) { if (x) r[id] = typeof x === 'number' && Number.isFinite(x) ? Math.max(0, Math.min(1e6, Math.round(x))) : 1; } else k++; } return r; };
+  const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  s.wiki = marken(roh.wiki, (id) => typeof WIKI === 'undefined' || WIKI.some((e) => e.id === id));
+  s.neuGesehen = marken(roh.neuGesehen, (id) => /^[a-z0-9_]{1,20}$/.test(id));
+  const lo = obj(roh.login); s.login = { datum: text(lo.datum, 12), tag: ganz(lo.tag, 0, 6, 0) };
+  const pa = obj(roh.pass); s.pass = { saison: text(pa.saison, 8), ep: ganz(pa.ep, 0, 1e7, 0), frei: ganz(pa.frei, 0, 99, 0), prem: ganz(pa.prem, 0, 99, 0), premium: jaNein(pa.premium, false) };
+  const sto = obj(roh.store); s.store = { kaeufe: marken(sto.kaeufe, (id) => /^[a-z0-9_]{1,24}$/.test(id)), datum: text(sto.datum, 12),
+    gratis: marken(sto.gratis, (id) => /^[a-z0-9_]{1,24}$/.test(id)), werbung: marken(sto.werbung, (id) => /^[a-z0-9_]{1,24}$/.test(id)) };
+  s.album = marken(roh.album, (id) => !!GEGNER[id]);
+  s.fotos = marken(roh.fotos, (id) => /^[a-z]+_\d$/.test(id) && !!GEGNER[id.split('_')[0]]);
+  s.seiten = marken(roh.seiten, (id) => /^\d{1,2}$/.test(id));
+  for (const [h, t] of Object.entries(obj(roh.talente))) { if (!HELDEN[h]) { k++; continue; } const r = {};
+    for (const [st, w] of Object.entries(obj(t))) if (['10', '20', '30'].includes(st) && (w === 'a' || w === 'b')) r[st] = w; else k++; s.talente[h] = r; }
+  const bi = obj(roh.binaer); s.binaer = { datum: text(bi.datum, 12), versuche: ganz(bi.versuche, 0, 99, 0), best: ganz(bi.best, 0, 9999, 0) };
+  const qu = obj(roh.quiz); s.quiz = { richtig: ganz(qu.richtig, 0, 1e6, 0), gesamt: ganz(qu.gesamt, 0, 1e6, 0) };
+  if (roh.liste !== undefined && !Array.isArray(roh.liste)) k++;
+  s.liste = (Array.isArray(roh.liste) ? roh.liste : []).filter((e) => istObj(e) && typeof e.m === 'string' && /^[a-z0-9]{1,12}$/.test(e.m)).slice(0, 60)
+    .map((e) => ({ m: e.m, w: ganz(e.w, 0, 1e9, 0), d: text(e.d, 12), h: typeof e.h === 'string' && HELDEN[e.h] ? e.h : 'bit' }));
+  s.tutorial = ganz(roh.tutorial, 0, 99, 0);
+  s.opt.farbenblind = wahr(o.farbenblind, false);
+  if (roh.bearbeitet) s.bearbeitet = true;
   return { stand: s, korrigiert: k };
 }
 /* Stand übernehmen und fehlende Spielerstufe aus der Statistik nachrechnen (ohne Bits nachzuzahlen) */
@@ -138,7 +166,15 @@ function standUebernehmen(roh) {
   return e.korrigiert;
 }
 let SP = leererStand();
-function speichern() { try { localStorage.setItem(SPEICHER, JSON.stringify(SP)); } catch (e) {} }
+/* Prüfsumme: erkennt von Hand veränderte Spielstände und Exportdateien. Kein echter Schutz (alles läuft im Browser),
+   aber ein Hinweis, dass etwas nicht stimmt. Zwei verschränkte 32-Bit-Hashes (FNV-1a-Variante) über Salz + Text. */
+const PRUEF_SALZ = 'BaseBug|Base B|v1';
+function pruefsumme(text) { let a = 0x811c9dc5, b = 0x9e3779b9; const s = PRUEF_SALZ + text;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b ^ c, 2246822519) ^ (b >>> 15); }
+  return (a >>> 0).toString(16).padStart(8, '0') + (b >>> 0).toString(16).padStart(8, '0'); }
+/* Speichern: Stand, Prüfsumme und eine Kopie als „letzter gültiger Stand“ */
+function speichern() { if (window.PRESENTER_AKTIV) return; try { const j = JSON.stringify(SP), p = pruefsumme(j);
+  localStorage.setItem(SPEICHER, j); localStorage.setItem(SPEICHER + '.pruef', p); localStorage.setItem(SPEICHER + '.gut', j); } catch (e) {} }
 
 /* Meldungen, die das Menü anzeigt (Erfolge, Belohnungen) */
 const MELDUNGEN = [];
@@ -185,6 +221,7 @@ function aktivesSet() { const l = angelegteItems(); if (l.length < 4) return nul
 function ausrBoni() { const b = {}, add = (k, w) => { b[k] = (b[k] || 0) + w; };
   for (const it of angelegteItems()) for (const n of nebenBoni(it)) add(n.k, n.w);
   for (const [s, st] of Object.entries(setStufen())) { for (const k in SETS[s].b2.boni) add(k, SETS[s].b2.boni[k]); if (st >= 4) for (const k in SETS[s].b4.boni) add(k, SETS[s].b4.boni[k]); }
+  if (typeof talentBoni === 'function') talentBoni(SP.held, add);
   return b; }
 function bonusText(k, w) { const u = UPGRADES.find((x) => x.id === k);
   return (u ? u.z : k) + ' ' + (u && u.neg ? '-' : '+') + (Math.round(w * 100) / 100).toLocaleString('de-DE') + (u && u.e ? ' ' + u.e : ''); }
@@ -261,7 +298,7 @@ function offeneBelohnungen() {
 /* ---------- Spielerstufe ---------- */
 function kontoEP(n, still) {
   if (!SP.konto) SP.konto = { st: 1, ep: 0 };
-  SP.konto.ep += n;
+  SP.konto.ep += n; if (!still && n > 0 && typeof passEP === 'function') passEP(n);
   while (SP.konto.ep >= kontoZiel(SP.konto.st)) {
     SP.konto.ep -= kontoZiel(SP.konto.st); SP.konto.st++;
     if (still) continue;
@@ -290,8 +327,13 @@ function kontoText(b, ohneItem) { const t = [];
 /* Gespeicherten Stand laden. Unlesbare Daten werden nicht überschrieben, sondern vorher gesichert. */
 (() => { let roh = null, text = null;
   try { text = localStorage.getItem(SPEICHER); roh = text ? JSON.parse(text) : null; } catch (e) { roh = undefined; }
+  /* Prüfsumme: passt sie nicht, wurde der Stand verändert. Dann den letzten gültigen Stand nehmen, sonst als „bearbeitet“ markieren.
+     Ältere Stände ohne Prüfsumme werden einfach übernommen und ab jetzt geschützt. */
+  let bearbeitet = false;
+  try { const p = localStorage.getItem(SPEICHER + '.pruef'); if (text && p && pruefsumme(text) !== p) {
+    const gut = localStorage.getItem(SPEICHER + '.gut'); if (gut && pruefsumme(gut) === p) { roh = JSON.parse(gut); STAND_HINWEIS = 'repariert'; } else bearbeitet = true; } } catch (e) {}
   if (roh === undefined || (roh && roh.v !== 1)) { try { localStorage.setItem(SPEICHER + '.defekt', text); } catch (e) {} roh = null; }
-  if (roh) standUebernehmen(roh); speichern(); })();
+  if (roh) standUebernehmen(roh); if (bearbeitet) { SP.bearbeitet = true; STAND_HINWEIS = 'bearbeitet'; } speichern(); })();
 
 /* Skill-Bücher: SP.buchR[id] = Seltenheit (gekauft), SP.buchAn = { off, def } */
 const buchFrei = (id) => !BUECHER[id].turm || turmFrei(BUECHER[id].turm);

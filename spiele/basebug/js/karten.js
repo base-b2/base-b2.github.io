@@ -23,12 +23,17 @@ const KARTEN = [
     feld: ['TT.....T.', '.........', '.........', '.....~~~.', '...~~~~~.', '...~TT~~.', '...~~~~~.', '....~~~..', '.........', 'S......RT', '.........', 'TR.....TT'] },
 ];
 const HAERTE_KARTE = 4; /* Dreizack: drei Wege für den Härtetest */
+/* Einführungskarte für Gelände (Level 11): Berge (B, bebaubar, mehr Reichweite), Sand auf dem Weg (langsamer), Wasser (nur Flieger) */
+const KARTE_GELAENDE = { n: 'Gebirgspass', wege: [[[4, -1], [4, 2], [1, 2], [1, 6], [7, 6], [7, 9], [4, 9], [4, 12]]], sand: [[[1, 6], [7, 6]]],
+  feld: ['T..B..~~~', '.....~~~~', '..B...~~.', '.B......B', '...B..R..', 'T.......B', '.........', '..B..B...', 'R........', '...B.....', 'T......B.', 'TT.....TT'] };
+const gelaendeAn = (info) => info.hf != null || !!info.endlos || (info.L || 1) >= FEATURE_AB.gelaende;
 
 /* Karte für ein Level: Layout wechselt reihum, jede zweite Runde gespiegelt, dazu ein paar zufällige Hindernisse (fest je Level) */
 function karteBauen(info) {
+  const intro = info.L === FEATURE_AB.gelaende && info.hf == null && !info.endlos && !info.herausf && !info.event && info.karteIdx == null;
   const idx = info.karteIdx != null ? info.karteIdx : info.hf != null ? HAERTE_KARTE : (info.L - 1) % KARTEN.length;
-  const spiegel = info.hf == null && info.karteIdx == null && Math.floor((info.L - 1) / KARTEN.length) % 2 === 1;
-  const vorlage = KARTEN[idx], sx = (x) => (spiegel ? 8 - x : x);
+  const spiegel = !intro && info.hf == null && info.karteIdx == null && Math.floor((info.L - 1) / KARTEN.length) % 2 === 1;
+  const vorlage = intro ? KARTE_GELAENDE : KARTEN[idx], sx = (x) => (spiegel ? 8 - x : x);
   /* Serverschränke (S) und Kabeltrommeln (K) gibt es nicht mehr: dort ist jetzt ein freies Feld */
   const grid = vorlage.feld.map((z) => (spiegel ? [...z].reverse() : [...z]).map((c) => (c === 'S' || c === 'K' ? '.' : c)));
   let s = info.L * 7919 + (info.hf != null ? 31 : 0); const zufall = () => { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; };
@@ -41,8 +46,16 @@ function karteBauen(info) {
   }
   /* Ein paar zusätzliche Hindernisse, damit kein Level dem anderen gleicht */
   for (let y = 0; y < 12; y++) for (let x = 0; x < 9; x++) if (grid[y][x] === '.' && zufall() < 0.05) grid[y][x] = zufall() < 0.6 ? 'T' : 'R';
+  /* Gelände ab der 2. Welt: Berge (bebaubar) und Sand auf einem Wegstück je Weg */
+  const sand = new Set(), gel = gelaendeAn(info);
+  if (gel && !intro) { for (let y = 1; y < 11; y++) for (let x = 0; x < 9; x++) { if (grid[y][x] === 'R' && zufall() < 0.6) grid[y][x] = 'B'; else if (grid[y][x] === '.' && zufall() < 0.05) grid[y][x] = 'B'; } }
+  else if (!gel) for (let y = 0; y < 12; y++) for (let x = 0; x < 9; x++) if (grid[y][x] === 'B') grid[y][x] = '.';
+  if (gel) { const stuecke = intro ? vorlage.sand.map((s) => s.map(([x, y]) => [sx(x), y])) : wege.map((w) => { let best = null, bl = 0;
+      for (let i = 1; i < w.length; i++) { const l = Math.abs(w[i][0] - w[i - 1][0]) + Math.abs(w[i][1] - w[i - 1][1]); if (w[i][1] > 1 && w[i - 1][1] > 1 && w[i][1] < 11 && l > bl) { bl = l; best = [w[i - 1], w[i]]; } } return best; }).filter(Boolean);
+    for (const [[x1, y1], [x2, y2]] of stuecke) for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) for (let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) if (grid[y] && grid[y][x] === 'P') sand.add(x + ',' + y); }
+  const wasserX = [...new Set(grid.flatMap((z, y) => z.map((c, x) => (c === '~' && y < 10 ? x : -1)).filter((x) => x >= 0)))];
   const laenge = wege.map((w) => w.reduce((a, p, i) => i ? a + Math.abs(p[0] - w[i - 1][0]) + Math.abs(p[1] - w[i - 1][1]) : 0, 0));
-  return { n: vorlage.n, grid, wege, laenge, welt: WELTEN[info.kap] };
+  return { n: vorlage.n, grid, wege, laenge, welt: WELTEN[info.kap], sand, wasserX, gelaende: gel };
 }
 
 /* Gelände einmal in ein eigenes Canvas zeichnen (schnell beim Spielen) */
@@ -58,8 +71,16 @@ function terrainMalen(K, Z, d) {
   const gruppe = [];
   for (let gy = 0; gy < 13; gy++) for (let gx = 0; gx < 9; gx++) {
     const t = typ(gx, gy), px = gx * Z, py = gy * Z;
-    if (t === 'P') { x.fillStyle = w.pfad; x.fillRect(px, py, Z, Z);
-      x.fillStyle = w.pfad2; for (let i = 0; i < 3; i++) { x.beginPath(); x.arc(px + zf() * Z, py + zf() * Z, Z * (0.03 + zf() * 0.03), 0, 7); x.fill(); } continue; }
+    if (t === 'P') { const sd = K.sand && K.sand.has(gx + ',' + gy); x.fillStyle = sd ? '#EED89A' : w.pfad; x.fillRect(px, py, Z, Z);
+      x.fillStyle = sd ? '#D9BC6A' : w.pfad2; for (let i = 0; i < (sd ? 7 : 3); i++) { x.beginPath(); x.arc(px + zf() * Z, py + zf() * Z, Z * (sd ? 0.025 : 0.03 + zf() * 0.03), 0, 7); x.fill(); }
+      if (sd) { x.strokeStyle = 'rgba(160,120,40,.35)'; x.lineWidth = Math.max(1, Z * 0.03); for (let i = 0; i < 2; i++) { const yy = py + Z * (0.3 + i * 0.4); x.beginPath(); x.moveTo(px + Z * 0.1, yy); x.quadraticCurveTo(px + Z * 0.5, yy - Z * 0.08, px + Z * 0.9, yy); x.stroke(); } }
+      continue; }
+    if (t === 'B') { /* Berg: bebaubares Plateau mit Gipfeln in den Ecken */
+      x.fillStyle = mische(w.boden, w.fels, 0.45); x.beginPath(); if (x.roundRect) x.roundRect(px + 1.5, py + 1.5, Z - 3, Z - 3, Z * 0.16); else x.rect(px + 1.5, py + 1.5, Z - 3, Z - 3); x.fill();
+      for (const [ox, oy, s] of [[0.2, 0.3, 0.32], [0.78, 0.26, 0.26]]) { const cx = px + ox * Z, cy = py + oy * Z, h = s * Z;
+        x.beginPath(); x.moveTo(cx - h * 0.6, cy + h * 0.45); x.lineTo(cx, cy - h * 0.55); x.lineTo(cx + h * 0.6, cy + h * 0.45); x.closePath(); x.fillStyle = w.fels; x.fill();
+        x.beginPath(); x.moveTo(cx - h * 0.18, cy - h * 0.22); x.lineTo(cx, cy - h * 0.55); x.lineTo(cx + h * 0.18, cy - h * 0.22); x.closePath(); x.fillStyle = '#fff'; x.fill(); }
+      continue; }
     if (t === '~') { x.fillStyle = w.wasser; x.fillRect(px, py, Z, Z);
       x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = Math.max(1.5, Z * 0.05); x.lineCap = 'round';
       for (let i = 0; i < 2; i++) { const yy = py + Z * (0.35 + i * 0.32), xx = px + Z * (0.18 + (gx + gy + i) % 2 * 0.2);
@@ -71,9 +92,6 @@ function terrainMalen(K, Z, d) {
     if (t !== '.') { if (gruppiert(gx, gy, t)) gruppe.push([gx, gy, t]); else hindernis(x, t, px + Z / 2, py + Z / 2, Z, w); }
   }
   gruppenMalen(x, gruppe, gleich, Z, w, zf);
-  /* Eingänge oben markieren */
-  for (const weg of K.wege) { const ex = (weg[0][0] + 0.5) * Z; x.fillStyle = 'rgba(28,46,74,.35)';
-    for (let i = 0; i < 2; i++) { const yy = Z * (0.15 + i * 0.25); x.beginPath(); x.moveTo(ex - Z * 0.16, yy); x.lineTo(ex, yy + Z * 0.14); x.lineTo(ex + Z * 0.16, yy); x.lineTo(ex + Z * 0.16, yy + Z * 0.06); x.lineTo(ex, yy + Z * 0.2); x.lineTo(ex - Z * 0.16, yy + Z * 0.06); x.fill(); } }
   return c;
 }
 /* Zwei Farben mischen (#RRGGBB), q = Anteil von b */

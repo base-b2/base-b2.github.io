@@ -1,0 +1,6 @@
+{
+  "appId": "de.baseb.basebug",
+  "appName": "BaseBug",
+  "webDir": "../../spiele/basebug",
+  "bundledWebRuntime": false
+}

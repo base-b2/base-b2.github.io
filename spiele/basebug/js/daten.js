@@ -1,8 +1,8 @@
 /* BaseBug | Spieldaten: alle Basiswerte an einer Stelle, damit sich das Balancing leicht anpassen lässt. */
 'use strict';
 const SPIEL = 'basebug';
-/* Build-Version: bei jeder Änderung zusammen mit VERSION in sw.js hochzählen (sw.js basebug-v28 = Spiel v0.28) */
-const SPIEL_VERSION = '0.28', SPIEL_STAND = '30.11.2026';
+/* Build-Version: bei jeder Änderung zusammen mit VERSION in sw.js hochzählen (sw.js basebug-v30 = Spiel v0.30) */
+const SPIEL_VERSION = '0.30', SPIEL_STAND = '01.12.2026';
 const MAXLV = 30;
 const KAPITEL = [
   { n: 'Grünes Tal', k: 'k1' },
@@ -75,7 +75,7 @@ const WOCHENZIELE = [
   { id: 'herausf', t: '{z} tägliche Herausforderungen schaffen', z: 4, b: 250 },
   { id: 'frueh', t: '{z} Wellen früher starten', z: 25, b: 150 },
   { id: 'kills', t: '{z} Bugs besiegen', z: 3000, b: 200 },
-  { id: 'fusionen', t: '{z}-mal fusionieren', z: 3, b: 150 },
+  { id: 'fusionen', t: '{z}-mal upcyceln', z: 3, b: 150 },
   { id: 'ausgebaut', t: 'Türme {z}-mal aufwerten', z: 25, b: 150 },
 ];
 const WOCHE_BONUS = { bits: 300, item: 2 };
@@ -123,6 +123,10 @@ const TIPPS = {
   akku: 'Eine Batterie! Tippe unten auf den Akku-Knopf, wenn du schnell 3 Strom brauchst.',
   levelboss: 'Finale! Der Level-Boss ist stärker als alle anderen. Besiege ihn, um das Level abzuschließen.',
   evo: 'Stufe 5 erreicht: Ab jetzt kann bei Aufstiegen eine seltene Evolutionskarte für diesen Turm erscheinen.',
+  gelaende: 'Neu: Gelände! Türme auf Bergen (graue Felder mit Gipfel) haben mehr Reichweite, auf Sand laufen Bugs langsamer, über Wasser kommen nur Flieger.',
+  wetter: 'Neu: Wetter! Jede Welle hat ihr eigenes Wetter, die Vorschau oben zeigt es an. Regen senkt die Reichweite, Sturm macht Flieger schneller, Sonne bringt mehr Bits.',
+  synergie: 'Neu: Synergien! Bestimmte Türme direkt nebeneinander stärken sich gegenseitig. Eine leuchtende Linie zeigt die Verbindung.',
+  elite: 'Neu: Elite-Bugs! Bugs mit Krone halten mehr aus, lassen dafür deutlich mehr Beute fallen.',
 };
 /* Anlauf: weil jedes Level mit 0 Strom startet, sind die ersten Wellen schwächer (Faktor auf HP und Anzahl)
    und die Bugs kommen langsamer, damit Zeit zum Aufladen und Bauen bleibt. Index 0 = Welle 1. */
@@ -373,10 +377,36 @@ const UPGRADES = [
   { id: 'dorn', n: 'Stromzaun', z: 'Schaden/s an Bugs an der Firewall', v: [3, 6, 10, 18], e: '', pool: false },
   { id: 'heal', n: 'Reparatur', z: 'Firewall sofort heilen (% der max. HP)', v: [20, 35, 55, 100], e: '%', einmal: true },
   { id: 'spende', n: 'Notstrom', z: 'Strom sofort', v: [3, 5, 8, 10], e: '', einmal: true },
+  /* nur, wenn das passende Merkmal im Level aktiv ist (feat) */
+  { id: 'berg', n: 'Bergsteiger', z: 'Zusätzliche Reichweite auf Bergen', v: [0.2, 0.3, 0.45, 0.7], e: '', feat: 'gelaende' },
+  { id: 'schirm', n: 'Regenschirm', z: 'Weniger Reichweitenverlust bei Regen', v: [30, 50, 75, 100], e: '%', feat: 'wetter', max: 100 },
+  { id: 'team', n: 'Teamwork', z: 'Stärke der Nachbar-Synergien', v: [15, 25, 40, 60], e: '%', feat: 'synergie' },
+  { id: 'kopfgeld', n: 'Kopfgeldjäger', z: 'Schaden gegen Elite-Bugs', v: [15, 25, 40, 60], e: '%', feat: 'elite' },
 ];
+/* Ab der 2. Welt (Paket 6): Gelände, Wetter, Nachbar-Synergien und Elite-Bugs, je ab diesem Level.
+   Im jeweiligen Einführungslevel bringt der erste Aufstieg sicher die passende Karte (nur beim ersten Durchgang).
+   Härtetests und Stresstest haben alles von Anfang an. */
+const FEATURE_AB = { gelaende: 11, wetter: 14, synergie: 17, elite: 20 };
+const GELAENDE = { berg: 0.8, sand: 0.7 };
+const WETTER = {
+  klar: { n: 'Klar', t: 'Kein Wetter-Effekt.' },
+  regen: { n: 'Regen', t: 'Reichweite aller Türme -0,4.', rw: 0.4 },
+  sturm: { n: 'Sturm', t: 'Flieger sind 40 % schneller.', luft: 1.4 },
+  sonne: { n: 'Sonne', t: 'Bugs lassen 50 % mehr Bits fallen.', bits: 1.5 },
+};
+/* Nachbar-Synergien: zwei Türme direkt nebeneinander (auch schräg). '*' = jede andere Turmart. */
+const NACHBAR = [
+  { id: 'schockfrost', n: 'Schockfrost', a: ['frost', 'blitz'], atk: 20, t: 'Frost und Blitz nebeneinander: beide +20 % Angriff.' },
+  { id: 'plasma', n: 'Plasma', a: ['kanone', 'laser'], atk: 20, t: 'Kanone und Laser nebeneinander: beide +20 % Angriff.' },
+  { id: 'sperrfeuer', n: 'Sperrfeuer', a: ['pfeil', 'flak'], atk: 20, t: 'Schütze und Flak nebeneinander: beide +20 % Angriff.' },
+  { id: 'splitterfrost', n: 'Splitterfrost', a: ['frost', 'kanone'], atk: 20, t: 'Frost und Kanone nebeneinander: beide +20 % Angriff.' },
+  { id: 'gewitterlaser', n: 'Gewitterlaser', a: ['blitz', 'laser'], atk: 20, t: 'Blitz und Laser nebeneinander: beide +20 % Angriff.' },
+  { id: 'ueberspannung', n: 'Überspannung', a: ['mine', '*'], rate: 15, t: 'Generator neben einem Turm: dieser Turm feuert 15 % schneller.' },
+];
+const ELITE = { chance: 0.06, hp: 1.8, atk: 1.3, bits: 3, ep: 2 };
 /* Für wen gilt eine Verbesserung (Etikett auf der Karte) */
 const FUER = { hatk: 'HELD', hrate: 'HELD', krit: 'HELD', kritx: 'HELD', multi: 'HELD', cd: 'HELD',
-  tatk: 'ALLE TÜRME', trate: 'ALLE TÜRME', rw: 'ALLE TÜRME',
+  tatk: 'ALLE TÜRME', trate: 'ALLE TÜRME', rw: 'ALLE TÜRME', berg: 'ALLE TÜRME', schirm: 'ALLE TÜRME', team: 'ALLE TÜRME', kopfgeld: 'ALLE TÜRME',
   sladen: 'STROM', smax: 'STROM', spende: 'STROM', xp: 'ERFAHRUNG', hpmax: 'FIREWALL', regen: 'FIREWALL', dorn: 'FIREWALL', heal: 'FIREWALL' };
 /* Zusatzkarten für Turmarten, die im Level gebaut wurden (ab Episch) */
 const TURM_EXTRA = {
@@ -433,7 +463,7 @@ const ERFOLGE = [
   { id: 'event1', n: 'Hackathon-Sieger', t: 'Ein Event-Level gewinnen.', b: 80 },
   { id: 'mini30', n: 'Bugjäger', t: 'Im Mini-Game Debugging 30 Punkte schaffen.', b: 80 },
   { id: 'voll', n: 'Gut gerüstet', t: 'Alle vier Ausrüstungsplätze belegen.', b: 60 },
-  { id: 'fusion', n: 'Verschmolzen', t: 'Zum ersten Mal Ausrüstung fusionieren.', b: 40 },
+  { id: 'fusion', n: 'Upgecycelt', t: 'Zum ersten Mal Ausrüstung upcyceln. Aus drei alten mach ein neues.', b: 40 },
   { id: 'set', n: 'Komplett im Set', t: 'Vier Teile desselben Sets anlegen.', b: 120 },
   { id: 'legendaer', n: 'Legendär', t: 'Ein legendäres Ausrüstungsteil finden.', b: 150 },
   { id: 'alleh', n: 'Vollzählig', t: 'Alle Helden freischalten.', b: 300 },
@@ -441,6 +471,7 @@ const ERFOLGE = [
   { id: 'haerte', n: 'Härtetest bestanden', t: 'Einen Härtetest schaffen.', b: 200 },
   { id: 'befoerdert', n: 'Befördert', t: 'Spielerstufe 10 erreichen.', b: 150 },
   { id: 'kapitel', n: 'Durchgespielt', t: 'Level 30 schaffen.', b: 500 },
+  { id: 'paparazzi', n: 'Paparazzi', t: 'Zehn Schnappschüsse sammeln.', b: 150 },
 ];
 
 /* Statistik: Schlüssel und Beschriftung */
@@ -450,12 +481,15 @@ const STATS = [
   ['gebaut', 'Türme gebaut'], ['ausgebaut', 'Türme aufgewertet'], ['verkauft', 'Türme verkauft'], ['strom', 'Strom geladen'], ['evos', 'Evolutionen'],
   ['frueh', 'Wellen früher gestartet'], ['dmg_held', 'Schaden durch Helden'], ['dmg_turm', 'Schaden durch Türme'], ['krit', 'Kritische Treffer'], ['faehig', 'Fähigkeiten eingesetzt'],
   ['bits_ein', 'Bits verdient'], ['bits_aus', 'Bits ausgegeben'], ['items', 'Ausrüstung gefunden'], ['itemauf', 'Ausrüstung verbessert'],
-  ['zerlegt', 'Ausrüstung zerlegt'], ['fusionen', 'Fusionen'], ['aufgaben', 'Tägliche Aufgaben erledigt'], ['zeit', 'Spielzeit'],
+  ['zerlegt', 'Ausrüstung zerlegt'], ['fusionen', 'Upcycles'], ['aufgaben', 'Tägliche Aufgaben erledigt'], ['zeit', 'Spielzeit'],
 ];
 
 /* Spielerstufe (Konto): Erfahrung aus allem, was man tut. Jede Stufe bringt Bits, manche schalten etwas frei. */
 const KONTO_EP = { kills: 1, wellen: 5, bosse: 25, siege: 40, aufgaben: 30, fusionen: 10, enten: 20 };
-const kontoZiel = (st) => Math.round(150 * Math.pow(1.15, st - 1));
+/* langsamer seit dem großen Update (Dez. 2026), per ?balance abgestimmt (nur Level gezählt):
+   Stufe 6 nach Level 4 (Minispiele), 10 nach Level 8 (Stresstest), 14 nach Level 13 (Härtetests), 18 nach Level 22 (Event).
+   Aufgaben, Erfolge und Minispiele bringen in echt zusätzliche EP, dann geht es entsprechend schneller. */
+const kontoZiel = (st) => Math.round(300 * Math.pow(1.13, st - 1));
 const kontoBits = (st) => 40 + st * 10;
 const RAENGE = [[1, 'Praktikant:in'], [5, 'Junior-Dev'], [10, 'Entwickler:in'], [15, 'Senior-Dev'], [20, 'Architekt:in'], [30, 'CTO'], [40, 'Legende']];
 const TURM_START = ['pfeil', 'kanone'];

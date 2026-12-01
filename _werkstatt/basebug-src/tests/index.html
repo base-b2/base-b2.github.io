@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>BaseBug Tests</title>
+<style>
+  :root{--text:#1C2E4A;--ok:#2A9D5C;--fehler:#C62D3A;--grund:#fff;--linie:#D8DBE2}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--text:#ECEAF0;--ok:#5FCB8A;--fehler:#FF8E8E;--grund:#24272E;--linie:#3E434D}}
+  :root[data-theme="dark"]{--text:#ECEAF0;--ok:#5FCB8A;--fehler:#FF8E8E;--grund:#24272E;--linie:#3E434D}
+  body{margin:0;padding:16px;font:15px/1.5 "Segoe UI",Arial,sans-serif;background:var(--grund);color:var(--text)}
+  h1{font-size:20px;margin:0 0 8px} li{padding:4px 0;border-bottom:1px solid var(--linie);list-style:none}
+  ul{padding:0} .ok{color:var(--ok)} .fehler{color:var(--fehler)} small{opacity:.75}
+  iframe{width:390px;height:300px;border:1px solid var(--linie);border-radius:8px;margin-top:16px;max-width:100%}
+</style>
+</head>
+<body>
+<h1>BaseBug Tests</h1>
+<p id="stand">Spiel wird geladen ...</p>
+<ul id="liste"></ul>
+<iframe id="spiel" title="Spiel unter Test"></iframe>
+<script type="module">
+import { TESTS } from './spiel.tests.js';
+/* Der echte Spielstand dieses Browsers wird vorher gesichert und danach zurückgelegt */
+const SCHLUESSEL = ['basebug.stand', 'basebug.stand.pruef', 'basebug.stand.gut', 'basebug.sprache'];
+const sicher = Object.fromEntries(SCHLUESSEL.map((k) => [k, localStorage.getItem(k)]));
+const sprache = new URLSearchParams(location.search).get('sprache') || 'de';
+localStorage.setItem('basebug.sprache', sprache);
+const f = document.getElementById('spiel');
+f.src = '../../../spiele/basebug/index.html?test=' + Date.now();
+f.onload = () => setTimeout(lauf, 400);
+function lauf() {
+  const cw = f.contentWindow, w = new Proxy({}, { get: (_, k) => cw.eval(String(k)) });
+  let ok = 0, fehler = 0, ueber = 0; const liste = document.getElementById('liste');
+  for (const [name, fn] of Object.entries(TESTS)) {
+    const t = { fehl: [], ok(b, m) { if (!b) this.fehl.push(m || 'nicht erfüllt'); }, gleich(a, b) { if (a !== b) this.fehl.push(JSON.stringify(a) + ' statt ' + JSON.stringify(b)); }, uebersprungen(m) { this.skip = m; } };
+    try { fn(w, t); } catch (e) { t.fehl.push('Fehler: ' + e.message); }
+    const li = document.createElement('li');
+    if (t.skip) { ueber++; li.innerHTML = '- '; li.append(name, Object.assign(document.createElement('small'), { textContent: ' (übersprungen: ' + t.skip + ')' })); }
+    else if (t.fehl.length) { fehler++; li.className = 'fehler'; li.textContent = '✗ ' + name + ': ' + t.fehl.join('; '); }
+    else { ok++; li.className = 'ok'; li.textContent = '✓ ' + name; }
+    liste.appendChild(li);
+  }
+  for (const k of SCHLUESSEL) { if (sicher[k] == null) localStorage.removeItem(k); else localStorage.setItem(k, sicher[k]); }
+  document.getElementById('stand').textContent = `${ok} bestanden, ${fehler} fehlgeschlagen, ${ueber} übersprungen (Sprache ${sprache}). Echter Spielstand wiederhergestellt.`;
+  document.title = (fehler ? '✗ ' : '✓ ') + 'BaseBug Tests';
+}
+</script>
+</body>
+</html>
