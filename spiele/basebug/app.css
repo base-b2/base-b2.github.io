@@ -1045,3 +1045,170 @@ html.presenter #menue,html.presenter #spiel{top:30px}
 #inhalt .segment::-webkit-scrollbar{display:none}
 #inhalt .segment button{flex:1 0 auto;padding:0 10px}
 .neu-hinweis{top:auto;bottom:calc(env(safe-area-inset-bottom) + 92px)}
+
+/* ===== Belohnungen feiern (feier.js) ===== */
+.feier{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(12,18,32,.86);color:#fff;animation:feier-rein .25s ease-out;overflow:hidden;cursor:pointer;padding:16px}
+.feier.weg{opacity:0;transition:opacity .2s}
+@keyframes feier-rein{from{opacity:0}}
+.feier-buehne{position:relative;width:min(92vw,420px);display:flex;justify-content:center}
+.feier-karte{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;width:100%}
+.feier-karte h2{margin:4px 0 0;font-size:26px;color:#fff;position:relative}
+.feier-karte p{margin:0;color:#D8DEE9;position:relative;max-width:34ch}
+.feier-et{position:relative;background:var(--fc);color:#1C2E4A;padding:3px 12px;border-radius:999px;margin-top:8px}
+.feier-strahlen{position:absolute;left:50%;top:80px;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;
+  background:repeating-conic-gradient(from 0deg,color-mix(in srgb,var(--fc) 70%,transparent) 0deg 9deg,transparent 9deg 24deg);
+  -webkit-mask:radial-gradient(circle,#000 18%,transparent 66%);mask:radial-gradient(circle,#000 18%,transparent 66%);animation:feier-dreh 14s linear infinite;opacity:.85}
+.feier-karte.g1 .feier-strahlen{width:360px;height:360px;margin:-180px 0 0 -180px;opacity:.6}
+.feier-karte.g3 .feier-strahlen{background:repeating-conic-gradient(from 0deg,rgba(247,201,72,.9) 0deg 8deg,transparent 8deg 20deg);animation-duration:9s}
+@keyframes feier-dreh{to{transform:rotate(360deg)}}
+.feier-ding{position:relative;width:160px;height:160px;display:grid;place-items:center;animation:feier-sprung .7s cubic-bezier(.2,1.6,.4,1) both}
+.feier-ding>svg,.feier-ding .feier-ico svg{filter:drop-shadow(0 0 18px color-mix(in srgb,var(--fc) 80%,transparent))}
+.feier-karte.g3 .feier-ding{animation:feier-sprung .9s cubic-bezier(.2,1.7,.4,1) both, feier-schweben 2.4s ease-in-out .9s infinite}
+@keyframes feier-sprung{0%{transform:scale(0) rotate(-12deg);opacity:0}60%{transform:scale(1.18) rotate(4deg);opacity:1}80%{transform:scale(.94)}100%{transform:scale(1)}}
+@keyframes feier-schweben{50%{transform:translateY(-6px)}}
+.feier-zahl{display:grid;place-items:center;width:112px;height:112px;border-radius:50%;background:#8E6CF2;color:#fff;font:800 52px var(--bb-font-mono);border:5px solid #fff}
+.feier-zahl.pass{background:#F29E4C;border-radius:24px}
+.feier-zahl.klein{width:40px;height:40px;font-size:18px;border-width:2px}
+.feier-ico.mini svg{width:36px;height:36px}
+.feier-medaille{display:grid;place-items:center;width:120px;height:120px;border-radius:50%;background:var(--mf);color:#fff;border:6px solid #fff;box-shadow:0 0 0 4px var(--mf)}
+.feier-medaille svg{width:64px;height:64px}
+.feier-medaille.mini{width:40px;height:40px;border-width:2px;box-shadow:none}.feier-medaille.mini svg{width:22px;height:22px}
+.feier-werte{font-family:var(--bb-font-mono);font-size:14px}
+.feier-aktion{position:relative;max-width:260px;margin-top:12px}
+.feier-fuss{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;align-items:center;gap:8px}
+.feier-fuss[hidden]{display:none}
+.feier-hinweis{font-family:var(--bb-font-mono);font-size:12px;color:#AEB7C8;letter-spacing:1px}
+.feier-skip{width:auto;min-height:44px;padding:0 18px;background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
+.feier-blitz{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+.feier-blitz.an{animation:feier-blitz .55s ease-out}
+@keyframes feier-blitz{0%{opacity:.9}100%{opacity:0}}
+.konfetti{position:absolute;left:50%;top:80px;width:9px;height:14px;border-radius:2px;pointer-events:none}
+.kiste-gross{animation:kiste-fall .45s cubic-bezier(.3,1.5,.5,1) both, kiste-wackel .5s ease-in-out .5s 2}
+.kiste-gross svg{overflow:visible;filter:drop-shadow(0 0 22px color-mix(in srgb,var(--fc) 70%,transparent))}
+.kiste-deckel{transform-origin:12px 46px;transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+.kiste-gross.auf .kiste-deckel{transform:rotate(-38deg) translate(-6px,-14px)}
+.kiste-gross.auf{animation:kiste-auf .38s ease-out forwards}
+@keyframes kiste-fall{from{transform:translateY(-60vh)}}
+@keyframes kiste-wackel{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
+@keyframes kiste-auf{to{transform:scale(1.15);opacity:0}}
+.feier-karte.uebersicht{cursor:default;background:var(--bb-flaeche);color:var(--bb-text);border-radius:18px;padding:16px;max-height:80vh;overflow:auto}
+.feier-karte.uebersicht h2{color:var(--bb-text)}
+.feier-liste{display:flex;flex-direction:column;gap:6px;width:100%;margin-top:8px;text-align:left}
+.feier-eintrag{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:12px;border-left:5px solid var(--fc);background:var(--bb-grund)}
+.feier-eintrag span{display:flex;flex-direction:column}.feier-eintrag small{font-family:var(--bb-font-mono);font-size:10.5px;color:var(--bb-nebentext)}
+.feier.ruhig .feier-strahlen,.feier.ruhig .konfetti{display:none}
+.feier.ruhig .feier-ding{animation:feier-ruhig .3s ease-out both}
+@keyframes feier-ruhig{from{opacity:0}}
+.neu-mark{position:absolute;left:3px;top:3px;font-style:normal;font:700 9px var(--bb-font-mono);background:#E0566B;color:#fff;padding:1px 4px;border-radius:4px}
+
+/* ===== Kampf-Overlay unten (kampfui.js): Kartenreihe, Mauer-HP, Strom ===== */
+#spiel>.hud-unten,#spiel.vollbildfeld>.hud-unten{background:#1C2E4A;color:#fff;border-radius:18px 18px 0 0;padding-top:8px;box-shadow:0 -4px 14px rgba(0,0,0,.18)}
+.hud-unten .steuer{display:none}
+.kartenreihe{display:flex;gap:6px;justify-content:center;overflow-x:auto;scrollbar-width:none;padding:2px 2px 6px;touch-action:none}
+.kartenreihe::-webkit-scrollbar{display:none}
+.kartenreihe.viele{justify-content:flex-start;touch-action:pan-x}
+.kampfkarte{--q:1;position:relative;flex:1 1 0;min-width:54px;max-width:82px;height:76px;border:0;border-radius:12px;padding:0;overflow:hidden;cursor:grab;touch-action:none;
+  background:#E7ECF4;color:#1C2E4A;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 -3px 0 rgba(28,46,74,.25)}
+.kampfkarte.kk-z{background:#ECE6FA}
+.boss-banner[hidden],.karten-info[hidden],.levelup-blase[hidden]{display:none}
+.kartenreihe{min-height:94px}
+.kampfkarte{height:86px;max-width:90px}
+.kk-bild{height:52px}.kk-bild svg{width:48px;height:48px}
+.kk-zauber{width:46px;height:46px}.kk-zauber svg{width:30px;height:30px}
+.kk-kosten{font-size:14px;padding:1px 9px}.kk-kosten svg{width:13px;height:13px}
+.kk-art,.kk-art svg{width:18px;height:18px}
+.kampfkarte .kk-fuell{position:absolute;left:0;right:0;top:0;height:calc((1 - var(--q)) * 100%);background:rgba(28,46,74,.55);transition:height .15s linear;z-index:2;pointer-events:none}
+.kampfkarte.zu-teuer .kk-bild{filter:grayscale(.85);opacity:.7}
+.kk-bild{display:grid;place-items:center;height:44px;margin-top:-6px}
+.kk-bild svg{width:40px;height:40px}
+.kk-zauber{width:40px;height:40px;border-radius:50%;background:#8E6CF2;color:#fff;margin-top:-4px}
+.kk-zauber svg{width:26px;height:26px}
+.kk-art{position:absolute;top:3px;right:3px;width:16px;height:16px;z-index:3}
+.kk-art svg{width:16px;height:16px;display:block}
+.kk-sterne{position:absolute;top:4px;left:4px;display:flex;gap:0;z-index:3}
+.kk-sterne svg{width:9px;height:9px;fill:#F7C948;stroke:#1C2E4A;stroke-width:2}
+.kk-sterne.evo b{font:800 9px var(--bb-font-mono);background:#F29E4C;color:#1C2E4A;padding:1px 3px;border-radius:4px}
+.kk-kosten{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:1px;padding:1px 7px;border-radius:999px;background:#1C2E4A;color:#fff;font:700 12px var(--bb-font-mono);z-index:3}
+.kk-kosten svg{width:11px;height:11px}
+.kampfkarte.zu-teuer .kk-kosten{background:#5A6070}
+.kk-cd{position:absolute;inset:0;display:grid;place-items:center;font:800 22px var(--bb-font-mono);color:#fff;text-shadow:0 1px 3px #000;z-index:4;pointer-events:none}
+.kampfkarte.gewaehlt,.kampfkarte.zielt{outline:3px solid #F7C948;outline-offset:-3px}
+.kampfkarte:not(.zu-teuer){box-shadow:inset 0 -3px 0 rgba(28,46,74,.25),0 0 0 2px rgba(247,201,72,.0)}
+.karten-info{position:absolute;bottom:100%;left:var(--x,8px);max-width:min(340px,calc(100% - 16px));margin-bottom:6px;padding:10px 12px;border-radius:12px;background:#fff;color:#1C2E4A;font-size:13px;line-height:1.4;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:6;pointer-events:none}
+.mauer-reihe{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
+.mauer-hp{flex:1;display:flex;align-items:center;gap:6px;min-width:0}
+.mauer-hp .herz{flex:none}
+.hp-balken{position:relative;flex:1;height:22px;border-radius:11px;background:rgba(255,255,255,.18);overflow:hidden}
+.hp-balken i{position:absolute;left:0;top:0;bottom:0;background:#3FB984;border-radius:11px;transition:width .2s}
+.mauer-hp.knapp .hp-balken i{background:#E0566B}
+.mauer-hp.schild .hp-balken{outline:2px solid #F7C948}
+.hp-balken span{position:relative;display:block;text-align:center;font:700 13px/22px var(--bb-font-mono);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.hud-unten .faehigkeit.rund{flex:none;width:56px;height:56px;min-height:0;border-radius:50%;border:3px solid #F7C948;background:#fff;padding:0;display:grid;place-items:center;overflow:hidden}
+.hud-unten .faehigkeit.rund .cd{background:rgba(28,46,74,.7);opacity:1}
+.hud-unten .faehigkeit.rund.bereit{box-shadow:0 0 0 3px rgba(247,201,72,.5);background:#FFF6D6}
+.hud-unten .faehigkeit.rund .kbd{display:none}
+.strom-reihe{display:flex;align-items:center;gap:6px}
+.strom-gross{flex:none;display:flex;align-items:center;gap:2px;min-width:52px;height:44px;padding:0 8px;border-radius:12px;background:#F7C948;color:#1C2E4A;font:800 22px var(--bb-font-mono)}
+.strom-gross.voll{box-shadow:0 0 0 3px #3FB984}
+.strom-segmente{flex:1;min-width:0;display:grid;grid-template-columns:repeat(var(--n,10),1fr);gap:2px;height:18px}
+.strom-segmente i{--t:0;position:relative;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}
+.strom-segmente i.an{background:#F7C948}
+.strom-segmente i:not(.an)::after{content:"";position:absolute;left:0;bottom:0;right:0;height:calc(var(--t) * 100%);background:rgba(247,201,72,.55)}
+.hud-unten .akku{width:44px;min-height:44px;height:44px;padding:0;border-radius:12px}
+.hud-unten .akku .kbd{display:none}
+.hud-unten .akku b{font-size:10px}
+.hud-unten .start{flex:none;width:128px;min-height:48px;font-size:14px;border-radius:12px;padding:0 6px;line-height:1.1}
+.hud-unten .start small{font-size:11px}
+.hud-unten .start:disabled{opacity:.6}
+.hud-oben .ikon.auto{width:auto;min-width:44px;padding:0 8px;gap:4px;display:inline-flex;align-items:center;font:700 12px var(--bb-font-text);flex-direction:row;min-height:44px}
+.hud-oben .ikon.auto[aria-pressed="true"]{background:#FFF0DD;outline:2px solid #F29E4C}
+.zauber-geist{width:auto!important;height:auto!important;padding:10px;border-radius:50%;background:#8E6CF2;color:#fff;box-shadow:0 0 0 4px rgba(142,108,242,.35)}
+.levelup-blase{position:absolute;z-index:5;transform:translate(-50%,-100%);min-height:44px;padding:6px 14px;border:3px solid #1C2E4A;border-radius:16px;background:#F7C948;color:#1C2E4A;font:800 14px var(--bb-font-mono);letter-spacing:1px;animation:levelup-huepf 1.2s ease-in-out infinite}
+.levelup-blase::after{content:"";position:absolute;left:50%;bottom:-11px;margin-left:-8px;border:8px solid transparent;border-top-color:#1C2E4A}
+.levelup-blase i{position:absolute;top:-10px;right:-10px;min-width:22px;height:22px;border-radius:11px;background:#E0566B;color:#fff;font:700 12px/22px var(--bb-font-mono);font-style:normal}
+@keyframes levelup-huepf{50%{transform:translate(-50%,calc(-100% - 6px))}}
+.boss-banner{position:absolute;left:8px;right:8px;top:38%;z-index:6;display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 16px;border-radius:16px;background:rgba(28,46,74,.94);color:#fff;text-align:center;pointer-events:none;border:3px solid #E0566B}
+.boss-banner small{font:700 12px var(--bb-font-mono);letter-spacing:3px;color:#E0566B}
+.boss-banner b{font-size:28px;line-height:1.1}
+.boss-banner span{font-size:14px;color:#D8DEE9}
+.boss-banner.an{animation:boss-rein 2.6s ease-out forwards}
+@keyframes boss-rein{0%{transform:scale(1.6);opacity:0}12%{transform:scale(.95);opacity:1}18%{transform:scale(1)}85%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.levelup-blase,.boss-banner.an{animation:none}}
+
+/* ===== Benchmarks, Siegstatistik, Elite in der Vorschau ===== */
+.bench-zeile{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin-top:8px}
+.bench{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font:700 12px var(--bb-font-mono);background:var(--bb-flaeche);border:1px solid var(--bb-linie);color:var(--bb-nebentext)}
+.bench i{width:12px;height:12px;border-radius:50%;background:var(--mf,#ccc);display:inline-block;opacity:.45}
+.bench.bronze{--mf:#C98A4B}.bench.silber{--mf:#9FB0C2}.bench.gold{--mf:#F7C948}.bench.keine{--mf:#D8DBE2}
+.bench.an{color:var(--bb-text);border-color:var(--mf)}.bench.an i{opacity:1;box-shadow:0 0 0 2px #fff,0 0 0 3px var(--mf)}
+.bench.mini{padding:1px 4px;border:0;background:none}
+.bench-best{font:600 12px var(--bb-font-mono);color:var(--bb-nebentext);width:100%;text-align:center}
+.sieg-statistik{display:flex;flex-direction:column;gap:8px;width:100%;margin:6px 0}
+.sieg-zeit{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px;border-radius:14px;background:var(--bb-eisblau)}
+.sieg-zeit>small{font:700 11px var(--bb-font-mono);letter-spacing:2px;color:var(--bb-nebentext)}
+.sieg-zeit>b{font:800 30px var(--bb-font-mono)}
+.sieg-zahlen{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.sieg-zahlen>span{display:flex;flex-direction:column;align-items:center;padding:6px 4px;border-radius:12px;background:var(--bb-grund);font-size:12px;border:1px solid var(--bb-linie)}
+.sieg-zahlen b{font:800 18px var(--bb-font-mono)}
+.sieg-mvp{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:14px;background:#FFF6D6;color:#1C2E4A}
+.sieg-mvp .pokal svg{width:26px;height:26px;color:#C98A00}
+.sieg-mvp small{font:700 11px var(--bb-font-mono)}
+.sieg-mvp b{flex:1;text-align:left}
+.v-bug{position:relative}
+.v-krone{position:absolute;top:-7px;right:-6px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#F7C948;color:#1C2E4A;font:800 9px/15px var(--bb-font-mono);font-style:normal;border:1px solid #1C2E4A}
+
+/* ===== Nachträge v0.31: Level-Uhr, Bestzeiten-Raster, Lautstärke ===== */
+.hud-zeit{display:flex;flex-direction:column;align-items:flex-start;line-height:1.1}
+.hud-zeit b{font:800 15px var(--bb-font-mono)}
+.hud-zeit span{font:700 10px var(--bb-font-mono);display:flex;align-items:center;gap:3px}
+.hud-zeit span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mf,#D8DBE2)}
+.hud-zeit.gold{--mf:#F7C948}.hud-zeit.silber{--mf:#9FB0C2}.hud-zeit.bronze{--mf:#C98A4B}.hud-zeit.keine span{color:var(--bb-nebentext)}
+.hud-zeit[hidden]{display:none}
+.bench-raster{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:6px}
+.bench-zelle{--mf:var(--bb-linie);display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:12px;background:var(--bb-flaeche);box-shadow:var(--schatten);border-bottom:4px solid var(--mf)}
+.bench-zelle b{font:800 14px var(--bb-font-mono)}
+.bench-zelle i{width:14px;height:14px;border-radius:50%;background:var(--mf)}
+.bench-zelle small{font:600 11px var(--bb-font-mono);color:var(--bb-nebentext)}
+.bench-zelle.bronze{--mf:#C98A4B}.bench-zelle.silber{--mf:#9FB0C2}.bench-zelle.gold{--mf:#F7C948}
+.regler{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:0 4px;font-weight:600}
+.regler input{flex:1;max-width:60%;accent-color:#6A1B2B;height:32px}

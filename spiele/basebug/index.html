@@ -34,7 +34,7 @@
 <div class="inhalt" id="inhalt"></div>
 <nav class="tabs" role="tablist" aria-label="Menü">
 <button role="tab" data-tab="store"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16l-1.5 10.5a1.5 1.5 0 0 1-1.5 1.5H7a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M8.5 9V7a3.5 3.5 0 0 1 7 0v2"/></svg>Store<i class="punkt" id="punkt-store" hidden></i></button>
-<button role="tab" data-tab="ausruestung"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/></svg>Ausrüstung</button>
+<button role="tab" data-tab="ausruestung"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z"/></svg>Ausrüstung<i class="punkt" id="punkt-ausruestung" hidden></i></button>
 <button role="tab" data-tab="helden"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Helden</button>
 <button role="tab" data-tab="spielen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="7,4 19,12 7,20"/></svg>Spielen</button>
 <button role="tab" data-tab="aufgaben"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><polyline points="8,12 11,15 16,9"/></svg>Aufgaben<i class="punkt" id="punkt-aufgaben" hidden></i></button>
@@ -47,9 +47,10 @@
 <header class="hud-oben" id="s-kopf">
 <div class="hud-reihe">
 <div class="hud-pille hud-level"><span class="etikett" id="s-level">LEVEL 1</span><b id="s-welle">Welle 1/10</b></div>
-<span class="pille hp" title="Firewall"><i class="sym" data-sym="sym_hp"></i><span id="s-hp">100</span></span>
+<div class="hud-pille hud-zeit" id="s-zeit" hidden title="Benchmark"><b id="s-zeit-t">0:00</b><span id="s-zeit-z"></span></div>
 <div class="rechts">
 <button class="ikon" id="hilfe" aria-label="Tastenkürzel">?</button>
+<button class="ikon auto" id="auto" aria-pressed="false" aria-label="Nächste Welle automatisch starten" title="Auto-Start (A)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><polyline points="20,4 20,9 15,9"/></svg><span>Auto</span></button>
 <button class="ikon tempo" id="tempo" aria-label="Geschwindigkeit">1x</button>
 <button class="ikon" id="vollbild" aria-label="Vollbild" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4,9 4,4 9,4"/><polyline points="15,4 20,4 20,9"/><polyline points="20,15 20,20 15,20"/><polyline points="9,20 4,20 4,15"/></svg></button>
 <button class="ikon" id="pause" aria-label="Pause"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg></button>
@@ -60,6 +61,8 @@
 </header>
 <main class="buehne" id="buehne">
 <canvas class="feld" id="feld" aria-label="Spielfeld"></canvas>
+<button class="levelup-blase" id="levelup" hidden aria-label="Aufstieg: Verbesserung wählen (L)">LEVEL-UP<i id="levelup-n" hidden>1</i></button>
+<div class="boss-banner" id="boss-banner" hidden role="alert"><small>BOSS</small><b id="boss-name"></b><span id="boss-warnung"></span></div>
 <div class="coach" id="coach" hidden role="status"><span class="coach-ico" aria-hidden="true">?</span><p></p><button id="coach-ok">OK</button></div>
 <div class="schnell" id="schnell" hidden role="toolbar" aria-label="Turm">
 <button id="q-schieb" title="Verschieben (V)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="5,9 2,12 5,15"/><polyline points="19,9 22,12 19,15"/><polyline points="9,5 12,2 15,5"/><polyline points="9,19 12,22 15,19"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg><span>Zug</span></button>
@@ -80,16 +83,22 @@
 </main>
 <div class="hud-unten" id="s-unten">
 <div class="tipp bau-tipp" id="bau-tipp" role="status" hidden></div>
-<div class="zauberleiste" id="zauberleiste" role="toolbar" aria-label="Zauber"></div>
-<div class="turmleiste" id="turmleiste" role="toolbar" aria-label="Türme: auf ein Feld ziehen oder antippen"></div>
-<div class="unten steuer">
+<div class="karten-info" id="karten-info" role="tooltip" hidden></div>
+<!-- eine gemeinsame Kartenreihe für Türme und Zauber (kampfui.js) -->
+<div class="kartenreihe" id="kartenreihe" role="toolbar" aria-label="Türme und Zauber: aufs Feld ziehen oder antippen"></div>
+<div class="zauberleiste" id="zauberleiste" hidden></div><div class="turmleiste" id="turmleiste" hidden></div>
+<div class="mauer-reihe">
+<div class="mauer-hp" id="mauer-hp" role="meter" aria-label="Firewall" aria-valuemin="0"><svg class="herz" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 16 2.5 12.5 2.5 8.6 2.5 5.5 4.9 3.5 7.6 3.5c1.9 0 3.4 1 4.4 2.5 1-1.5 2.5-2.5 4.4-2.5 2.7 0 5.1 2 5.1 5.1 0 3.9-2.5 7.4-9.5 12.4z" fill="#E0566B" stroke="#fff" stroke-width="1.5"/></svg><div class="hp-balken"><i id="hp-i"></i><span id="s-hp">100</span></div></div>
 <div class="tipp" id="faehig-tipp" role="tooltip" hidden></div>
-<button class="faehigkeit" id="faehig" aria-label="Spezialfähigkeit" aria-describedby="faehig-tipp"><div class="cd" id="faehig-cd"></div><canvas id="faehig-bild" width="56" height="56" style="width:28px;height:28px"></canvas><span id="faehig-name"><small>Skill</small><br>Strg + Z</span><kbd class="kbd">F</kbd></button>
+<button class="faehigkeit rund" id="faehig" aria-label="Spezialfähigkeit" aria-describedby="faehig-tipp"><div class="cd" id="faehig-cd"></div><canvas id="faehig-bild" width="96" height="96" style="width:44px;height:44px"></canvas><span id="faehig-name" hidden><small>Skill</small><br>Strg + Z</span><kbd class="kbd">F</kbd></button>
+</div>
+<div class="strom-reihe">
+<div class="strom-gross" id="strom-gross" title="Strom"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 5 13.5h6L10 22l9-12h-6z" fill="#F7C948" stroke="#1C2E4A" stroke-width="1.5" stroke-linejoin="round"/></svg><b id="strom-zahl">0</b></div>
+<div class="strom-segmente" id="strom-seg" aria-hidden="true"></div>
 <button class="akku" id="akku" disabled aria-label="Batterie nutzen: +3 Strom"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="12" height="16" rx="2.5"/><path d="M10 3h4"/><path d="M13 9l-3 4h4l-3 4"/></svg><b>0/3</b><kbd class="kbd">B</kbd></button>
 <button class="start" id="start">Welle 1 starten</button>
-<button class="aufstieg" id="aufstieg" hidden aria-label="Aufstieg: Verbesserung wählen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6,11 12,5 18,11"/><polyline points="6,18 12,12 18,18"/></svg><span>Aufstieg</span><i class="aufstieg-n" id="aufstieg-n">1</i><kbd class="kbd">L</kbd></button>
-<button class="auto" id="auto" aria-pressed="false" aria-label="Nächste Welle automatisch starten"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><polyline points="20,4 20,9 15,9"/></svg><span>Auto</span><kbd class="kbd">A</kbd></button>
 </div>
+<button class="aufstieg" id="aufstieg" hidden aria-label="Aufstieg: Verbesserung wählen"><i class="aufstieg-n" id="aufstieg-n">1</i></button>
 </div>
 <div class="boni" id="boni" aria-label="Aktive Verbesserungen"></div>
 <aside class="seite" id="seite" aria-label="Bauen und Infos">
@@ -142,10 +151,12 @@
 <div class="etikett">EINSTELLUNGEN</div><h2>Optionen</h2>
 <div class="schalter-liste">
 <button role="switch" id="opt-ton" aria-checked="true"><span>Töne</span><i></i></button>
+<label class="regler"><span>Lautstärke</span><input type="range" id="opt-laut" min="0" max="100" step="10" value="70"></label>
 <button role="switch" id="opt-vib" aria-checked="true"><span>Vibration</span><i></i></button>
 <button role="switch" id="opt-zahlen" aria-checked="true"><span>Schadenszahlen</span><i></i></button>
 <button role="switch" id="opt-dunkel" aria-checked="false"><span>Dunkelmodus</span><i></i></button>
 <button role="switch" id="opt-farbenblind" aria-checked="false"><span>Farbenblind-Modus</span><i></i></button>
+<button role="switch" id="opt-kartensort" aria-checked="true"><span>Häufige Karten nach links</span><i></i></button>
 </div>
 <div class="sprache-wahl" data-roh><span class="etikett">Sprache / Language</span><div class="segment" role="radiogroup" aria-label="Sprache / Language"><button role="radio" data-sprache="de">Deutsch</button><button role="radio" data-sprache="en">English</button></div></div>
 <p class="leer">Der Spielstand liegt nur auf diesem Gerät. Kein Konto, kein Server, kein Tracking. Zum Sichern oder für ein anderes Gerät: exportieren und dort wieder importieren.</p>
@@ -181,8 +192,11 @@ const IK={
 <script src="js/kampf.js"></script>
 <script src="js/taktik.js"></script>
 <script src="js/welt2.js"></script>
+<script src="js/kampfui.js"></script>
 <script src="js/zeichnen.js"></script>
 <script src="js/menue.js"></script>
+<script src="js/feier.js"></script>
+<script src="js/benchmark.js"></script>
 <script src="js/extras.js"></script>
 <script src="js/store.js"></script>
 <script src="js/sammeln.js"></script>

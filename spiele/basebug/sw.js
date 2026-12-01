@@ -1,6 +1,6 @@
 /* BaseBug | Service Worker: Netz zuerst, ohne Netz die gespeicherte Kopie (wie BaseDays). */
-const VERSION = 'basebug-v30';
-const DATEIEN = ['./', './index.html', './manifest.webmanifest', './app.css', './js/texte.js', './js/daten.js', './js/texte-en.js', './js/wiki.js', './js/grafik.js', './js/karten.js', './js/stand.js', './js/ton.js', './js/spiel.js', './js/kampf.js', './js/taktik.js', './js/welt2.js', './js/zeichnen.js', './js/menue.js',
+const VERSION = 'basebug-v31';
+const DATEIEN = ['./', './index.html', './manifest.webmanifest', './app.css', './js/texte.js', './js/daten.js', './js/texte-en.js', './js/wiki.js', './js/grafik.js', './js/karten.js', './js/stand.js', './js/ton.js', './js/spiel.js', './js/kampf.js', './js/taktik.js', './js/welt2.js', './js/kampfui.js', './js/zeichnen.js', './js/menue.js', './js/feier.js', './js/benchmark.js',
   './js/extras.js', './js/store.js', './js/sammeln.js', './js/komfort.js', './js/presenter.js', './js/start.js', '/assets/css/tokens.css',
   '/assets/fonts/lexend.woff', '/assets/fonts/jetbrains-mono.woff', '/favicon.ico', '/favicon.svg', '/favicon-192.png', '/favicon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil((async () => {

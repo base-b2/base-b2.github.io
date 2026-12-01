@@ -41,7 +41,7 @@ function schaden(b, d, quelle, dauer, krit) {
   if (SP.opt.zahlen !== false && echt > 0.05) { if (dauer) b.zAcc = (b.zAcc || 0) + echt; else zahlZeigen(b, echt, krit, quelle === 'zauber'); }
 }
 function zahlZeigen(b, n, krit, zauber) { if (S.effekte.length > 220) return;
-  S.effekte.push({ art: 'zahl', x: b.x + (Math.random() - 0.5) * 0.35, y: b.y - b.gr - 0.1, t: 0.8, w: n >= 10 ? Math.round(n).toLocaleString('de-DE') : String(Math.round(n * 10) / 10).replace('.', ','), krit, zauber }); }
+  S.effekte.push({ art: 'zahl', x: b.x + (Math.random() - 0.5) * 0.35, y: b.y - b.gr - 0.1, t: 0.8, w: zahlKurz(n), krit, zauber }); }
 function ziel(x, y, rw, ziele, aus) { let z = null, best = -9;
   for (const b of S.bugs) { if (b.hp <= 0 || b.unten || b.tarn || (aus && aus.has(b)) || !ziele.includes(gruppe(b))) continue;
     if (Math.hypot(b.x - x, b.y - y) <= rw && b.y > best) { best = b.y; z = b; } }
@@ -53,7 +53,7 @@ function partikel(x, y, n, f, v = 2) { if (reduziert) return; if (LEISE) n = Mat
   S.partikel.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0.5 + Math.random() * 0.3, f, gr: 0.05 + Math.random() * 0.06 }); } }
 
 function schritt(dt) {
-  S.t += dt; const h = S.held;
+  S.t += dt; const h = S.held; if (S.gestartet && !S.ende) S.zeitLauf += dt; /* Spielzeit: Pausen zählen nicht, Tempo ist fair verrechnet */
   if (S.laeuft) { S.zeit += dt; while (S.spawn.length && S.spawn[0].t <= S.zeit) erzeuge(S.spawn.shift().a); }
   if (S.laeuft) stromDazu(stromRate() * dt);
   if (S.strom >= 3 && !S.tuerme.size && !SP.tipps.bauen) tutorial('bauen');

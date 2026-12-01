@@ -34,7 +34,7 @@ function menueZeigen() {
     tagPruefen(); erfolgePruefen(); kontoZeigen(); datenZeigen();
     if (!bitsAnim) { $('m-bits').textContent = zahl(SP.bits); bitsAnz = SP.bits; }
     for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.tab === tab);
-    const n = offeneBelohnungen(); $('punkt-aufgaben').hidden = !(n || hubPunkte()); $('punkt-store').hidden = !storePunkt();
+    const n = offeneBelohnungen(); $('punkt-aufgaben').hidden = !(n || hubPunkte()); $('punkt-store').hidden = !storePunkt(); $('punkt-ausruestung').hidden = !SP.items.some((i) => i.neu);
     inh.innerHTML = ({ spielen: tabSpielen, helden: tabHelden, ausruestung: tabAusruestung, aufgaben: tabAufgaben, archiv: tabArchiv, store: tabStore })[tab]();
     malen(inh); meldungZeigen();
   } catch (e) {
@@ -48,7 +48,7 @@ function menueZeigen() {
   for (const b of inh.querySelectorAll('[data-seg]')) b.onclick = () => { const [i, k] = b.dataset.seg.split(':'); unter[i] = k; ton('klick'); menueZeigen(); };
   for (const b of inh.querySelectorAll('[data-akt]')) b.onclick = () => { ton('klick'); AKTION[b.dataset.akt](b.dataset.wert, b); };
   extrasBinden(inh);
-  speichern();
+  speichern(); feierZeigen();
 }
 function erfolgePruefen() {
   if (Object.keys(HELDEN).every((h) => SP.helden[h])) erfolg('alleh');
@@ -61,7 +61,7 @@ function erfolgePruefen() {
 function tabSpielen() {
   const ki = Math.min(2, Math.floor((gewLv - 1) / 10)), k = KAPITEL[ki], st = SP.sterne[gewLv] || 0, erst = !SP.sterne[gewLv];
   const garant = gewLv % 5 === 0 && !SP.garantie[gewLv];
-  const offen = offeneBelohnungen();
+  const offen = abholAnzahl();
   let h = (offen ? `<button class="abhol-banner" data-akt="zuaufgaben">${IK.geschenk}Belohnungen abholbereit<span>${offen}</span></button>` : '') + `<div class="etikett">KAPITEL ${ki + 1}</div><h2>${k.n}</h2>
   <div class="buehnen-karte ${k.k}">
    <canvas id="vorschau" width="160" height="160" style="width:120px;height:120px"></canvas>
@@ -72,6 +72,7 @@ function tabSpielen() {
    </div>
    <div class="etikett">${wellenZahl(gewLv)} WELLEN | BOSS ALLE 5 WELLEN</div>
    <div class="belohnung-zeile">${erst ? 'Erstbelohnung' : 'Belohnung'}: ca. ${Math.round((25 + gewLv * 6 + 20) * wellenZahl(gewLv) / 10 * (erst ? 1 : 0.35))} Bits${garant ? ' + garantiert Ausrüstung (' + RAR[gewLv >= 25 ? 3 : gewLv >= 15 ? 2 : 1].n + ')' : ''}</div>
+   ${benchHtml(levelInfo(gewLv))}
   </div>
   ${buchLeiste()}
   ${kisteHtml()}
@@ -83,7 +84,7 @@ function tabSpielen() {
     const stufeOk = istFrei('haertetests'), frei = stufeOk && (SP.frei > (i + 1) * 10 || SP.sterne[(i + 1) * 10]), done = SP.herausf[i];
     h += `<div class="zeile ${frei ? '' : 'gesperrt-zeile'}"><div style="flex:1"><b>Härtetest ${i + 1}: ${KAPITEL[i].n}</b>
      <p>${frei ? `Empfohlene Kampfkraft ${zahl(HAERTE.empfohlen[i])} | deine: ${zahl(kk)}` : stufeOk ? `Ab Level ${(i + 1) * 10} geschafft` : abStufe('haertetests') + ' | ' + L('Level {n} geschafft', { n: (i + 1) * 10 })}</p>
-     <p>${done ? 'Geschafft ✓ | Wiederholung: ' + 120 * (i + 1) + ' Bits + Ausrüstung' : 'Belohnung: ' + 400 * (i + 1) + ' Bits + ' + (i >= 1 ? 'legendäre' : 'epische') + ' Ausrüstung'}</p></div>
+     ${frei ? benchHtml(levelInfo(null, i)) : ''}<p>${done ? 'Geschafft ✓ | Wiederholung: ' + 120 * (i + 1) + ' Bits + Ausrüstung' : 'Belohnung: ' + 400 * (i + 1) + ' Bits + ' + (i >= 1 ? 'legendäre' : 'epische') + ' Ausrüstung'}</p></div>
      <button class="knopf-klein" data-akt="haerte" data-wert="${i}" ${frei ? '' : 'disabled'}>${frei ? 'Start' : IK.schloss}</button></div>`;
   }
   return h + '</div>';
@@ -132,14 +133,14 @@ function tabAusruestung() {
   const fg = fusionsGruppen();
   if (fg.length) s += werkbank(fg);
   s += `<div class="etikett" style="margin-top:16px">INVENTAR | ${SP.items.length} TEILE</div><p class="leer">${FUSION_ANZAHL} gleiche Teile (gleicher Platz, gleiche Seltenheit) lassen sich zur nächsten Seltenheit upcyceln.</p>`;
-  if (!SP.items.length) return s + '<p class="leer">Noch leer. Bosse, Gummienten und jedes fünfte Level lassen Ausrüstung fallen.</p>' + skinHtml() + zusatz;
+  if (!SP.items.length) return s + '<p class="leer">Noch leer. Bosse, Gummienten und jedes fünfte Level lassen Ausrüstung fallen.</p>' + skinHtml() + zusatz + benchBoniHtml();
   const angelegt = new Set(Object.values(SP.angelegt));
   s += '<div class="inventar">';
   /* angelegte Teile eines aktiven Sets leuchten in der Set-Farbe */
   const leuchtet = (it) => angelegt.has(it.id) && stufen[it.set] ? ` set-an" style="--sf:${SETS[it.set].f}` : '';
   for (const it of [...SP.items].sort((a, c) => c.r - a.r || c.lv - a.lv))
-    s += `<button class="item r${it.r}${leuchtet(it)}" data-akt="item" data-wert="${it.id}" aria-label="${esc(itemName(it))}">${cvs('item:' + it.slot + ':' + it.set, 36)}<span>St. ${it.lv}</span>${rarSym(it.r, 13)}<i class="set-mark">${SETS[it.set].n}</i>${angelegt.has(it.id) ? '<i class="an-mark">✓</i>' : ''}</button>`;
-  return s + '</div>' + skinHtml() + zusatz;
+    s += `<button class="item r${it.r}${leuchtet(it)}" data-akt="item" data-wert="${it.id}" aria-label="${esc(itemName(it))}">${cvs('item:' + it.slot + ':' + it.set, 36)}<span>St. ${it.lv}</span>${rarSym(it.r, 13)}<i class="set-mark">${SETS[it.set].n}</i>${angelegt.has(it.id) ? '<i class="an-mark">✓</i>' : ''}${it.neu ? '<i class="neu-mark">NEU</i>' : ''}</button>`;
+  return s + '</div>' + skinHtml() + zusatz + benchBoniHtml();
 }
 /* Fusions-Werkbank im Ausrüstungs-Tab: drei Teile fliegen zusammen, das neue Teil erscheint an Ort und Stelle */
 const fusTeile = (gr) => [...gr].sort((a, b) => a.lv - b.lv || a.inv - b.inv).slice(0, FUSION_ANZAHL);
@@ -222,7 +223,7 @@ async function fusionKette() {
 /* Fusion über das Teil-Fenster (bevorzugtes Teil) */
 async function fusionStarten(zeilen, gruppen, bevorzugt) { await fusionEinzeln(zeilen[0], gruppen[0], bevorzugt); }
 function itemZeigen(id) {
-  const it = itemById(id); if (!it) return; const sl = SLOTS[it.slot], an = SP.angelegt[it.slot] === it.id, k = itemKosten(it), max = RAR[it.r].max;
+  const it = itemById(id); if (!it) return; if (it.neu) { delete it.neu; speichern(); } const sl = SLOTS[it.slot], an = SP.angelegt[it.slot] === it.id, k = itemKosten(it), max = RAR[it.r].max;
   const fusGr = fusionsGruppen().find((gr) => gr.includes(it));
   const nachher = it.lv < max ? Math.round(sl.basis * RAR[it.r].m * (1 + WACHS.item * it.lv) * 10) / 10 : null;
   $('ov-item-inhalt').innerHTML = `<div class="item-gross r${it.r}">${cvs('item:' + it.slot + ':' + it.set, 72)}</div>
@@ -290,7 +291,8 @@ function aufgabenTeil(teil) {
 
 /* ---------- Archiv: Enzyklopädie und Statistik ---------- */
 function tabArchiv() {
-  let s = `<div class="etikett">ARCHIV</div><h2>Enzyklopädie</h2>` + seg('archiv', [['wiki', 'Wiki'], ['helden', 'Helden'], ['tuerme', 'Türme'], ['gegner', 'Gegner'], ['album', 'Album'], ['statistik', 'Statistik']]);
+  let s = `<div class="etikett">ARCHIV</div><h2>Enzyklopädie</h2>` + seg('archiv', [['wiki', 'Wiki'], ['helden', 'Helden'], ['tuerme', 'Türme'], ['gegner', 'Gegner'], ['album', 'Album'], ['benchmarks', 'Benchmarks'], ['statistik', 'Statistik']]);
+  if (unter.archiv === 'benchmarks') s += benchListeHtml();
   if (unter.archiv === 'wiki') s += wikiHtml();
   if (unter.archiv === 'album') s += albumHtml();
   const eintrag = (b, gesperrt, name, tag, info, werte) => `<div class="eintrag">${cvs(b, 56, gesperrt)}<div style="flex:1"><b>${gesperrt ? '???' : name}</b> <span class="etikett">${tag}</span>
@@ -311,7 +313,8 @@ function tabArchiv() {
   if (unter.archiv === 'statistik') {
     const zeit = SP.stat.zeit || 0, extra = [['Sterne', statWert('sterne') + ' / ' + MAXLV * 3], ['Höchstes Level', Math.min(SP.frei, MAXLV)],
       ['Helden freigeschaltet', Object.keys(SP.helden).length + ' / ' + Object.keys(HELDEN).length], ['Kampfkraft', zahl(kampfkraft())],
-      ['Erfolge', Object.keys(SP.erfolge).length + ' / ' + ERFOLGE.length], ['Gegner entdeckt', Object.keys(SP.gesehen.gegner).length + ' / ' + Object.keys(GEGNER).length]];
+      ['Erfolge', Object.keys(SP.erfolge).length + ' / ' + ERFOLGE.length], ['Gegner entdeckt', Object.keys(SP.gesehen.gegner).length + ' / ' + Object.keys(GEGNER).length],
+      ['Benchmarks Gold', benchZahl(3)], ['Benchmarks Silber', benchZahl(2)], ['Benchmarks Bronze', benchZahl(1)]];
     s += '<table class="werte statistik">' + extra.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('') +
       STATS.map(([k, n]) => `<tr><th>${n}</th><td>${k === 'zeit' ? Math.floor(zeit / 3600) + ' h ' + Math.floor(zeit % 3600 / 60) + ' min' : zahl(SP.stat[k] || 0)}</td></tr>`).join('') + '</table>';
   }
@@ -326,13 +329,13 @@ const AKTION = {
   haerte: (i) => levelStarten(levelInfo(null, +i)),
   herausf: (stufe) => levelStarten(herausfLevel(stufe)),
   kisteab: (_, btn) => { const r = btn.getBoundingClientRect(), e = kisteAbholen(); ton(e.items ? 'drop' : 'muenze'); flieg(r, e.bits, e.items); menueZeigen();
-    if (e.items) melde('Belohnungen abgeholt', '+' + e.bits.toLocaleString('de-DE') + ' Bits und ' + e.items + ' Ausrüstungsteil' + (e.items > 1 ? 'e' : '') + '.'); },
+  },
   reparieren: () => { const n = standUebernehmen(JSON.parse(JSON.stringify(SP))); speichern(); gewLv = Math.min(SP.frei, MAXLV); tab = 'spielen';
     melde('Spielstand repariert', n ? eintraege(n) + ' ersetzt.' : 'Es wurde nichts Ungültiges gefunden.'); menueZeigen(); },
   einst: () => einstellungen(),
   heldzeig: (k) => { zeigeHeld = k; menueZeigen(); },
   heldwahl: (k) => { SP.held = k; menueZeigen(); },
-  heldkauf: (k) => { if (!bitsWeg(HELDEN[k].preis)) return; SP.helden[k] = 1; SP.held = k; ton('drop'); melde('Neuer Held', HELDEN[k].n + ' ist jetzt im Team.'); menueZeigen(); },
+  heldkauf: (k) => { if (!bitsWeg(HELDEN[k].preis)) return; SP.helden[k] = 1; SP.held = k; melde('Neuer Held', HELDEN[k].n + ' ist jetzt im Team.', { art: 'frei', held: k }); menueZeigen(); },
   heldauf: (k) => { const lv = SP.helden[k]; if (lv >= HELD_MAX || !bitsWeg(heldKosten(lv))) return; SP.helden[k] = lv + 1; ton('bau'); menueZeigen(); },
   item: (id) => itemZeigen(+id),
   slotleer: (sl) => { const best = SP.items.filter((i) => i.slot === sl).sort((a, b) => itemWert(b) - itemWert(a))[0];
@@ -341,7 +344,7 @@ const AKTION = {
   fusion: (k, btn) => { const [sl, r] = k.split(':'), gr = fusionsGruppen().find((g) => g[0].slot === sl && g[0].r === +r); if (gr) fusionEinzeln(btn.closest('.fus-zeile'), gr); },
   fusionalle: () => fusionKette(),
   buecher: (art) => buecherZeigen(art),
-  zuaufgaben: () => { tab = 'aufgaben'; menueZeigen(); },
+  zuaufgaben: () => zuAbholen(),
   abholen: (key, btn) => abholen(key, btn),
   alleab: (_, btn) => { const r = btn.getBoundingClientRect(); let bits = 0, items = 0;
     for (const a of abholListe()) { const e = abholen(a.key, null, true); bits += e.bits; items += e.items; }
@@ -350,7 +353,7 @@ const AKTION = {
   tagbonus: (_, btn) => abholen('bonus', btn),
   meil: (id, btn) => abholen('meil:' + id, btn),
 };
-for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => { tab = b.dataset.tab; zeigeHeld = null; ton('klick'); menueZeigen(); $('inhalt').scrollTop = 0; };
+for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => { tab = b.dataset.tab; zeigeHeld = null; if (tab === 'aufgaben') unter.aufgaben = ''; /* normaler Tab-Wechsel: immer die Kachel-Übersicht */ ton('klick'); menueZeigen(); $('inhalt').scrollTop = 0; };
 
 /* ---------- Abholen mit Flug-Animation ---------- */
 function abholListe() {
@@ -367,7 +370,7 @@ function abholen(key, btn, still) {
   if (art === 'bonus') { if (SP.tag.bonus || !SP.tag.aufgaben.every((a) => a.abgeholt)) return { bits: 0, items: 0 }; SP.tag.bonus = true; text = belohne({ bits: 50, item: 1 }); }
   if (art === 'meil') { const m = MEILEN.find((x) => x.id === w); if (!meilAbholbar(m)) return { bits: 0, items: 0 }; const bel = m.s[meilStufe(m)][1]; SP.meil[w] = meilStufe(m) + 1; text = belohne(bel); }
   const e = { bits: SP.bits - vorher, items: SP.items.length - itemsVor };
-  if (!still) { ton(e.items ? 'drop' : 'muenze'); flieg(r, e.bits, e.items); menueZeigen(); if (e.items) melde('Neue Ausrüstung', text); }
+  if (!still) { ton(e.items ? 'drop' : 'muenze'); flieg(r, e.bits, e.items); menueZeigen(); }
   return e;
 }
 let bitsAnz = SP.bits, bitsAnim = false;
@@ -397,7 +400,8 @@ function flieg(von, bits, items) {
 
 /* ---------- Meldungen (Erfolge, Belohnungen) ---------- */
 function meldungZeigen() {
-  if (!$('ov-meldung').hidden || !MELDUNGEN.length || (S && !S.ende)) return;
+  if (typeof feierZeigen === 'function') feierZeigen();
+  if (feierLaeuft || !$('ov-meldung').hidden || !MELDUNGEN.length || (S && !S.ende)) return;
   const m = MELDUNGEN.shift(); $('meldung-t').textContent = m.titel; $('meldung-p').textContent = m.text; $('ov-meldung').hidden = false;
 }
 $('meldung-ok').onclick = () => { $('ov-meldung').hidden = true; if (!S && SP.bits !== bitsAnz) flieg($('meldung-ok').getBoundingClientRect(), SP.bits - bitsAnz, 0); if (S) S.pause = $('ov-pause').hidden ? false : S.pause; meldungZeigen(); if (!S) menueZeigen(); };
@@ -405,12 +409,15 @@ $('meldung-ok').onclick = () => { $('ov-meldung').hidden = true; if (!S && SP.bi
 /* ---------- Einstellungen ---------- */
 function einstellungen() {
   const dunkel = document.documentElement.getAttribute('data-theme') === 'dunkel';
-  $('opt-ton').setAttribute('aria-checked', SP.opt.ton); $('opt-vib').setAttribute('aria-checked', SP.opt.vib); $('opt-zahlen').setAttribute('aria-checked', SP.opt.zahlen !== false); $('opt-dunkel').setAttribute('aria-checked', dunkel); $('opt-farbenblind').setAttribute('aria-checked', !!SP.opt.farbenblind);
+  $('opt-ton').setAttribute('aria-checked', SP.opt.ton); $('opt-vib').setAttribute('aria-checked', SP.opt.vib); $('opt-zahlen').setAttribute('aria-checked', SP.opt.zahlen !== false); $('opt-dunkel').setAttribute('aria-checked', dunkel); $('opt-farbenblind').setAttribute('aria-checked', !!SP.opt.farbenblind); $('opt-kartensort').setAttribute('aria-checked', SP.opt.kartenSort !== false); $('opt-laut').value = SP.opt.laut == null ? 70 : SP.opt.laut; $('opt-laut').disabled = !SP.opt.ton;
   $('opt-meldung').textContent = ''; infosZeigen(); $('ov-opt').hidden = false;
 }
 $('einst').onclick = einstellungen;
 $('opt-ton').onclick = () => { SP.opt.ton = !SP.opt.ton; ton('klick'); speichern(); einstellungen(); };
 $('opt-vib').onclick = () => { SP.opt.vib = !SP.opt.vib; vib(30); speichern(); einstellungen(); };
+$('opt-laut').oninput = () => { SP.opt.laut = +$('opt-laut').value; };
+$('opt-laut').onchange = () => { SP.opt.laut = +$('opt-laut').value; speichern(); ton('muenze'); };
+$('opt-kartensort').onclick = () => { SP.opt.kartenSort = SP.opt.kartenSort === false; ton('klick'); speichern(); einstellungen(); };
 $('opt-farbenblind').onclick = () => { SP.opt.farbenblind = !SP.opt.farbenblind; speichern(); location.reload(); };
 $('opt-qr').onclick = () => { $('ov-opt').hidden = true; qrSenden(); };
 $('opt-einf').onclick = () => { $('ov-opt').hidden = true; einfuehrungZeigen(); };
@@ -574,9 +581,9 @@ function eventHtml() { eventPruefen(); const e = eventInfo(), m = SP.event.marke
     <details class="shop"><summary>Event-Shop</summary>${shop}</details></div>`; }
 function shopKaufen(wert) { eventPruefen(); const [id, sl] = wert.split(':'), s = EVENT.shop.find((x) => x.id === id); if (!s || SP.event.marken < s.preis) return;
   SP.event.marken -= s.preis;
-  if (id === 'teil') { const it = neuesItem(2, sl); it.set = 'hackathon'; melde('Gekauft', 'Episch: ' + itemName(it) + ' (Set Hackathon)'); }
-  if (id === 'daten') { datenAktualisieren(); SP.daten.n += 15; melde('Gekauft', 'Datenvolumen +15'); }
-  if (id === 'bits') { bitsDazu(300); melde('Gekauft', '+300 Bits'); }
+  if (id === 'teil') { const it = neuesItem(2, sl); it.set = 'hackathon'; }
+  if (id === 'daten') { datenAktualisieren(); SP.daten.n += 15; feierDazu({ art: 'kauf', titel: s.n, text: 'Datenvolumen +15' }); }
+  if (id === 'bits') { bitsDazu(300); feierDazu({ art: 'kauf', titel: s.n, text: '+300 Bits' }); }
   ton('drop'); speichern(); menueZeigen(); }
 
 /* ---------- Extras: Stresstest und Mini-Game ---------- */
@@ -637,7 +644,7 @@ Object.assign(AKTION, {
     SP.woche.abgeholt[id] = 1; bitsDazu(z.b); flieg(btn.getBoundingClientRect(), z.b, 0); ton('muenze'); menueZeigen(); },
   wochebonus: (_, btn) => { wochePruefen(); if (SP.woche.bonus || !SP.woche.ziele.every((id) => SP.woche.abgeholt[id])) return;
     SP.woche.bonus = true; bitsDazu(WOCHE_BONUS.bits); const it = neuesItem(WOCHE_BONUS.item); flieg(btn.getBoundingClientRect(), WOCHE_BONUS.bits, 1); ton('drop');
-    melde('Wochenbonus', '+' + WOCHE_BONUS.bits + ' Bits und ' + RAR[it.r].n + ': ' + itemName(it)); menueZeigen(); },
+    menueZeigen(); },
 });
 
 

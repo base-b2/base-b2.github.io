@@ -40,10 +40,13 @@ function tempoGelaende(b) { let f = 1;
   return f; }
 
 /* ---------- Elite-Bugs: Krone, mehr HP, deutlich mehr Beute ---------- */
-function eliteVielleicht(b, eltern) {
-  if (!b || eltern || !featAktiv('elite') || b.levelboss || GEGNER[b.id].boss || b.id === 'ente' || b.id === 'mini') return;
-  const intro = introLevel() === 'elite' && S.welle === 1 && !S.eliteIntro;
-  if (!intro && Math.random() >= ELITE.chance) return;
+/* Elite-Bugs werden schon beim Auswürfeln der Welle festgelegt (E:id), damit die Vorschau sie zeigen kann */
+function eliteMarkieren(liste, w) { if (!featAktiv('elite')) return;
+  const intro = introLevel() === 'elite' && w === 1;
+  for (let i = 0; i < liste.length; i++) { const id = liste[i]; if (id.includes(':') || GEGNER[id].boss || id === 'ente' || id === 'mini') continue;
+    if (intro) { liste[i] = 'E:' + id; return; } if (Math.random() < ELITE.chance) liste[i] = 'E:' + id; } }
+function eliteSetzen(b) { if (!b) return;
+  const intro = introLevel() === 'elite' && !S.eliteIntro;
   b.elite = true; if (intro) S.eliteIntro = true; /* im Einführungslevel geschwächt: nur die normalen HP */
   else { b.hp *= ELITE.hp; b.max = b.hp; b.hpAnz = b.hp; b.atk *= ELITE.atk; }
   tutorial('elite'); }

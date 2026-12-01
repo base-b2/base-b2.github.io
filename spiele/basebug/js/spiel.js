@@ -68,11 +68,11 @@ function zeichneTurm(c, a, cx, cy, s, lv, opt = {}) {
 }
 
 /* ---------- Spielfeld ---------- */
-const W = 9, H = 15, WAND = 12.2;
+const W = 9, H = 14.4, WAND = 12.2; /* H: Feld + Mauer + flacher Schreibtisch mit Held */
 let PADS = []; /* freie Felder der aktuellen Karte, wird je Level neu gebaut */
 const BAHNEN = [0.5, 2.5, 4.5, 6.5, 8.5];
 const padBei = (x, y) => (S && S.padIdx && x >= 0 && x < W && y >= 0 && y < 12 ? S.padIdx[Math.floor(y) * W + Math.floor(x)] : -1);
-const HELD_X = 4.5, HELD_Y = 13.55;
+const HELD_X = 4.5, HELD_Y = 13.4;
 const cv = $('feld'), g = cv.getContext('2d'); let Z = 40;
 const BREIT = matchMedia('(min-width: 1000px)');
 /* Kamera: FX/FY = Bildschirmposition des Feld-Ursprungs auf der Zeichenfläche, CW/CH = Größe der Zeichenfläche.
@@ -100,7 +100,7 @@ function groesse() {
   if (S) S.sperrBis = Math.max(1, Math.ceil(NEBEL_BIS - 0.15));
   sp.style.setProperty('--fb', (W * Z) + 'px'); sp.style.setProperty('--z', Z + 'px');
   cv.width = Math.round(CW * d); cv.height = Math.round(CH * d); cv.style.width = CW + 'px'; cv.style.height = CH + 'px'; g.setTransform(d, 0, 0, d, FX * d, FY * d);
-  if (S && S.karte) S.terrain = terrainMalen(S.karte, Z, d); }
+  if (S && S.karte) S.terrain = terrainMalen(S.karte, Z, d); if (S) levelupZeigen(); }
 /* Bildschirm-Koordinaten der Zeichenfläche -> Feld-Koordinaten */
 /* Bauplätze: freie Felder ohne die oberste Randzone (unter Anzeigen und Nebel) und ohne die unterste Zeile an der Firewall.
    Einmal je Level, damit gebaute Türme ihre Plätze behalten (auch wenn das Handy gedreht wird). */
@@ -186,7 +186,7 @@ function starteLevel(info) {
   S.karte = karteBauen(info); PADS = []; S.padIdx = new Array(W * 12).fill(-1);
   $('spiel').style.setProperty('--welt', S.karte.welt.fuge);
   $('menue').hidden = true; $('spiel').hidden = false; vollbild(true);
-  const fb = $('faehig-bild').getContext('2d'); fb.clearRect(0, 0, 56, 56); heldMalen(fb, SP.held, 0, 0, 56); $('faehig-name').innerHTML = '<small>Skill</small><br>' + h.f.n;
+  const fb = $('faehig-bild').getContext('2d'); fb.clearRect(0, 0, 96, 96); heldMalen(fb, SP.held, 4, 4, 88); $('faehig-name').innerHTML = '<small>Skill</small><br>' + h.f.n;
   $('faehig-tipp').innerHTML = `<b><small>Skill</small><br>${h.f.n}</b>${h.f.t}<br><span>Abklingzeit ${h.f.cd} s. Lädt während der Wellen.</span>`;
   S.skin = SP.skin && SKINS[SP.skin] ? SP.skin : '';
   $('s-level').textContent = info.endlos ? 'STRESSTEST' : info.event ? EVENT.n.toUpperCase() : info.herausf ? 'HERAUSFORDERUNG' : info.hf != null ? 'HÄRTETEST ' + (info.hf + 1) : 'LEVEL ' + info.L;
@@ -195,21 +195,22 @@ function starteLevel(info) {
 }
 function anzeige() { if (!S) return;
   $('s-welle').textContent = 'Welle ' + (S.info.endlos ? S.welle : Math.min(S.welle, S.info.wellen) + '/' + S.info.wellen) + (istFinale() ? ' | Level-Boss' : S.welle % 5 === 0 ? ' | Boss' : '');
-  stromZeigen(); $('s-hp').textContent = Math.max(0, Math.ceil(S.hp));
-  const frueh = fruehMoeglich(); $('start').disabled = S.laeuft && !frueh; $('start').classList.toggle('frueh', frueh);
+  stromZeigen(); panelAnzeigen();
+  /* Welle starten geht das ganze Level über; während einer Welle holt jeder Klick die nächste dazu (mit Strom-Bonus) */
+  const frueh = fruehMoeglich(), sperre = S.laeuft && !frueh ? fruehSperre() : ''; $('start').disabled = !!sperre; $('start').classList.toggle('frueh', frueh);
   const naechste = (w) => (istFinale(w) ? 'Finale ' : w % 5 === 0 ? 'Boss-Welle ' : 'Welle ') + w;
-  $('start').innerHTML = frueh ? naechste(S.welle + 1) + ' jetzt<small>früher starten | +' + FRUEH_BONUS + ' Batterie</small>' : S.laeuft ? 'Welle läuft ...' : S.autoT > 0 && SP.opt.auto ? 'Nächste Welle in ' + Math.ceil(S.autoT) + ' s' : naechste(S.welle) + ' starten';
+  const st = frueh ? naechste(S.welle + 1) + '<small>+' + fruehBonus() + ' Strom</small>' : sperre ? 'Welle ' + S.welle + '<small>' + sperre + '</small>' : S.autoT > 0 && SP.opt.auto ? 'Nächste Welle in ' + Math.ceil(S.autoT) + ' s' : naechste(S.welle) + ' starten';
+  if ($('start').dataset.t !== st) { $('start').innerHTML = st; $('start').dataset.t = st; }
   if (frueh) tutorial('frueh');
   const h = S.held, cdm = cdMax(); $('faehig-cd').style.height = (h.cd > 0 ? Math.min(1, h.cd / cdm) * 100 : 0) + '%'; $('faehig').classList.toggle('bereit', h.cd <= 0 && S.laeuft);
-  const af = $('aufstieg'), offen = S.aufstiege > 0 && !S.ende; if (af.hidden === offen) af.hidden = !offen;
-  if (offen) { $('aufstieg-n').textContent = S.aufstiege; af.setAttribute('aria-label', 'Aufstieg: ' + S.aufstiege + ' Verbesserung' + (S.aufstiege > 1 ? 'en' : '') + ' wählen'); }
+  levelupZeigen(); zeitAnzeigen();
   if (S.bauWahl) bauTipp(); zauberLeiste(); vorschauZeigen();
   const z = epZiel(S.stufe); $('xp-i').style.width = Math.min(100, S.ep / z * 100) + '%'; $('xp-t').textContent = 'Stufe ' + S.stufe + ' | ' + Math.floor(S.ep) + '/' + z + ' EP'; }
 /* Strom-Anzeige selbst zeichnet zeichneFirewall() neben der Kaffeetasse.
    Hier nur Turmleiste und Bau-Hinweise auffrischen, wenn sich der ganze Wert ändert. */
 let stromAlt = '';
 function stromZeigen() { if (!S) return; const m = stromMax(), k = Math.floor(S.strom) + '/' + m;
-  if (k === stromAlt) return; stromAlt = k; cv.setAttribute('aria-label', 'Spielfeld | Strom ' + k); leisteStrom();
+  kartenAktualisieren(); if (k === stromAlt) return; stromAlt = k; cv.setAttribute('aria-label', 'Spielfeld | Strom ' + k);
   if (S.bauWahl) bauTipp(); if (!$('blatt-bau').hidden) bauBlatt(); }
 const cdMax = () => S.held.cdMax * Math.max(0.3, 1 - B('cd') / 100);
 function tempoZeigen() { $('tempo').textContent = SP.opt.tempo + 'x'; }
@@ -224,18 +225,32 @@ function bossFuer(w) { if (w === 20 && S.info.hf != null) return 'kernel'; if (w
 /* Level-Boss in der letzten Welle: im Härtetest Kernel Panic, ab Level 10 Bluescreen, davor abwechselnd */
 function levelBossFuer() { if (S.info.hf != null) return 'kernel'; if (S.info.L >= 10) return 'bluescreen'; return S.info.L % 2 ? 'speicherleck' : 'schleife'; }
 const istFinale = (w = S.welle) => !S.info.endlos && w >= S.info.wellen;
-/* Früher starten: sobald alle Bugs der Welle unterwegs sind, darf die nächste Welle schon los (nicht vor dem Finale) */
-const fruehMoeglich = () => S && S.laeuft && !S.ende && !S.spawn.length && S.bugs.length > 0 && S.welle < S.info.wellen;
+/* Wellen vorziehen: jederzeit während einer Welle, höchstens FRUEH.maxVoraus Wellen im Voraus;
+   vor einer Boss-Welle nur, wenn von der laufenden Welle höchstens FRUEH.bossRest übrig ist. Je mehr noch übrig ist, desto mehr Strom. */
+const istBossWelle = (w) => w % 5 === 0 || istFinale(w);
+function wellenRest() { let n = S.spawn.length; for (const b of S.bugs) if (b.hp > 0 && b.id !== 'ente') n++; return n; }
+const wellenGroesse = () => Math.max(1, (S.listen && S.listen[S.welle] || []).length);
+const fruehBonus = () => FRUEH_BONUS.min + Math.round((FRUEH_BONUS.max - FRUEH_BONUS.min) * Math.min(1, wellenRest() / wellenGroesse()));
+function fruehSperre() { if (!S || !S.laeuft || S.ende) return '';
+  if (S.welle >= S.info.wellen) return 'Finale läuft';
+  if ((S.voraus || 0) >= FRUEH.maxVoraus) return 'max. ' + FRUEH.maxVoraus + ' im Voraus';
+  if (istBossWelle(S.welle + 1) && wellenRest() > Math.max(FRUEH.bossMin, wellenGroesse() * FRUEH.bossRest)) return 'Boss: erst aufräumen';
+  return ''; }
+const fruehMoeglich = () => !!S && S.laeuft && !S.ende && !fruehSperre();
 function starteWelle() {
-  if (S.ende) return;
-  if (S.laeuft) { if (!fruehMoeglich()) return;
-    welleFertig(true); akkuDazu(FRUEH_BONUS, 2.4, 13.0); stat('frueh'); }
+  if (S.ende) return; let bonus = 0;
+  if (S.laeuft) { if (!fruehMoeglich()) return; bonus = fruehBonus();
+    welleFertig(true); S.voraus = (S.voraus || 0) + 1; S.strom = Math.min(stromMax(), S.strom + bonus); stat('frueh');
+    S.effekte.push({ x: 4.5, y: 11.4, t: 1.1, art: 'text', text: '+' + bonus + ' Strom' }); }
+  if (!S.gestartet) { S.gestartet = true; S.zeitLauf = 0; }
   /* Ein angefangenes Platzieren (Ziehen oder gewählter Turm) läuft beim Wellenstart weiter */
   S.laeuft = true; if (!zug && !S.bauWahl && !S.tuerme.has(S.pad)) blattZu();
   const w = S.welle, L = S.info.L, finale = istFinale(w), boss = w % 5 === 0 || finale, ws = wellenStaerke(w);
   /* die Gegnerliste steht schon fest (Wellenvorschau), damit die Vorschau stimmt */
   const liste = wellenListe(w); if (finale) tutorial('levelboss');
-  let t = 0.4; S.spawn = liste.map((a) => ({ a, t: t += Math.max(0.3, 1.1 - L * 0.015 - ws * 0.03) * (ANLAUF.abstand[w - 1] || 1) })); S.zeit = 0;
+  /* noch nicht erschienene Bugs vorgezogener Wellen bleiben in der Warteschlange */
+  const rest = (S.spawn || []).map((s) => ({ a: s.a, t: s.t - (S.zeit || 0) }));
+  let t = 0.4; S.spawn = rest.concat(liste.map((a) => ({ a, t: t += Math.max(0.3, 1.1 - L * 0.015 - ws * 0.03) * (ANLAUF.abstand[w - 1] || 1) }))).sort((a, b) => a.t - b.t); S.zeit = 0;
   ton(boss ? 'boss' : 'welle'); if (boss) vib([60, 40, 60]); anzeige(); wetterAnsage(w); if (w === 1) gelaendeHinweis();
 }
 /* Gegnerliste einer Welle; einmal ausgewürfelt bleibt sie gleich (S.listen), so zeigt die Vorschau die echte Welle */
@@ -251,10 +266,11 @@ function wellenListe(w) { S.listen = S.listen || {}; if (S.listen[w]) return S.l
   if (finale) { if (w % 5 === 0 && w % 10 !== 0 && !hf) liste.push(bossFuer(w)); liste.push('LB:' + levelBossFuer()); }
   else if (boss) liste.push(bossFuer(w));
   if (Math.random() < 0.05) liste.splice(Math.random() * liste.length | 0, 0, 'ente');
+  eliteMarkieren(liste, w);
   S.listen[w] = liste; return liste;
 }
 function erzeuge(id, x, y, eltern) {
-  let lb = false; if (id.startsWith('LB:')) { id = id.slice(3); lb = true; }
+  let lb = false, el = false; if (id.startsWith('LB:')) { id = id.slice(3); lb = true; } if (id.startsWith('E:')) { id = id.slice(2); el = true; }
   const gg = GEGNER[id], L = S.info.L, w = S.welle, ws = wellenStaerke(w);
   let fh = Math.pow(WACHS.gegnerHpLevel, L - 1) * Math.pow(WACHS.gegnerHpWelle, ws - 1) * S.info.mult;
   let fa = Math.pow(WACHS.gegnerAtkLevel, L - 1) * Math.pow(WACHS.gegnerAtkWelle, ws - 1) * S.info.mult;
@@ -272,9 +288,9 @@ function erzeuge(id, x, y, eltern) {
   S.bugs.push({ id, art: gg.art, x, y, wx: x, hp, max: hp, hpAnz: hp, schild: id === 'schild' ? hp * 0.5 : 0,
     atk: gg.atk * fa * (gg.boss ? BOSSMULT[w] || BOSSMULT[20] : 1), v: gg.v * (1 + L * 0.008) * (lb ? LEVELBOSS.tempo : 1) * (regel('eilig') ? 1.25 : 1), gr: gg.gr * (lb ? LEVELBOSS.groesse : 1), levelboss: lb,
     pfad, wi, off, tempoPfad, lahm: 0, stop: 0, phase: Math.random() * 6, t: 0, ft: 0, ft2: 0, ft3: Math.random() * 3, dir: Math.random() < 0.5 ? -1 : 1, unten: false, tarn: false, beiss: 0, treffT: 0, gift: 0, giftT: 0 });
-  eliteVielleicht(S.bugs[S.bugs.length - 1], eltern);
-  if (lb) { S.effekte.push({ t: 2.2, art: 'ansage', text: 'LEVEL-BOSS: ' + gg.n }); S.wackel = 0.3; vib([80, 40, 120]); }
-  else if (gg.boss) S.effekte.push({ t: 1.8, art: 'ansage', text: 'BOSS: ' + gg.n });
+  if (el) eliteSetzen(S.bugs[S.bugs.length - 1]);
+  if (lb) { bossBanner(id, true); vib([80, 40, 120]); }
+  else if (gg.boss) bossBanner(id, false);
 }
 
 /* ---------- Aufstieg mit Verbesserungen ---------- */
@@ -422,7 +438,7 @@ function etappePruefen(w) { const i = S.info;
   SP.etappen[i.L] = w; const r = ETAPPE.item(i.L, w);
   kisteDazu('Level ' + i.L + ' | Etappe Welle ' + w, ETAPPE.bits(i.L, w), r != null ? [kisteTeil(r)] : []); return true; }
 function welleFertig(frueh) {
-  S.laeuft = false; stat('wellen'); const etappe = etappePruefen(S.welle);
+  S.laeuft = false; stat('wellen'); const etappe = etappePruefen(S.welle); if (!frueh) S.voraus = 0;
   if (S.info.hf != null && S.welle >= 11) erfolg('b11');
   if (S.welle >= S.info.wellen) { S.ende = true; levelEnde(true); return; }
   /* Nach einer Welle gibt es keinen Strom mehr geschenkt: Strom lädt nur gleichmäßig (und über Batterien) */
@@ -434,7 +450,7 @@ function welleFertig(frueh) {
 /* Levelende: Bits und Belohnungs-Teile gehen in die Kiste (abholen unter „Spielen“), gefundene Beute ist schon im Inventar */
 function levelEnde(sieg) {
   /* Spielfeld beruhigen: nach dem Ende läuft schritt() nicht mehr, Wackeln und Effekte würden sonst stehen bleiben */
-  S.wackel = 0; S.effekte = S.effekte.filter((e) => e.art === 'ansage'); $('coach').hidden = true; geistAufraeumen();
+  S.wackel = 0; S.effekte = S.effekte.filter((e) => e.art === 'ansage'); $('coach').hidden = true; geistAufraeumen(); $('levelup').hidden = true; $('boss-banner').hidden = true; kartenInfoWeg();
   blattZu(); $('ov-wahl').hidden = true; const info = S.info, L = info.L, hf = info.hf, hz = info.herausf; let st = 0, bits = 0; const extra = [];
   if (S.geladen) { stat('strom', Math.round(S.geladen)); S.geladen = 0; }
   const ev = info.event, en = info.endlos, sonder = hz || ev || en; let marken = 0, extraText = '';
@@ -446,8 +462,10 @@ function levelEnde(sieg) {
       const erst = !SP.herausf2.erledigt[hz.stufe]; SP.herausf2.erledigt[hz.stufe] = 1; stat('herausf');
       bits = Math.round(stf.bits * (erst ? 1 : 0.2)); if (erst) extra.push({ it: kisteTeil(stf.item[Math.random() * stf.item.length | 0]), t: 'Tagesbelohnung' }); }
     else if (hf != null) { const erst = !SP.herausf[hf]; stat('hf'); erfolg('haerte'); SP.herausf[hf] = 1;
+      if (erst) feierDazu({ art: 'haerte', titel: 'Härtetest ' + (hf + 1), text: KAPITEL[hf].n });
       bits = erst ? 400 * (hf + 1) : 120 * (hf + 1); extra.push({ it: kisteTeil(erst ? (hf >= 1 ? 3 : 2) : Math.max(1, rollRar(1))), t: 'Belohnung' }); }
     else { const erst = !SP.sterne[L]; bits = Math.round((25 + L * 6 + st * 10) * info.wellen / 10 * (erst ? 1 : 0.35));
+      if (erst && L % 10 === 0) feierDazu({ art: 'kapitel', titel: KAPITEL[L / 10 - 1].n, text: L < MAXLV ? 'Weiter geht es in ' + KAPITEL[L / 10].n + '.' : 'Alle 30 Level geschafft.' });
       SP.sterne[L] = Math.max(SP.sterne[L] || 0, st); if (L >= SP.frei && L < MAXLV) SP.frei = L + 1;
       if (L % 5 === 0 && !SP.garantie[L]) { SP.garantie[L] = 1; const r = L >= 25 ? 3 : L >= 15 ? 2 : 1; bits += 20 * L; extra.push({ it: kisteTeil(r), t: 'Garantiert' }); }
       if (L === MAXLV) erfolg('kapitel'); }
@@ -473,7 +491,14 @@ function levelEnde(sieg) {
   $('ende-sterne').hidden = !sieg; $('ov-ende').classList.toggle('verloren', !sieg);
   $('ende-bits').innerHTML = `<i class="sym">${svg('sym_bits', 26)}</i>+${gesamt.toLocaleString('de-DE')} Bits`;
   const beute = S.beute.items.map((it) => ({ it, t: 'Gefunden' })).concat(extra);
-  $('ende-p').innerHTML = (sieg ? `<span class="ende-stat"><b>${S.kills}</b> Bugs besiegt</span><span class="ende-stat"><b>${S.stufe}</b> Stufe erreicht</span>`
+  /* Siegbildschirm: Zeit mit Benchmark und Bestzeit, Schaden, bester Turm (MVP) */
+  const bench = sieg ? benchAuswerten(info, S.zeitLauf || 0) : null, mvp = mvpTurm(), dmg = Object.values(S.dmg || {}).reduce((a, b) => a + b, 0); speichern();
+  const benchTeil = bench ? `<span class="bench ${bench.stufe ? BENCH_STUFEN[bench.stufe - 1] : 'keine'} an"><i></i>${bench.stufe ? BENCH_NAME[BENCH_STUFEN[bench.stufe - 1]] : 'Kein Benchmark'}</span>
+      <small>${bench.rekord ? (bench.vorher ? 'Neue Bestzeit!' : 'Erste Bestzeit') : 'Bestzeit ' + zeitText(SP.bench[bench.key].best)}${bench.stufe < 3 ? ' | ' + BENCH_NAME[BENCH_STUFEN[bench.stufe]] + ' unter ' + zeitText(bench.z[BENCH_STUFEN[bench.stufe]]) : ''}</small>` : '';
+  const siegStat = sieg ? `<span class="sieg-statistik"><span class="sieg-zeit"><small>ZEIT</small><b>${zeitText(S.zeitLauf || 0)}</b>${benchTeil}</span>
+    <span class="sieg-zahlen"><span><b>${S.kills}</b> Bugs besiegt</span><span><b>${zahlKurz(dmg)}</b> Schaden</span><span><b>${S.stufe}</b> Stufe erreicht</span></span>
+    ${mvp ? `<span class="sieg-mvp"><i class="pokal">${POKAL}</i><small>MVP</small>${svg('turm_' + mvp.a, 34)}<b>${TUERME[mvp.a].n}</b><small>${zahlKurz(mvp.d)} Schaden</small></span>` : ''}</span>` : '';
+  $('ende-p').innerHTML = (sieg ? siegStat
     : `${en ? '' : `<span class="ende-stat"><b>${S.welle} / ${info.wellen}</b> Wellen</span>`}<span class="ende-stat"><b>${S.kills}</b> Bugs besiegt</span>`) + extraText +
     (S.wiederbelebt ? `<span class="ende-stat"><b>${S.wiederbelebt}x</b> wiederbelebt</span>` : '') + schadenHtml() +
     (gesamt || extra.length ? `<span class="kiste-hinweis">${IK.geschenk}Belohnung liegt im Menü unter „Spielen“ zum Abholen bereit</span>` : '') +
@@ -512,7 +537,7 @@ function feldPunkt(e) { const r = cv.getBoundingClientRect(), p = feldVon(r, e.c
 cv.addEventListener('pointerdown', (e) => {
   if (!S || S.ende) return; const { x, y } = feldPunkt(e), i = padBei(x, y);
   if (S.zielZauber) { zauberZiel(x, y); return; }
-  if (x > 0.3 && x < 1.6 && y > 13.4 && y < 14.7) { kaffeeTrinken(); return; }
+  if (x > 0.3 && x < 1.6 && y > 13.1 && y < 14.4) { kaffeeTrinken(); return; }
   if (S.schiebe != null) { if (i >= 0 && i !== S.schiebe) verschieben(S.schiebe, i); else blattZu(); return; }
   if (i >= 0 && S.tuerme.has(i)) { S.bauWahl = null; S.pad = i; ton('klick'); leisteZeigen(); turmBlatt(); return; }
   if (i >= 0 && S.bauWahl) { bauen(S.bauWahl, i); return; }
@@ -523,19 +548,9 @@ cv.addEventListener('pointerleave', () => { if (S && !zug) S.hover = null; });
 
 /* ---------- Turmleiste: ziehen oder antippen ---------- */
 /* Turmleiste: nur die in diesem Level gezogenen Türme, dazu freie Plätze bis ZIEHEN.maxTuerme */
-function leisteZeigen() { if (!S) return; if (zug) { leisteMarkieren(); return; } const n = $('turmleiste'); n.innerHTML = '';
-  for (const id of (S.pool || Object.keys(TUERME))) { const t = TUERME[id], frei = turmErlaubt(id), b = document.createElement('button');
-    b.className = 'leiste-turm' + (S.bauWahl === id ? ' gewaehlt' : '') + (frei ? '' : ' gesperrt'); b.dataset.t = id;
-    const lv = tlv(id), stufe = frei && (lv > 1 || istEvo(id)) ? `<i class="lv${istEvo(id) ? ' evo' : ''}">${istEvo(id) ? 'EVO' : lv}</i>` : '';
-    b.innerHTML = `${svg('turm_' + id, 40)}${stufe}<span class="k">${frei ? '<i class="sym">' + svg('sym_strom', 12) + '</i>' + kosten(id) : turmFrei(id) ? 'heute aus' : 'St. ' + turmAb(id)}</span>`;
-    b.setAttribute('aria-label', frei ? t.n + ', Stufe ' + lv + ', ' + kosten(id) + ' Strom. Auf ein Feld ziehen oder antippen.' : t.n + ', ab Spielerstufe ' + turmAb(id));
-    b.title = frei ? t.n + ' | ' + t.info : t.n + ' | ab Spielerstufe ' + turmAb(id);
-    if (frei) b.addEventListener('pointerdown', (e) => zugStart(e, id));
-    n.appendChild(b); }
-  if (S.pool) for (let i = S.pool.length; i < ZIEHEN.maxTuerme; i++) { const b = document.createElement('button'); b.className = 'leiste-turm leer'; b.disabled = true;
-    b.title = 'Freier Platz: weitere Türme kommen als Aufstiegskarten'; b.innerHTML = '<span class="plus">+</span><span class="k">Karte</span>'; n.appendChild(b); }
-  leisteStrom(); bauTipp(); }
-function leisteStrom() { if (!S) return; for (const b of $('turmleiste').children) { if (b.classList.contains('gesperrt') || !b.dataset.t) continue; b.classList.toggle('zu-teuer', S.strom < kosten(b.dataset.t)); } }
+/* Turm- und Zauberkarten stehen gemeinsam in der Kartenreihe (kampfui.js) */
+function leisteZeigen() { kartenZeigen(); }
+function leisteStrom() { kartenAktualisieren(); }
 /* Wie lange es bis zum Bauen noch dauert (nur während einer Welle lädt Strom) */
 function stromWarten(id) { const fehlt = kosten(id) - S.strom; if (fehlt <= 0) return '';
   if (kosten(id) > stromMax()) return '✗ Mehr als die Strom-Obergrenze.';
@@ -549,11 +564,13 @@ function bauTipp() { const tp = $('bau-tipp'), id = S && S.bauWahl;
 /* Turm aus der Leiste ziehen. Der Zug hängt fest am Finger (setPointerCapture); jede Unterbrechung
    (pointercancel, verlorener Capture, Overlay, Levelende, App im Hintergrund) räumt den Geist sicher weg. */
 let zug = null;
-function zugStart(e, id) {
+function zugStart(e, id, zauber) {
   if (!S || S.ende) return; e.preventDefault();
   if (zug) zugAufraeumen(); /* ein alter, hängengebliebener Zug wird zuerst aufgeräumt */
   /* Mit dem Finger liegt der Turm etwas über dem Finger (sonst verdeckt), mit der Maus direkt am Zeiger */
-  zug = { id, sx: e.clientX, sy: e.clientY, aktiv: false, geist: null, off: e.pointerType === 'mouse' ? 0 : Math.round(Z * 0.8), el: e.currentTarget, pid: e.pointerId };
+  zug = { id, zauber: !!zauber, sx: e.clientX, sy: e.clientY, aktiv: false, geist: null, off: e.pointerType === 'mouse' ? 0 : Math.round(Z * 0.8), el: e.currentTarget, pid: e.pointerId };
+  /* langes Drücken (Finger): nur Info zeigen, nichts spielen */
+  if (e.pointerType !== 'mouse') { const z0 = zug; z0.lang = setTimeout(() => { if (zug === z0 && !z0.aktiv) { z0.info = true; kartenInfo((zauber ? 'z:' : 't:') + id, z0.el); vib(20); } }, 450); }
   try { zug.el.setPointerCapture(e.pointerId); } catch (f) {}
   zug.el.addEventListener('lostpointercapture', zugVerloren);
   document.addEventListener('pointermove', zugBewegen); document.addEventListener('pointerup', zugEnde); document.addEventListener('pointercancel', zugAbbruch);
@@ -563,10 +580,15 @@ function zugVerloren() { if (zug && !zug.beendet) setTimeout(() => { if (zug && 
 /* alle Geister entfernen und den Zug-Zustand zurücksetzen (Levelende, Menü, Overlay, Hintergrund) */
 function geistAufraeumen() { for (const g2 of document.querySelectorAll('.geist')) g2.remove(); if (zug) zugAufraeumen(); if (S) { S.hover = null; if (S.bauWahl && !$('blatt-bau').hidden) return; } }
 function zugBewegen(e) { if (!zug || (zug.pid != null && e.pointerId !== zug.pid)) return;
-  if (!zug.aktiv) { if (Math.hypot(e.clientX - zug.sx, e.clientY - zug.sy) < 8) return;
-    zug.aktiv = true; S.bauWahl = zug.id; S.pad = null; $('schnell').hidden = true; $('blatt-turm').hidden = true;
-    const gst = document.createElement('div'); gst.className = 'geist'; gst.innerHTML = svg('turm_' + zug.id, Math.round(Z * 0.95)); document.body.appendChild(gst); zug.geist = gst; leisteMarkieren(); }
+  if (!zug.aktiv) { if (zug.info || Math.hypot(e.clientX - zug.sx, e.clientY - zug.sy) < 8) return;
+    clearTimeout(zug.lang); kartenInfoWeg();
+    if (zug.zauber && !zauberBereit(zug.id)) { zug.info = true; return; }
+    zug.aktiv = true; $('schnell').hidden = true; $('blatt-turm').hidden = true;
+    if (!zug.zauber) { S.bauWahl = zug.id; S.pad = null; }
+    const gst = document.createElement('div'); gst.className = 'geist' + (zug.zauber ? ' zauber-geist' : ''); gst.innerHTML = zug.zauber ? zauberSvg(zug.id, Math.round(Z * 0.7)) : svg('turm_' + zug.id, Math.round(Z * 0.95)); document.body.appendChild(gst); zug.geist = gst; leisteMarkieren(); }
   const r0 = cv.getBoundingClientRect(), r = { left: r0.left + FX, top: r0.top + FY }, px = e.clientX, py = e.clientY - zug.off, x = (px - r.left) / Z, y = (py - r.top) / Z, gh = Z * 0.95 / 2;
+  if (zug.zauber) { const drin = y > -0.5 && y < WAND && x > -0.5 && x < W + 0.5; S.zugZauber = drin ? { id: zug.id, x, y } : null; S.zielHover = drin ? { x, y } : null;
+    zug.geist.style.transform = `translate(${px - gh}px, ${py - gh}px)`; return; }
   S.hover = x >= 0 && x < W && y >= 0 && y < 12 ? { x: Math.floor(x), y: Math.floor(y), i: padBei(x, y) } : null;
   /* Über einem freien Bauplatz rastet der Turm sanft auf der Feldmitte ein, sonst folgt er dem Zeiger */
   const frei = S.hover && S.hover.i >= 0 && !S.tuerme.has(S.hover.i);
@@ -574,18 +596,22 @@ function zugBewegen(e) { if (!zug || (zug.pid != null && e.pointerId !== zug.pid
   zug.geist.classList.toggle('rastet', !!frei);
   zug.geist.style.transform = `translate(${gx - gh}px, ${gy - gh}px)`; }
 function zugEnde(e) { if (!zug || (e && zug.pid != null && e.pointerId !== zug.pid)) return; zug.beendet = true; const z = zug; zugAufraeumen();
+  if (z.info) { kartenInfoWeg(); return; }
+  if (z.zauber) { const ziel = S.zugZauber; S.zugZauber = null; S.zielHover = null;
+    if (!z.aktiv) zauberWaehlen(z.id); else if (ziel) zauberWirken(z.id, ZAUBER[z.id].ziel ? { x: ziel.x, y: ziel.y } : null);
+    kartenAktualisieren(); return; }
   if (!z.aktiv) { S.bauWahl = S.bauWahl === z.id ? null : z.id; S.pad = null; $('schnell').hidden = true; ton('klick'); leisteZeigen(); return; }
   const h = S.hover; S.hover = null;
   if (h && h.i >= 0 && !S.tuerme.has(h.i)) bauen(z.id, h.i); else { S.bauWahl = null; leisteZeigen(); } }
-function zugAbbruch() { if (zug && S) { S.hover = null; S.bauWahl = null; } if (zug) zug.beendet = true; zugAufraeumen(); leisteZeigen(); }
-function zugAufraeumen() { if (zug) { if (zug.geist) zug.geist.remove(); if (zug.el) { zug.el.removeEventListener('lostpointercapture', zugVerloren); try { zug.el.releasePointerCapture(zug.pid); } catch (f) {} } }
+function zugAbbruch() { if (zug && S) { S.hover = null; if (!zug.zauber) S.bauWahl = null; S.zugZauber = null; S.zielHover = null; } kartenInfoWeg(); if (zug) zug.beendet = true; zugAufraeumen(); leisteZeigen(); }
+function zugAufraeumen() { if (zug) { clearTimeout(zug.lang); if (zug.geist) zug.geist.remove(); if (zug.el) { zug.el.removeEventListener('lostpointercapture', zugVerloren); try { zug.el.releasePointerCapture(zug.pid); } catch (f) {} } }
   zug = null; for (const g2 of document.querySelectorAll('.geist')) g2.remove();
   document.removeEventListener('pointermove', zugBewegen); document.removeEventListener('pointerup', zugEnde); document.removeEventListener('pointercancel', zugAbbruch); }
 /* während eines Zugs die Leiste nicht neu bauen, nur die Markierung setzen */
-function leisteMarkieren() { for (const b of $('turmleiste').children) b.classList.toggle('gewaehlt', !!S && S.bauWahl === b.dataset.t); leisteStrom(); }
+function leisteMarkieren() { kartenMarkieren(); }
 function bauen(id, i) { const k = kosten(id);
   if (S.strom < k) { S.effekte.push({ x: PADS[i].x + 0.5, y: PADS[i].y + 0.3, t: 0.9, art: 'text', text: 'Zu wenig Strom' }); ton('treffer'); return; }
-  S.strom -= k; S.verbaut += k; if (S.verbaut >= 42) erfolg('g42');
+  S.strom -= k; S.verbaut += k; if (S.verbaut >= 42) erfolg('g42'); kartenGespielt('t:' + id);
   S.tuerme.set(i, { a: id, p: i, cd: 0 }); S.maxTuerme = Math.max(S.maxTuerme, S.tuerme.size); SP.gesehen.tuerme[id] = 1; stat('gebaut');
   S.effekte.push({ x: PADS[i].x + 0.5, y: PADS[i].y + 0.5, t: 0.3, art: 'bau' }); partikel(PADS[i].x + 0.5, PADS[i].y + 0.5, 8, F.erfolg, 2); ton('bau');
   S.bauWahl = null; S.hover = null; S.pad = i; leisteZeigen(); turmBlatt(); kombisPruefen(); anzeige(); }

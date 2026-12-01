@@ -1,8 +1,8 @@
 /* BaseBug | Spieldaten: alle Basiswerte an einer Stelle, damit sich das Balancing leicht anpassen lässt. */
 'use strict';
 const SPIEL = 'basebug';
-/* Build-Version: bei jeder Änderung zusammen mit VERSION in sw.js hochzählen (sw.js basebug-v30 = Spiel v0.30) */
-const SPIEL_VERSION = '0.30', SPIEL_STAND = '01.12.2026';
+/* Build-Version: bei jeder Änderung zusammen mit VERSION in sw.js hochzählen (sw.js basebug-v31 = Spiel v0.31) */
+const SPIEL_VERSION = '0.31', SPIEL_STAND = '01.12.2026';
 const MAXLV = 30;
 const KAPITEL = [
   { n: 'Grünes Tal', k: 'k1' },
@@ -119,7 +119,7 @@ const TIPPS = {
   bauen: 'Genug Strom! Zieh einen Turm aus der Leiste unten auf ein freies Feld.',
   aufstieg: 'Aufstieg! Tippe auf den Aufstieg-Knopf, wenn du eine Verbesserung wählen willst. Das darf auch später sein.',
   karten: 'Turmkarten heben alle Türme einer Art um eine Stufe. Ab Stufe 5 kann eine Evolution erscheinen.',
-  frueh: 'Alle Bugs der Welle sind unterwegs: Du kannst die nächste Welle früher starten und bekommst eine Batterie.',
+  frueh: 'Du kannst die nächste Welle jederzeit dazuholen. Je früher, desto mehr Strom gibt es als Bonus (höchstens drei Wellen im Voraus).',
   akku: 'Eine Batterie! Tippe unten auf den Akku-Knopf, wenn du schnell 3 Strom brauchst.',
   levelboss: 'Finale! Der Level-Boss ist stärker als alle anderen. Besiege ihn, um das Level abzuschließen.',
   evo: 'Stufe 5 erreicht: Ab jetzt kann bei Aufstiegen eine seltene Evolutionskarte für diesen Turm erscheinen.',
@@ -134,7 +134,10 @@ const ANLAUF = { hp: [0.35, 0.45, 0.6, 0.75, 0.9], anzahl: [0.55, 0.7, 0.8, 0.9,
 /* Level-Boss in der letzten Welle: Faktoren auf HP, Angriff, Tempo und Größe eines normalen Bosses */
 const LEVELBOSS = { hp: 2.0, atk: 1.5, tempo: 0.85, groesse: 1.3 };
 /* Früher starten: Strom-Bonus, wenn die nächste Welle startet, solange noch Bugs unterwegs sind */
-const FRUEH_BONUS = 1; /* Anzahl Batterien beim früheren Start */
+/* Wellen vorziehen: Strom-Bonus je vorgezogener Welle (min, wenn kaum noch etwas übrig ist, max direkt nach dem Start),
+   höchstens maxVoraus Wellen im Voraus; vor einer Boss-Welle nur mit höchstens bossRest (mindestens bossMin Bugs) übrig */
+const FRUEH_BONUS = { min: 1, max: 4 };
+const FRUEH = { maxVoraus: 3, bossRest: 0.25, bossMin: 3 };
 /* Batterie-Packs: Bugs lassen sie manchmal fallen (Bosse öfter). Vorrat bis max, Antippen gibt strom. */
 const AKKU = { max: 3, strom: 3, chance: 0.012, boss: 0.3, generator: 1.5 };
 const BOSSMULT = { 5: 0.7, 10: 1.0, 15: 1.25, 20: 1.6 };
@@ -442,6 +445,8 @@ const MEILEN = [
   { id: 'enten', n: 'Entenflüsterer', t: 'Gummienten besiegen', s: [[1, { bits: 50 }], [5, { item: 1 }], [15, { item: 2 }], [40, { item: 3 }]] },
   { id: 'itemauf', n: 'Schrauber', t: 'Ausrüstung verbessern', s: [[10, { bits: 60 }], [50, { bits: 250 }], [200, { item: 2 }]] },
   { id: 'aufgaben', n: 'Pflichtbewusst', t: 'Tägliche Aufgaben erledigen', s: [[5, { bits: 60 }], [30, { bits: 250 }], [100, { item: 3 }]] },
+  /* Sammel-Reihe der Benchmarks: boni = dauerhafter Bonus nach dem Abholen (benchmark.js) */
+  { id: 'gold', n: 'Benchmark-Sammler', t: 'Gold-Benchmarks', s: [[1, { bits: 100 }], [5, { boni: { hatk: 5 } }], [10, { bits: 500 }], [15, { boni: { tatk: 5 } }], [25, { item: 3 }], [33, { boni: { hatk: 5, sladen: 5 } }]] },
 ];
 
 /* Erfolge (einmalig) */
@@ -472,6 +477,8 @@ const ERFOLGE = [
   { id: 'befoerdert', n: 'Befördert', t: 'Spielerstufe 10 erreichen.', b: 150 },
   { id: 'kapitel', n: 'Durchgespielt', t: 'Level 30 schaffen.', b: 500 },
   { id: 'paparazzi', n: 'Paparazzi', t: 'Zehn Schnappschüsse sammeln.', b: 150 },
+  { id: 'uebertaktet', n: 'Übertaktet', t: 'Den ersten Gold-Benchmark holen.', b: 100 },
+  { id: 'overclocker', n: 'Overclocker', t: 'Alle zehn Level eines Kapitels mit Gold-Benchmark schaffen.', b: 400 },
 ];
 
 /* Statistik: Schlüssel und Beschriftung */

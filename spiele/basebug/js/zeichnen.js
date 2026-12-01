@@ -32,44 +32,30 @@ function zeichneFirewall() {
   for (let i = 0; i < W * 2; i++) rr(g, i * Z / 2 + 2, WAND * Z, Z / 2 - 4, Z * 0.36, 3, muster[i % 4] ? F.text : F.akzent);
   /* Schreibtisch */
   rr(g, 0, (WAND + 0.5) * Z, W * Z, (H - WAND - 0.5) * Z + 12, 12, F.flaeche, F.linie, 1);
-  const q = Math.max(0, S.hp / S.hpMax); rr(g, Z * 0.4, (WAND + 0.68) * Z, W * Z - Z * 0.8, 7, 4, F.linie); rr(g, Z * 0.4, (WAND + 0.68) * Z, (W * Z - Z * 0.8) * q, 7, 4, q > 0.35 ? F.erfolg : F.fehler);
   if (h.schild > 0) rr(g, 2, (WAND - 0.15) * Z, W * Z - 4, Z * 0.66, 8, null, F.akzent, 3);
   /* Monitor rechts hinten mit Code */
-  const mx = 5.25 * Z, my = 13.0 * Z, mw = 3.1 * Z, mh = 1.55 * Z;
+  const mx = 5.35 * Z, my = 12.82 * Z, mw = 2.9 * Z, mh = 1.22 * Z;
   rr(g, mx, my, mw, mh, 8, F.text); rr(g, mx + Z * 0.12, my + Z * 0.12, mw - Z * 0.24, mh - Z * 0.24, 5, S.frierT > 0 ? F.lavendel : F.eisblau);
   const zeilen = [[0.2, 1.1, 'text'], [0.4, 1.6, 'akzent'], [0.4, 0.9, 'text'], [0.2, 1.3, 'nebentext'], [0.6, 1.0, 'akzent']];
   /* Der Code läuft erst, wenn die erste Welle gestartet wurde */
   const monitorAn = !reduziert && (S.laeuft || S.welle > 1);
   if (monitorAn && S.monitorT == null) S.monitorT = S.t;
   const scroll = monitorAn ? Math.floor((S.t - S.monitorT) * 2) % zeilen.length : 0;
-  for (let i = 0; i < 4; i++) { const zl = zeilen[(i + scroll) % zeilen.length]; rr(g, mx + Z * (0.25 + zl[0]), my + Z * (0.28 + i * 0.27), Z * zl[1], Z * 0.12, 3, F[zl[2]]); }
-  if (monitorAn && S.t % 1 < 0.55) g.fillStyle = F.akzent, g.fillRect(mx + Z * 2.3, my + Z * 1.1, Z * 0.25, Z * 0.1);
-  rr(g, mx + mw / 2 - Z * 0.15, my + mh, Z * 0.3, Z * 0.2, 2, F.text); rr(g, mx + mw / 2 - Z * 0.6, my + mh + Z * 0.18, Z * 1.2, Z * 0.12, 3, F.text);
+  for (let i = 0; i < 3; i++) { const zl = zeilen[(i + scroll) % zeilen.length]; rr(g, mx + Z * (0.25 + zl[0]), my + Z * (0.26 + i * 0.27), Z * zl[1], Z * 0.12, 3, F[zl[2]]); }
+  if (monitorAn && S.t % 1 < 0.55) g.fillStyle = F.akzent, g.fillRect(mx + Z * 2.1, my + Z * 0.86, Z * 0.25, Z * 0.1);
+  rr(g, mx + mw / 2 - Z * 0.15, my + mh, Z * 0.3, Z * 0.14, 2, F.text); rr(g, mx + mw / 2 - Z * 0.6, my + mh + Z * 0.12, Z * 1.2, Z * 0.1, 3, F.text);
   /* Kaffeetasse links */
-  const kx = 0.5 * Z, ky = 13.6 * Z; if (svgFertig('sym_kaffee')) g.drawImage(IMG.sym_kaffee, kx - Z * 0.05, ky - Z * 0.05, Z * 0.85, Z * 0.85);
+  const kx = 0.5 * Z, ky = 13.25 * Z; if (svgFertig('sym_kaffee')) g.drawImage(IMG.sym_kaffee, kx - Z * 0.05, ky - Z * 0.05, Z * 0.85, Z * 0.85);
   if (!reduziert) { g.globalAlpha = 0.5; for (let i = 0; i < 2; i++) { const d = (S.t * 0.6 + i * 0.5) % 1; kreis(g, kx + Z * (0.2 + i * 0.2) + Math.sin(d * 6) * 2, ky - d * Z * 0.6, 2.5 * (1 - d), F.nebentext); } g.globalAlpha = 1; }
   for (let i = 0; i < S.kaffeeMax; i++) kreis(g, kx + Z * (0.1 + i * 0.22), ky + Z * 0.85, Z * 0.07, i < S.kaffee ? F.akzent : F.linie);
   if (S.kaffee && S.hp < S.hpMax * 0.6 && !reduziert) { g.globalAlpha = 0.5 + 0.5 * Math.sin(S.t * 6); rr(g, kx - 5, ky - 5, Z * 0.95, Z * 0.75, 8, null, F.akzent, 2); g.globalAlpha = 1; }
-  /* Strom neben der Kaffeetasse: Symbol, Wert und Ladebalken */
-  { const sx = 1.5 * Z, sy = 13.05 * Z, bw = 1.75 * Z, bh = 1.52 * Z, m = stromMax(), q = Math.min(1, S.strom / m), voll = S.strom >= m;
-    rr(g, sx, sy, bw, bh, Z * 0.18, F.grund, voll ? F.erfolg : F.linie, voll ? 2.5 : 1);
-    const lade = S.laeuft && !voll && !reduziert ? 0.75 + 0.25 * Math.sin(S.t * 6) : 1;
-    g.globalAlpha = lade; if (svgFertig('sym_strom')) g.drawImage(IMG.sym_strom, sx + Z * 0.08, sy + Z * 0.08, Z * 0.48, Z * 0.48); g.globalAlpha = 1;
-    text(Math.floor(S.strom) + '/' + m, sx + Z * 1.13, sy + Z * 0.46, Math.round(Z * 0.32), F.text, true);
-    const lx = sx + Z * 0.1, lw = bw - Z * 0.2, ly = sy + Z * 0.66;
-    /* Gesamtstand */
-    rr(g, lx, ly, lw, Z * 0.18, Z * 0.09, F.linie); if (q > 0) rr(g, lx, ly, Math.max(Z * 0.18, lw * q), Z * 0.18, Z * 0.09, voll ? F.erfolg : GP.gelb);
-    /* nächste volle Einheit: Anteil der angefangenen Einheit */
-    const teil = voll ? 1 : S.strom % 1, ny = sy + Z * 1.02;
-    rr(g, lx, ny, lw, Z * 0.14, Z * 0.07, F.linie); if (teil > 0) rr(g, lx, ny, Math.max(Z * 0.14, lw * teil), Z * 0.14, Z * 0.07, voll ? F.erfolg : GP.blau);
-    const rest = voll ? 'voll' : S.laeuft ? '+1 in ' + Math.max(0, (1 - teil) / stromRate()).toFixed(1).replace('.', ',') + ' s' : 'lädt in Welle';
-    text(rest, sx + bw / 2, ny + Z * 0.34, Math.round(Z * 0.2), F.nebentext, false, 600); }
+  /* Strom und Mauer-HP stehen jetzt unten im Kampf-Overlay (kampfui.js) */
   /* Held groß vor der Tastatur */
-  const hs = 1.45 * Z, hx = HELD_X * Z - hs / 2, hy = 12.85 * Z + (reduziert ? 0 : Math.sin(S.t * 3) * 1.5) - (h.schuss > 0 ? 2 : 0);
+  const hs = 1.45 * Z, hx = HELD_X * Z - hs / 2, hy = 12.72 * Z + (reduziert ? 0 : Math.sin(S.t * 3) * 1.5) - (h.schuss > 0 ? 2 : 0);
   if (h.turbo > 0 || h.sudo > 0 || h.frost > 0) { g.globalAlpha = 0.35 + 0.2 * Math.sin(S.t * 10); kreis(g, HELD_X * Z, hy + hs / 2, hs * 0.72, F.akzent); g.globalAlpha = 1; }
   heldMalen(g, h.id, hx, hy, hs, !reduziert && S.t % 3.2 > 3.02);
   /* Tastatur vor dem Helden */
-  const tx = 3.3 * Z, ty = 14.25 * Z, tw = 2.4 * Z, th = 0.5 * Z; rr(g, tx, ty, tw, th, 6, F.text);
+  const tx = 3.3 * Z, ty = 13.86 * Z, tw = 2.4 * Z, th = 0.46 * Z; rr(g, tx, ty, tw, th, 6, F.text);
   for (let r = 0; r < 2; r++) for (let i = 0; i < 9; i++) { const tipp = !reduziert && S.laeuft && ((Math.floor(S.t * 8) + i * 3 + r) % 11 === 0);
     rr(g, tx + Z * 0.14 + i * Z * 0.24, ty + Z * 0.08 + r * Z * 0.2 + (tipp ? 1 : 0), Z * 0.18, Z * 0.13, 2, tipp ? F.akzent : F.flaeche); }
 }
@@ -105,7 +91,7 @@ function zeichnen() {
   for (const b of S.bugs) if (b.art !== 'luft') zeichneBug(b);
   for (const b of S.bugs) if (b.art === 'luft') zeichneBug(b);
   wetterZeichnen();
-  wellenZeichnen(); nebelZeichnen(); levelBossBalken(); zielZeichnen();
+  wellenZeichnen(); nebelZeichnen(); levelBossBalken(); zielZeichnen(); kostenHinweisZeichnen();
   for (const s of S.schuesse) { const r = s.a === 'kanone' ? Z * 0.13 : s.held ? Z * 0.1 : Z * 0.075, f = s.frost ? F.eisblau : s.a === 'kanone' ? F.text : F.akzent;
     s.spur.forEach(([x, y], i) => { g.globalAlpha = (i + 1) / 10; kreis(g, x * Z, y * Z, r * (0.5 + i * 0.1), f); }); g.globalAlpha = 1;
     kreis(g, s.x * Z, s.y * Z, r, f); if (s.frost) { g.strokeStyle = F.text; g.lineWidth = 1; g.beginPath(); g.arc(s.x * Z, s.y * Z, r, 0, 7); g.stroke(); } }
@@ -115,7 +101,7 @@ function zeichnen() {
     if (e.art === 'boom') { const k = 1 - e.t / 0.8, r = (e.r || 0.5) * Z * (0.3 + k); g.globalAlpha = e.t * 1.5; g.strokeStyle = F.akzent; g.lineWidth = 3; g.beginPath(); g.arc(e.x * Z, e.y * Z, r, 0, 7); g.stroke(); g.globalAlpha = 1; }
     if (e.art === 'blitz') { g.strokeStyle = F.akzent; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); g.moveTo(e.x * Z, e.y * Z);
       g.lineTo((e.x * 2 + e.x2) / 3 * Z + 5, (e.y * 2 + e.y2) / 3 * Z - 4); g.lineTo((e.x + e.x2 * 2) / 3 * Z - 5, (e.y + e.y2 * 2) / 3 * Z + 4); g.lineTo(e.x2 * Z, e.y2 * Z); g.stroke(); }
-    if (e.art === 'zahl') { const a = Math.min(1, e.t * 3), gr = Math.round(Z * (e.krit ? 0.4 : 0.28)), y = (e.y - (0.8 - e.t) * 0.9) * Z;
+    if (e.art === 'zahl') { const a = Math.min(1, e.t * 3), gr = Math.round(Z * (e.krit ? 0.46 : 0.28) * (e.krit && e.t > 0.6 ? 1.25 : 1)), y = (e.y - (0.8 - e.t) * 0.9) * Z;
       g.globalAlpha = a; g.font = `800 ${gr}px "JetBrains Mono", Consolas, monospace`; g.textAlign = 'center'; g.lineJoin = 'round';
       g.lineWidth = Math.max(2, gr * 0.22); g.strokeStyle = '#1C2E4A'; g.strokeText(e.w, e.x * Z, y); g.fillStyle = e.krit ? '#F7C948' : e.zauber ? '#C9B8FF' : '#fff'; g.fillText(e.w, e.x * Z, y); g.globalAlpha = 1; }
     if (e.art === 'heil') { g.globalAlpha = e.t * 1.6; g.strokeStyle = F.erfolg; g.lineWidth = 2.5; g.beginPath(); g.arc(e.x * Z, e.y * Z, Z * (1.5 - e.t * 1.6), 0, 7); g.stroke(); g.globalAlpha = 1; }

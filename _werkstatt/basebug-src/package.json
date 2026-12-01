@@ -1,7 +1,7 @@
 {
   "name": "basebug",
   "private": true,
-  "version": "0.30.0",
+  "version": "0.31.0",
   "description": "BaseBug von Base B: Quelltext, Tests und Build (Ausgabe nach spiele/basebug/)",
   "type": "module",
   "scripts": {

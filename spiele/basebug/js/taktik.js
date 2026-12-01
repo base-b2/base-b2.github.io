@@ -30,15 +30,8 @@ const ZAUBER_BILD = {
 };
 const zauberSvg = (id, px = 22) => `<svg width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ZAUBER_BILD[id] || ''}</svg>`;
 let zauberAlt = '';
-function zauberLeiste() { if (!S) return; const l = $('zauberleiste');
-  const k = S.zauber.map((id) => id + ':' + Math.ceil(S.zcd[id] || 0) + ':' + (S.strom >= ZAUBER[id].strom ? 1 : 0)).join('|') + S.ende + (S.zielZauber || '');
-  if (k === zauberAlt) return; zauberAlt = k;
-  /* die Leiste ist immer da (auch ohne Zauber), freie Plätze zeigen „+ Zauber“ */
-  if (l.hidden) { l.hidden = false; setTimeout(groesse, 0); }
-  l.innerHTML = S.zauber.map((id) => { const z = ZAUBER[id], cd = S.zcd[id] || 0, bereit = cd <= 0 && S.strom >= z.strom, zielt = S.zielZauber === id;
-    return `<button class="zauber${bereit ? ' bereit' : ''}${zielt ? ' zielt' : ''}" data-z="${id}" title="${z.n}: ${z.t}" aria-pressed="${zielt}" aria-label="Zauber ${z.n}, ${z.strom} Strom" ${bereit || zielt ? '' : 'disabled'}>${zauberSvg(id)}<span>${zielt ? 'Ziel tippen' : z.n}</span><i class="z-kosten">${svg('sym_strom', 11)}${z.strom}</i>${cd > 0 ? `<i class="z-cd">${Math.ceil(cd)}</i>` : ''}</button>`; }).join('') +
-    Array.from({ length: Math.max(0, ZIEHEN.maxZauber - S.zauber.length) }, () => '<button class="zauber leer" disabled title="Freier Platz: Zauber kommen als Aufstiegskarten"><span class="plus">+</span><span>Zauber</span></button>').join('');
-  for (const b of l.querySelectorAll('[data-z]')) b.onclick = () => zauberWaehlen(b.dataset.z); }
+/* Zauber stehen mit den Türmen in der gemeinsamen Kartenreihe (kampfui.js) */
+function zauberLeiste() { kartenZeigen(); }
 /* vorderster Bug (am weitesten unten) */
 const vordersterBug = () => S.bugs.filter((b) => b.hp > 0 && !b.unten && !b.tarn && b.id !== 'ente').sort((a, c) => c.y - a.y)[0];
 const zauberBereit = (id) => S && !S.ende && S.zauber.includes(id) && (S.zcd[id] || 0) <= 0 && S.strom >= ZAUBER[id].strom;
@@ -55,7 +48,7 @@ function zauberWirken(id, pos) {
   const z = ZAUBER[id]; if (!zauberBereit(id)) return;
   if (!pos && z.ziel) { const v = vordersterBug(); if (!v) return; pos = { x: v.x, y: v.y }; } /* ohne Ziel (z. B. Balance-Test): vorderster Bug */
   if (!z.ziel && !z.welle && id !== 'overclock' && !vordersterBug()) { S.effekte.push({ x: 4.5, y: 11, t: 0.9, art: 'text', text: 'Keine Bugs in Sicht' }); return; }
-  S.strom -= z.strom; S.zcd[id] = z.cd; stat('zauber'); stat('zauber_' + id); ton('faehig'); vib(40);
+  S.strom -= z.strom; S.zcd[id] = z.cd; kartenGespielt('z:' + id); stat('zauber'); stat('zauber_' + id); ton('faehig'); vib(40);
   const L = S.info.L, staerke = 30 * Math.pow(WACHS.gegnerHpLevel, L - 1) * GEGNER_HP_MULT;
   /* Wellen rollen vom Helden (unten) bis zum Spawn (oben) und treffen jeden Bug einmal */
   if (z.welle) S.wellenZ.push({ art: id, y: WAND, v: 8, ge: new Set(), atk: staerke * 1.2 });
@@ -81,9 +74,9 @@ function wellenZeichnen() { if (!S || !S.wellenZ.length) return;
     g.strokeStyle = feuer ? '#F7C948' : '#fff'; g.lineWidth = 2; g.beginPath();
     for (let x = 0; x <= W * Z; x += Z / 4) g.lineTo(x, y + Math.sin(x / Z * 3 + S.t * 10) * Z * 0.06); g.stroke(); } }
 /* Zielvorschau für Ziel-Zauber (Maus) */
-function zielZeichnen() { if (!S || !S.zielZauber) return; const z = ZAUBER[S.zielZauber], h = S.zielHover;
+function zielZeichnen() { const id = S && (S.zielZauber || (S.zugZauber && S.zugZauber.id)); if (!id) return; const z = ZAUBER[id], h = S.zielHover;
   g.globalAlpha = 0.12 + 0.06 * Math.sin(S.t * 6); g.fillStyle = F.akzent; g.fillRect(0, 0, W * Z, WAND * Z); g.globalAlpha = 1;
-  if (h) { g.globalAlpha = 0.25; kreis(g, h.x * Z, h.y * Z, z.r * Z, z === ZAUBER.brandherd ? GP.orange : GP.violett); g.globalAlpha = 1;
+  if (h && z.r) { g.globalAlpha = 0.25; kreis(g, h.x * Z, h.y * Z, z.r * Z, z === ZAUBER.brandherd ? GP.orange : GP.violett); g.globalAlpha = 1;
     g.strokeStyle = '#fff'; g.setLineDash([5, 4]); g.lineWidth = 2; g.beginPath(); g.arc(h.x * Z, h.y * Z, z.r * Z, 0, 7); g.stroke(); g.setLineDash([]); } }/* Bugs ein Stück zurück auf ihrem Weg (Flieger nach oben) */
 function zurueckSchieben(b, s) {
   if (!b.pfad) { b.y = Math.max(-0.5, b.y - s); return; }
@@ -129,10 +122,10 @@ function vorschauZeigen() { if (!S) return; const el = $('welle-vorschau');
   const w = S.laeuft ? S.welle + 1 : S.welle;
   if (S.ende || istFinale(S.welle) && S.laeuft || w > S.info.wellen) { if (vorschauAlt !== '-') { el.innerHTML = ''; vorschauAlt = '-'; } return; }
   const k = w + ':' + S.laeuft; if (k === vorschauAlt) return; vorschauAlt = k;
-  const n = {}; for (const a of wellenListe(w)) { const id = a.replace('LB:', ''); n[id] = (n[id] || 0) + 1; }
+  const n = {}, elite = {}; for (const a of wellenListe(w)) { const id = a.replace('LB:', '').replace('E:', ''); n[id] = (n[id] || 0) + 1; if (a.startsWith('E:')) elite[id] = (elite[id] || 0) + 1; }
   const lb = wellenListe(w).find((a) => a.startsWith('LB:'));
   el.innerHTML = `<span class="etikett">${S.laeuft ? 'DANACH' : 'NÄCHSTE'} | WELLE ${w}${istFinale(w) ? ' | FINALE' : ''}</span>${wetterChip(w)}` +
-    Object.entries(n).filter(([id]) => id !== 'ente').map(([id, z]) => `<span class="v-bug${GEGNER[id].boss ? ' boss' : ''}${lb && lb === 'LB:' + id ? ' lb' : ''}" title="${GEGNER[id].n}">${cvs('gegner:' + id, 18)}<b>${z}</b></span>`).join('');
+    Object.entries(n).filter(([id]) => id !== 'ente').map(([id, z]) => `<span class="v-bug${GEGNER[id].boss ? ' boss' : ''}${lb && lb === 'LB:' + id ? ' lb' : ''}" title="${GEGNER[id].n}${elite[id] ? ' | Elite x' + elite[id] : ''}">${cvs('gegner:' + id, 18)}<b>${z}</b>${elite[id] ? '<i class="v-krone" aria-label="Elite">' + elite[id] + '</i>' : ''}</span>`).join('');
   malen(el); }
 
 /* ---------- Schadensauswertung am Levelende ---------- */

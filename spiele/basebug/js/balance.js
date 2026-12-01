@@ -31,14 +31,16 @@ function balanceLevel(info) {
       const k = (S.pool.length < 4 && an.find((x) => x.neu)) || an.find((x) => x.evo && gebaut.has(x.turm)) || an.find((x) => x.stufe && gebaut.has(x.turm)) || an.find((x) => x.zauber) || an.find((x) => x.neu) || an[0];
       if (k) waehle(k); S.aufstiege--; aufstiege++; }
     if (!S.laeuft) starteWelle();
+    /* Variante "früh": holt Wellen dazu, sobald es erlaubt ist (für die Benchmark-Zeiten) */
+    else if (BALANCE.frueh && fruehMoeglich() && S.tuerme.size >= 2 && !S.spawn.length && wellenRest() <= wellenGroesse() * 0.35 && S.hp > S.hpMax * 0.6) starteWelle();
     for (let i = 0; i < 20 && !S.ende; i++) { schritt(BALANCE.dt); zeit += BALANCE.dt; }
   }
   const stufen = Object.values(S.tlv), erg = { L: info.L, hf: info.hf, sieg: S.ende && S.hp > 0, welle: S.welle, wellen: info.wellen, hp: Math.max(0, Math.round(S.hp / S.hpMax * 100)),
-    tuerme: S.tuerme.size, maxStufe: stufen.length ? Math.max(...stufen) : 1, aufstiege, minuten: Math.round(zeit / 6) / 10, arten: S.pool.length, zauber };
+    tuerme: S.tuerme.size, maxStufe: stufen.length ? Math.max(...stufen) : 1, aufstiege, minuten: Math.round(zeit / 6) / 10, arten: S.pool.length, zauber, zeit: Math.round(S.zeitLauf || zeit) };
   S = null; return erg;
 }
 /* Test starten: balanceTest() für Level 1 bis 30, balanceTest([5, 10, 15]) für einzelne Level */
-async function balanceTest(level) {
+async function balanceTest(level, opt = {}) { BALANCE.frueh = !!opt.frueh;
   const liste = level || Array.from({ length: MAXLV }, (_, i) => i + 1), echt = SP, echtSpeichern = window.speichern, echtMelde = window.melde;
   window.speichern = () => {}; window.melde = () => {}; window.BALANCE_LAEUFT = true; const ergebnisse = [];
   /* Spieler-EP je Level mitzählen, um das Tempo der Spielerstufe zu prüfen */

@@ -18,7 +18,7 @@ function leererStand() {
     /* seit dem großen Update (Dez. 2026) */
     wiki: {}, neuGesehen: {}, login: { datum: '', tag: 0 }, pass: { saison: '', ep: 0, frei: 0, prem: 0, premium: false },
     store: { kaeufe: {}, datum: '', gratis: {}, werbung: {} }, album: {}, fotos: {}, seiten: {}, talente: {},
-    binaer: { datum: '', versuche: 0, best: 0 }, quiz: { richtig: 0, gesamt: 0 }, liste: [], tutorial: 0,
+    binaer: { datum: '', versuche: 0, best: 0 }, quiz: { richtig: 0, gesamt: 0 }, liste: [], tutorial: 0, karten: {}, bench: {},
   };
 }
 /* Zufalls-Set für Drops: exklusive Sets (Event-Shop) fallen nicht */
@@ -66,7 +66,7 @@ function standReparieren(roh) {
     const r = ganz(it.r, 0, RAR.length - 1, 0);
     let id = Number.isInteger(it.id) && it.id > 0 && !ids.has(it.id) ? it.id : 0;
     if (!id) k++;
-    const neu = { id, slot: it.slot, r, lv: ganz(it.lv, 1, RAR[r].max, 1), inv: ganz(it.inv, 0, 1e12, 0),
+    const neu = { id, slot: it.slot, r, lv: ganz(it.lv, 1, RAR[r].max, 1), inv: ganz(it.inv, 0, 1e12, 0), ...(it.neu ? { neu: 1 } : {}),
       set: typeof it.set === 'string' && SETS[it.set] ? it.set : (it.set !== undefined && k++, zufallSet()) };
     if (id) { ids.add(id); maxId = Math.max(maxId, id); }
     s.items.push(neu);
@@ -152,7 +152,11 @@ function standReparieren(roh) {
   s.liste = (Array.isArray(roh.liste) ? roh.liste : []).filter((e) => istObj(e) && typeof e.m === 'string' && /^[a-z0-9]{1,12}$/.test(e.m)).slice(0, 60)
     .map((e) => ({ m: e.m, w: ganz(e.w, 0, 1e9, 0), d: text(e.d, 12), h: typeof e.h === 'string' && HELDEN[e.h] ? e.h : 'bit' }));
   s.tutorial = ganz(roh.tutorial, 0, 99, 0);
-  s.opt.farbenblind = wahr(o.farbenblind, false);
+  s.opt.farbenblind = wahr(o.farbenblind, false); s.opt.kartenSort = wahr(o.kartenSort, true); s.opt.laut = ganz(o.laut, 0, 100, 70);
+  s.karten = marken(roh.karten, (id) => /^[tz]:[a-z]{2,14}$/.test(id));
+  /* Benchmarks: je Level bzw. Härtetest Bestzeit (Sekunden Spielzeit) und erreichte Stufe 0 bis 3 */
+  s.bench = {}; for (const [id, v] of Object.entries(obj(roh.bench))) { if (!/^(L([1-9]|[12]\d|30)|H[123])$/.test(id) || !istObj(v)) { k++; continue; }
+    s.bench[id] = { best: zahl(v.best, 1, 1e6, 0) || 0, stufe: ganz(v.stufe, 0, 3, 0) }; }
   if (roh.bearbeitet) s.bearbeitet = true;
   return { stand: s, korrigiert: k };
 }
@@ -178,7 +182,10 @@ function speichern() { if (window.PRESENTER_AKTIV) return; try { const j = JSON.
 
 /* Meldungen, die das Menü anzeigt (Erfolge, Belohnungen) */
 const MELDUNGEN = [];
-function melde(titel, text) { MELDUNGEN.push({ titel, text }); if (typeof meldungZeigen === 'function') meldungZeigen(); }
+/* feier = { art, ... }: statt eines einfachen Hinweises eine Belohnungs-Szene (feier.js) */
+function melde(titel, text, feier) {
+  if (feier && typeof feierDazu === 'function' && !window.BALANCE_LAEUFT) { feierDazu({ ...feier, titel, text }); if (!S) feierZeigen(); return; }
+  MELDUNGEN.push({ titel, text }); if (typeof meldungZeigen === 'function') meldungZeigen(); }
 
 /* Statistik und Tagesaufgaben zählen gemeinsam */
 function stat(k, n = 1) {
@@ -186,7 +193,7 @@ function stat(k, n = 1) {
   if (KONTO_EP[k] && n > 0) kontoEP(KONTO_EP[k] * n);
   if (SP.tag) for (const a of SP.tag.aufgaben) if (a.id === k && !a.abgeholt) a.fort = Math.min(a.ziel, a.fort + n);
 }
-const statWert = (k) => k === 'sterne' ? Object.values(SP.sterne).reduce((a, b) => a + b, 0) : (SP.stat[k] || 0);
+const statWert = (k) => k === 'sterne' ? Object.values(SP.sterne).reduce((a, b) => a + b, 0) : k === 'gold' ? Object.values(SP.bench || {}).filter((b) => b.stufe >= 3).length : (SP.stat[k] || 0);
 function bitsDazu(n) { n = Math.round(n); SP.bits += n; stat('bits_ein', n); }
 function bitsWeg(n) { if (SP.bits < n) return false; SP.bits -= n; stat('bits_aus', n); return true; }
 
@@ -194,7 +201,9 @@ function bitsWeg(n) { if (SP.bits < n) return false; SP.bits -= n; stat('bits_au
 function neuesItem(r, slot) {
   const slots = Object.keys(SLOTS);
   const it = { id: SP.nid++, slot: slot || slots[Math.random() * slots.length | 0], r, lv: 1, inv: 0, set: zufallSet() };
-  SP.items.push(it); stat('items');
+  it.neu = 1; SP.items.push(it); stat('items');
+  /* im Menü gefeiert; Beute mitten im Level zeigt der Endbildschirm */
+  if (typeof feierDazu === 'function' && (!S || S.ende)) feierDazu({ art: 'item', item: it });
   if (r >= 3) erfolg('legendaer');
   return it;
 }
@@ -222,6 +231,7 @@ function ausrBoni() { const b = {}, add = (k, w) => { b[k] = (b[k] || 0) + w; };
   for (const it of angelegteItems()) for (const n of nebenBoni(it)) add(n.k, n.w);
   for (const [s, st] of Object.entries(setStufen())) { for (const k in SETS[s].b2.boni) add(k, SETS[s].b2.boni[k]); if (st >= 4) for (const k in SETS[s].b4.boni) add(k, SETS[s].b4.boni[k]); }
   if (typeof talentBoni === 'function') talentBoni(SP.held, add);
+  if (typeof benchBoni === 'function') benchBoni(add);
   return b; }
 function bonusText(k, w) { const u = UPGRADES.find((x) => x.id === k);
   return (u ? u.z : k) + ' ' + (u && u.neg ? '-' : '+') + (Math.round(w * 100) / 100).toLocaleString('de-DE') + (u && u.e ? ' ' + u.e : ''); }
@@ -260,13 +270,13 @@ function belohne(bel) {
   if (bel.item != null) { const it = neuesItem(bel.item); t.push(RAR[it.r].n + ': ' + itemName(it)); }
   return t.join(' | ');
 }
-const belohnungText = (bel) => [bel.bits ? bel.bits + ' Bits' : '', bel.item != null ? 'Ausrüstung (' + RAR[bel.item].n + ')' : ''].filter(Boolean).join(' + ');
+const belohnungText = (bel) => [bel.bits ? bel.bits + ' Bits' : '', bel.item != null ? 'Ausrüstung (' + RAR[bel.item].n + ')' : '', bel.boni ? 'dauerhaft ' + Object.entries(bel.boni).map(([k, w]) => bonusText(k, w)).join(', ') : ''].filter(Boolean).join(' + ');
 
 /* Erfolge */
 function erfolg(id) {
   if (SP.erfolge[id]) return;
   const e = ERFOLGE.find((x) => x.id === id); if (!e) return;
-  SP.erfolge[id] = Date.now(); bitsDazu(e.b); kontoEP(25); melde('Erfolg: ' + e.n, e.t + ' | +' + e.b + ' Bits');
+  SP.erfolge[id] = Date.now(); bitsDazu(e.b); kontoEP(25); melde('Erfolg: ' + e.n, e.t + ' | +' + e.b + ' Bits', { art: 'erfolg' });
 }
 /* Meilensteine: nächste offene Stufe */
 function meilStufe(m) { return SP.meil[m.id] || 0; }
@@ -305,7 +315,7 @@ function kontoEP(n, still) {
     const st = SP.konto.st, b = KONTO[st] || {};
     datenAuffuellen();
     const txt = [belohne({ bits: kontoBits(st), item: b.item })].concat(kontoText(b, true), ['Datenvolumen aufgefüllt']).filter(Boolean).join(' | ');
-    melde('Spielerstufe ' + st + (rang(st) !== rang(st - 1) ? ' | ' + rang(st) : ''), txt);
+    melde('Spielerstufe ' + st + (rang(st) !== rang(st - 1) ? ' | ' + rang(st) : ''), txt, { art: 'stufe', stufe: st });
     if (st >= 10) erfolg('befoerdert');
   }
 }

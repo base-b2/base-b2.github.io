@@ -32,6 +32,13 @@ export const TESTS = {
     t.ok(summe(18) > 2 * summe(10), 'Event deutlich später als Stresstest'); t.ok(w.FREI.minispiele < w.FREI.stresstest && w.FREI.stresstest < w.FREI.haertetests && w.FREI.haertetests < w.FREI.event, 'Reihenfolge'); },
   'Wellen, Heldenkosten, EP-Ziel': (w, t) => { t.gleich(w.wellenZahl(1), 12); t.ok(w.wellenZahl(30) <= w.WELLEN.max, 'max'); t.ok(w.heldKosten(10) > w.heldKosten(9), 'heldKosten'); t.ok(w.epZiel(5) > w.epZiel(4), 'epZiel'); },
   'Paket 6 startet in der 2. Welt, in dieser Reihenfolge': (w, t) => { const f = w.FEATURE_AB; t.ok(f.gelaende === 11 && f.gelaende < f.wetter && f.wetter < f.synergie && f.synergie < f.elite, 'FEATURE_AB'); },
+  /* ---------- Benchmarks, Wellen vorziehen, Anzeige ---------- */
+  'Benchmarks: Gold < Silber < Bronze, Härtetests länger': (w, t) => { for (let L = 1; L <= 30; L++) { const z = w.benchZiele(w.levelInfo(L)); t.ok(z.gold < z.silber && z.silber < z.bronze, 'Level ' + L); }
+    t.ok(w.benchZiele(w.levelInfo(null, 0)).gold > w.benchZiele(w.levelInfo(10)).gold, 'Härtetest'); t.gleich(w.benchStufe(1, { gold: 5, silber: 6, bronze: 7 }), 3); t.gleich(w.benchStufe(99, { gold: 5, silber: 6, bronze: 7 }), 0); },
+  'Benchmarks: Gold-Teil hat festen Inhalt': (w, t) => { const a = w.benchGold(w.levelInfo(7)), b = w.benchGold(w.levelInfo(7)); t.gleich(a.slot, b.slot); t.gleich(a.r, 1); t.gleich(w.benchGold(w.levelInfo(20)).r, 2); },
+  'Zeit und kompakte Zahlen': (w, t) => { t.gleich(w.zeitText(125), '2:05'); t.gleich(w.zahlKurz(56000), '56K'); t.ok(/^1[.,]2M$/.test(w.zahlKurz(1200000)), '1,2M'); t.gleich(w.zahlKurz(42), '42'); },
+  'Wellen vorziehen: Grenzen und Bonus': (w, t) => { t.ok(w.FRUEH.maxVoraus >= 1 && w.FRUEH_BONUS.min >= 1 && w.FRUEH_BONUS.max > w.FRUEH_BONUS.min, 'Werte'); },
+  'Gold-Meilenstein mit dauerhaften Boni': (w, t) => { const m = w.MEILEN.find((x) => x.id === 'gold'); t.ok(m && m.s.some(([, b]) => b.boni), 'Reihe fehlt'); },
   /* ---------- Sprachen ---------- */
   'Englisch: Muster, Zahlen und Rückfall auf Deutsch': (w, t) => { if (w.SPRACHE !== 'en') return t.uebersprungen('Spiel läuft auf Deutsch');
     t.gleich(w.uebersetze('Welle 3 geschafft'), 'Wave 3 cleared'); t.gleich(w.zahlEn('1.234 und 1,5'), '1,234 und 1.5'); t.gleich(w.zahlEn('1,000'), '1,000');

@@ -50,7 +50,7 @@ const D = {
     bauen: 'Enough power! Drag a tower from the bar at the bottom onto a free tile.',
     aufstieg: 'Level-up! Tap the level-up button when you want to pick an upgrade. Later is fine too.',
     karten: 'Tower cards raise all towers of one type by one level. From level 5 an evolution can appear.',
-    frueh: 'All bugs of this wave are on their way: you can start the next wave early and get a battery.',
+    frueh: 'You can pull in the next wave at any time. The earlier, the more bonus power you get (at most three waves ahead).',
     akku: 'A battery! Tap the battery button at the bottom when you need 3 power fast.',
     levelboss: 'Finale! The level boss is stronger than all others. Defeat it to clear the level.',
     evo: 'Level 5 reached: from now on a rare evolution card for this tower can appear on level-ups.',
@@ -134,7 +134,7 @@ const D = {
     { t: 'Defeat {z} bosses' }, { t: 'Defeat {z} fliers' }, { t: 'Upgrade towers {z} times' }, { t: 'Survive {z} waves' }],
   MEILEN: [{ n: 'Exterminator', t: 'Defeat bugs' }, { n: 'Progress', t: 'Clear levels' }, { n: 'Boss Hunter', t: 'Defeat bosses' },
     { n: 'Star Collector', t: 'Collect stars' }, { n: 'Master Builder', t: 'Build towers' }, { n: 'Fly Swatter', t: 'Defeat fliers' },
-    { n: 'Duck Whisperer', t: 'Defeat rubber ducks' }, { n: 'Tinkerer', t: 'Upgrade gear' }, { n: 'Dutiful', t: 'Complete daily tasks' }],
+    { n: 'Duck Whisperer', t: 'Defeat rubber ducks' }, { n: 'Tinkerer', t: 'Upgrade gear' }, { n: 'Dutiful', t: 'Complete daily tasks' }, { n: 'Benchmark Collector', t: 'Gold benchmarks' }],
   ERFOLGE: [
     { n: 'Hello World', t: 'Clear the first level.' }, { n: 'Compiled Without Errors', t: 'Clear a level without damage to the firewall.' },
     { n: 'Penny Pincher', t: 'Clear a level with at most three towers.' }, { n: 'Manual Mode', t: 'Clear a level without the special ability.' },
@@ -147,7 +147,7 @@ const D = {
     { n: 'Well Equipped', t: 'Fill all four gear slots.' }, { n: 'Upcycled', t: 'Upcycle gear for the first time. Three old ones make a new one.' },
     { n: 'Full Set', t: 'Equip four parts of the same set.' }, { n: 'Legendary', t: 'Find a legendary gear part.' },
     { n: 'Full House', t: 'Unlock all heroes.' }, { t: 'Reach wave 11 in a Trial.' }, { n: 'Trial Passed', t: 'Clear a Trial.' },
-    { n: 'Promoted', t: 'Reach player level 10.' }, { n: 'Completed', t: 'Clear level 30.' }, { n: 'Paparazzi', t: 'Collect ten snapshots.' }],
+    { n: 'Promoted', t: 'Reach player level 10.' }, { n: 'Completed', t: 'Clear level 30.' }, { n: 'Paparazzi', t: 'Collect ten snapshots.' }, { n: 'Overclocked', t: 'Get your first gold benchmark.' }, { n: 'Overclocker', t: 'Clear all ten levels of a chapter with a gold benchmark.' }],
   STATS: [[0, 'Bugs defeated'], [0, 'Bosses defeated'], [0, 'Fliers defeated'], [0, 'Rubber ducks defeated'], [0, 'Levels cleared'], [0, 'Levels lost'],
     [0, 'Waves survived'], [0, 'Trials cleared'], [0, 'Towers built'], [0, 'Towers upgraded'], [0, 'Towers sold'], [0, 'Power charged'], [0, 'Evolutions'],
     [0, 'Waves started early'], [0, 'Hero damage'], [0, 'Tower damage'], [0, 'Critical hits'], [0, 'Abilities used'], [0, 'Bits earned'], [0, 'Bits spent'],
@@ -361,7 +361,7 @@ Object.assign(EN, {
   'Stresstest': 'Stress Test', 'Herausforderung ({s})': 'Challenge ({s})', 'Härtetest {n}': 'Trial {n}', 'Tagesbelohnung': 'Daily reward', 'Garantiert': 'Guaranteed', 'Gefunden': 'Found',
   '{n} geschafft': '{n} cleared', '{n} | Trostpreis': '{n} | consolation prize', '{n} | abgebrochen': '{n} | aborted', 'Herausforderung': 'Challenge',
   '{n} BEENDET': '{n} ENDED', '{n} GESCHAFFT': '{n} CLEARED', '{n} VERLOREN': '{n} LOST', 'Stresstest beendet.': 'Stress test over.', 'Fehlerfrei kompiliert.': 'Compiled without errors.',
-  'Geschafft.': 'Done.', 'Bluescreen.': 'Bluescreen.', 'Wellen': 'waves', 'Weiter | Level {n}': 'Continue | level {n}', 'Weiter | Härtetest {n}': 'Continue | Trial {n}', 'Nochmal versuchen': 'Try again',
+  'Geschafft.': 'Done.', 'Bluescreen.': 'Bluescreen.', 'Wellen': 'waves', 'Weiter | Level {n}': 'Continue | Level {n}', 'Weiter | Härtetest {n}': 'Continue | Trial {n}', 'Nochmal versuchen': 'Try again',
   '{t}, Stufe {n}, {s} Strom. Auf ein Feld ziehen oder antippen.': '{t}, level {n}, {s} power. Drag onto a tile or tap.', '{t}, ab Spielerstufe {n}': '{t}, from player level {n}',
   '{t} | ab Spielerstufe {n}': '{t} | from player level {n}', 'heute aus': 'off today', 'St. {n}': 'Lv. {n}', 'ab St. {n}': 'from Lv. {n}',
   '✗ Zu wenig Strom | noch ca. {n} s.': '✗ Not enough power | approx. {n} s to go.', '✗ Zu wenig Strom | lädt während der nächsten Welle.': '✗ Not enough power | charges during the next wave.',
@@ -480,5 +480,29 @@ Object.assign(EN, {
   'Wird geladen ...': 'Loading ...', 'HELD': 'HERO', 'BODEN': 'GROUND', 'LUFT': 'AIR', 'UNTERGRUND': 'UNDERGROUND', 'SPEZIAL': 'SPECIAL', 'EASTER EGG': 'EASTER EGG', 'Ladung': 'Charge',
   'Freigeschaltet': 'Unlocked', 'Kosten': 'Cost', 'Reichweite': 'Range', 'Tempo': 'Speed', 'Wachstum': 'Growth', 'Ab Level': 'From level', '{n} je Biss': '{n} per bite', 'Statistik': 'Statistics',
   'Alle Türme': 'All towers', 'Evolution': 'Evolution',
+});
+/* Update Dez. 2026 (v0.31): Feiern, Kampf-Overlay, Wellen vorziehen, Benchmarks */
+Object.assign(EN, {
+  '{a} von {b} | Antippen für weiter': '{a} of {b} | tap to continue', 'Alles eingesammelt': 'All collected', 'Alles überspringen': 'Skip all', 'Antippen zum Schließen': 'Tap to close',
+  'ERFOLG': 'ACHIEVEMENT', 'ERHALTEN': 'RECEIVED', 'ERHALTEN | {n}': 'RECEIVED | {n}', 'HÄRTETEST GESCHAFFT': 'TRIAL CLEARED', 'KAPITEL GESCHAFFT': 'CHAPTER CLEARED',
+  'NEUE BESTZEIT': 'NEW BEST TIME', 'NEUER HELD': 'NEW HERO', 'SAISON-PASS': 'SEASON PASS', 'Stufe {n} erreicht': 'Tier {n} reached', 'Die Belohnungen liegen im Saison-Pass bereit.': 'Your rewards are waiting in the Season Pass.',
+  'Weiter geht es in {k}.': 'Next stop: {k}.', 'Alle 30 Level geschafft.': 'All 30 levels cleared.', 'Härtetest {n}': 'Trial {n}',
+  'Debugging und Binär: kurze Runden für Bits und Datenvolumen.': 'Debugging and Binary: short rounds for Bits and data volume.', 'Wellen ohne Ende, jede stärker als die letzte.': 'Endless waves, each one stronger than the last.',
+  'Schwere Prüfungen mit eigenen Belohnungen, je nach geschafftem Kapitel.': 'Tough trials with their own rewards, one per cleared chapter.', 'Jede Woche ein Hackathon mit eigenem Shop.': 'A hackathon every week, with its own shop.',
+  /* Kampf-Overlay */
+  'Türme und Zauber: aufs Feld ziehen oder antippen': 'Towers and spells: drag onto the field or tap', 'ZAUBER': 'SPELL', 'Bereit in {n} s.': 'Ready in {n} s.', 'Strom': 'Power',
+  'LEVEL-BOSS': 'LEVEL BOSS', 'BOSS': 'BOSS', 'LEVEL-UP': 'LEVEL-UP', 'Häufige Karten nach links': 'Move frequent cards to the left', 'Auto-Start (A)': 'Auto start (A)',
+  'Aufstieg: Verbesserung wählen (L)': 'Level-up: choose an upgrade (L)',
+  'Belegt Speicher. Gibt nichts zurück.': 'Takes memory. Gives nothing back.', 'Kommt immer wieder. Und wieder.': 'Keeps coming back. And back.',
+  'Bitte nicht neu starten. Zu spät.': 'Please do not restart. Too late.', 'Der Kern des Problems. Wörtlich.': 'The core of the problem. Literally.', 'Wird ungemütlich.': 'This will get uncomfortable.',
+  'Welle {w}': 'Wave {w}', 'Finale läuft': 'Finale running', 'max. {n} im Voraus': 'max. {n} ahead', 'Boss: erst aufräumen': 'Boss: clear up first', '+{n} Strom': '+{n} power',
+  /* Benchmarks */
+  'BENCHMARK': 'BENCHMARK', 'Bronze': 'Bronze', 'Silber': 'Silver', 'Gold': 'Gold', 'Benchmark-Zielzeiten': 'Benchmark target times', 'Bestzeit {t}': 'Best time {t}', 'Noch keine Bestzeit': 'No best time yet',
+  'Vorher: {t}': 'Before: {t}', 'BENCHMARK-BONI': 'BENCHMARK BONUSES', 'Noch keine. Gold-Benchmarks sammeln und in den Meilensteinen abholen.': 'None yet. Collect gold benchmarks and claim them in the milestones.',
+  'Nächster Bonus bei {n} Gold-Benchmarks: {b}.': 'Next bonus at {n} gold benchmarks: {b}.', 'ZEIT': 'TIME', 'Kein Benchmark': 'No benchmark', 'Neue Bestzeit!': 'New best time!', 'Erste Bestzeit': 'First best time',
+  'Bestzeit {t} | {s} unter {z}': 'Best time {t} | {s} under {z}', 'Neue Bestzeit! | {s} unter {z}': 'New best time! | {s} under {z}', 'Erste Bestzeit | {s} unter {z}': 'First best time | {s} under {z}',
+  'Schaden': 'damage', '{n} Schaden': '{n} damage', 'MVP': 'MVP', 'BESTZEITEN': 'BEST TIMES', 'Benchmarks Gold': 'Gold benchmarks', 'Benchmarks Silber': 'Silver benchmarks', 'Benchmarks Bronze': 'Bronze benchmarks',
+  'dauerhaft {x}': 'permanent {x}', 'Zu teuer': 'Too expensive', 'Strom in {n} s': 'Power in {n} s', 'Strom lädt in der Welle': 'Power charges during the wave',
+  'Gold {g} | Silber {s} | Bronze {b}': 'Gold {g} | Silver {s} | Bronze {b}', 'HÄRTETESTS': 'TRIALS', 'Benchmarks': 'Benchmarks', 'Lautstärke': 'Volume', '{z}: dauerhaft {x}': '{z}: permanent {x}',
 });
 if (SPRACHE === 'en') spracheStart();

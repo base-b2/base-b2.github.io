@@ -51,7 +51,8 @@ function kaufen(produkt, btn) {
     if (p.inhalt) e = inhaltGeben(p.inhalt);
     if (p.pass) { passPruefen(); SP.pass.premium = true; }
     SP.store.kaeufe[p.id] = (SP.store.kaeufe[p.id] || 0) + 1; storeDauerAnwenden();
-    ton('drop'); speichern(); flieg(r, e.bits, e.items); menueZeigen(); toast(L('Erhalten: {n}', { n: L(p.n) })); }); }
+    feierDazu({ art: 'kauf', titel: L(p.n), text: p.inhalt ? inhaltText(p.inhalt) : L(p.t) }); FEIER.unshift(FEIER.pop()); /* Kauf vor den Teilen zeigen */
+    speichern(); flieg(r, e.bits, 0); menueZeigen(); }); }
 /* Einziger Einstieg für Werbung. Ohne Werbedienst: kurzer Platzhalter statt Video. */
 function werbungAnsehen(angebot, btn) {
   storeTag(); const w = WERBUNG.find((x) => x.id === angebot); if (!w) return;
@@ -107,7 +108,8 @@ Object.assign(AKTION, {
 const PASS = { stufen: 30, ep: 300 };
 const saisonJetzt = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 function passPruefen() { const s = saisonJetzt(); if (SP.pass.saison !== s) SP.pass = { saison: s, ep: 0, frei: 0, prem: 0, premium: false }; }
-function passEP(n) { if (!n || window.PRESENTER_AKTIV) return; passPruefen(); SP.pass.ep = Math.min(PASS.stufen * PASS.ep, SP.pass.ep + n); }
+function passEP(n) { if (!n || window.PRESENTER_AKTIV) return; passPruefen(); const vor = passStufe(); SP.pass.ep = Math.min(PASS.stufen * PASS.ep, SP.pass.ep + n);
+  const nach = passStufe(); if (nach > vor && typeof feierDazu === 'function') feierDazu({ art: 'pass', stufe: nach }); }
 const passStufe = () => Math.min(PASS.stufen, Math.floor(SP.pass.ep / PASS.ep));
 /* Belohnung der Stufe i (1 bis 30) */
 function passBel(i, prem) {

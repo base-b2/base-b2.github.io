@@ -9,19 +9,14 @@ const FREI_NAME = { minispiele: 'Minispiele', stresstest: 'Stresstest', haertete
 const FREI_ZIEL = { minispiele: ['aufgaben', 'debugging'], stresstest: ['aufgaben', 'stresstest'], haertetests: ['spielen', null], event: ['aufgaben', 'event'] };
 const istFrei = (id) => !!window.PRESENTER_AKTIV || SP.konto.st >= FREI[id];
 const abStufe = (id) => L('ab Spielerstufe {n}', { n: FREI[id] });
-/* Hinweis „Neu freigeschaltet“ einmal je Freischaltung, mit Knopf „Ansehen“ */
+/* Hinweis „Neu freigeschaltet“ einmal je Freischaltung, als kleine Feier mit Knopf „Ansehen“ (springt gezielt in die Rubrik) */
+const FREI_TEXT = { minispiele: 'Debugging und Binär: kurze Runden für Bits und Datenvolumen.', stresstest: 'Wellen ohne Ende, jede stärker als die letzte.', haertetests: 'Schwere Prüfungen mit eigenen Belohnungen, je nach geschafftem Kapitel.', event: 'Jede Woche ein Hackathon mit eigenem Shop.' };
 function neuPruefen() {
-  if (window.PRESENTER_AKTIV || document.getElementById('neu-hinweis')) return;
-  const id = Object.keys(FREI).find((k) => SP.konto.st >= FREI[k] && !SP.neuGesehen[k]); if (!id) return;
-  SP.neuGesehen[id] = 1; speichern();
-  const d = document.createElement('div'); d.id = 'neu-hinweis'; d.className = 'neu-hinweis'; d.setAttribute('role', 'status');
-  d.innerHTML = `<span class="neu-stern" aria-hidden="true">${STERN}</span><div><small>${L('NEU FREIGESCHALTET')}</small><b>${L(FREI_NAME[id])}</b></div>
-    <button class="knopf-klein" data-n="an">${L('Ansehen')}</button><button class="ikon" data-n="zu" aria-label="${L('Schließen')}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
-  document.body.appendChild(d);
-  const weg = () => { d.classList.add('weg'); setTimeout(() => d.remove(), 250); };
-  d.querySelector('[data-n="zu"]').onclick = weg;
-  d.querySelector('[data-n="an"]').onclick = () => { weg(); const [t, u] = FREI_ZIEL[id]; tab = t; if (u) unter.aufgaben = u; menueZeigen(); $('inhalt').scrollTop = t === 'spielen' ? 9999 : 0; };
-  setTimeout(() => { if (d.isConnected) weg(); }, 9000); }
+  if (window.PRESENTER_AKTIV) return;
+  const ids = Object.keys(FREI).filter((k) => SP.konto.st >= FREI[k] && !SP.neuGesehen[k]); if (!ids.length) return;
+  for (const id of ids) { SP.neuGesehen[id] = 1;
+    feierDazu({ art: 'inhalt', titel: L(FREI_NAME[id]), text: L(FREI_TEXT[id]), aktion: { text: L('Ansehen'), fn: () => { const [t, u] = FREI_ZIEL[id]; tab = t; unter.aufgaben = u || ''; menueZeigen(); $('inhalt').scrollTop = t === 'spielen' ? 9999 : 0; } } }); }
+  speichern(); }
 
 /* ---------- Täglicher Login-Kalender: jeden neuen Tag die nächste Belohnung, Tag 7 ist besonders ---------- */
 const LOGIN = [{ bits: 50 }, { daten: 5 }, { bits: 100 }, { item: 1 }, { bits: 150 }, { daten: 10 }, { item: 2, gross: true }];
@@ -41,7 +36,7 @@ function loginAbholen(btn) {
   if (b.daten) { datenAktualisieren(); SP.daten.n += b.daten; toast(L('Datenvolumen +{n}', { n: b.daten })); }
   if (b.item != null) { const it = neuesItem(b.item); items = 1; text = RAR[it.r].n + ': ' + itemName(it); }
   SP.login = { datum: heute(), tag: (SP.login.tag + 1) % 7 }; passEP(20); speichern();
-  ton(items ? 'drop' : 'muenze'); flieg(r, b.bits || 0, items); menueZeigen(); if (text) melde(L('Tägliche Belohnung'), text); }
+  ton(items ? 'drop' : 'muenze'); flieg(r, b.bits || 0, items); menueZeigen(); }
 
 /* ---------- Aufgaben-Übersicht: Kacheln mit Status und rotem Punkt ---------- */
 const HUB_ICO = {
@@ -74,6 +69,11 @@ function hubKacheln() {
     { id: 'binaer', n: 'Minispiel Binär', frei: 'minispiele', s: L('{a} von {b} Versuchen frei', { a: restBin, b: BINAER.versuche }), p: restBin === BINAER.versuche },
     { id: 'stresstest', n: 'Stresstest', frei: 'stresstest', s: L('Rekord: Welle {w}', { w: SP.endlos.best }), p: SP.endlos.tag !== heute() },
   ]; }
+/* Abhol-Sprünge: immer gezielt in die erste Rubrik mit abholbarer Belohnung (nie in die zuletzt offene Unteransicht) */
+const ABHOL_RUBRIKEN = ['login', 'taeglich', 'woche', 'meilen', 'pass'];
+const abholRubriken = () => hubKacheln().filter((k) => ABHOL_RUBRIKEN.includes(k.id) && k.p);
+const abholAnzahl = () => offeneBelohnungen() + (loginBereit() ? 1 : 0) + (passPunkt() ? 1 : 0);
+function zuAbholen() { tab = 'aufgaben'; const r = abholRubriken()[0]; unter.aufgaben = r ? r.id : ''; menueZeigen(); $('inhalt').scrollTop = 0; }
 const hubPunkte = () => hubKacheln().some((k) => k.p && (!k.frei || istFrei(k.frei)));
 function tabAufgaben() {
   const k = hubKacheln(), u = k.find((x) => x.id === unter.aufgaben);
