@@ -21,7 +21,27 @@ export const TESTS = {
   'Login-Kalender: 7 Tage, Tag 7 episch': (w, t) => { t.gleich(w.LOGIN.length, 7); t.gleich(w.LOGIN[6].item, 2); },
   'Saison-Pass: jede Stufe hat eine Belohnung, Stufe 30 premium legendär': (w, t) => { for (let i = 1; i <= w.PASS.stufen; i++) for (const p of [false, true]) { const b = w.passBel(i, p); t.ok(b.bits || b.daten || b.item != null, 'Stufe ' + i); }
     t.gleich(w.passBel(30, true).item, 3); },
-  'Store: nur feste Inhalte, Preise als Text, Echtgeld aus': (w, t) => { t.gleich(w.ECHTGELD_AKTIV, false); for (const p of w.PAKETE) { t.ok(/€$/.test(p.preis), p.id + ' Preis'); t.ok(p.inhalt || p.dauer || p.pass, p.id + ' Inhalt'); } },
+  'Store: nur feste Inhalte, Preise als Text, Echtgeld aus': (w, t) => { t.gleich(w.ECHTGELD_AKTIV, false); for (const p of w.PAKETE) { t.ok(/€$/.test(p.preis) || typeof p.bitsPreis === 'function', p.id + ' Preis'); t.ok(p.inhalt || p.dauer || p.pass, p.id + ' Inhalt'); } },
+  'Store: Ausrüstung des Tages fest, ohne Event-Sets, gleich für den ganzen Tag': (w, t) => { const a = w.tagesWare(), b = w.tagesWare(); t.gleich(JSON.stringify(a), JSON.stringify(b));
+    t.gleich(a.length, 4); for (const x of a) { t.ok(!w.SETS[x.set].exklusiv, 'Event-Set ' + x.set); t.ok(w.SLOTS[x.slot], x.slot); t.ok(x.bits > 0 || /€$/.test(x.preis), x.id + ' Preis'); }
+    for (const p of w.PAKETE) { const i = w.paketInhalt(p); for (const x of (i && i.teile) || []) t.ok(!w.SETS[x.set].exklusiv, p.id + ' Event-Set'); } },
+  'Stufen: alte Teile werden übernommen (Mythisch -> Legendär 2, Quanten bleibt)': (w, t) => { const s = w.standReparieren({ items: [{ id: 1, slot: 'maus', r: 4, lv: 45, set: 'gaming' }, { id: 2, slot: 'maus', r: 5, lv: 55, set: 'retro' }, { id: 3, slot: 'maus', r: 2, u: 1, lv: 3, set: 'retro' }] });
+    const l = (s.stand || s).items; t.gleich(l[0].r + '/' + l[0].u, '3/2'); t.gleich(l[1].r + '/' + l[1].u, '4/0'); t.gleich(l[2].r + '/' + l[2].u, '2/1'); t.gleich(l[0].lv, 45);
+    let m = 0; for (const r of [0, 1, 2, 3]) for (const u of [0, 1, 2].slice(0, w.RAR[r].unter + 1)) { const x = w.rarM({ r, u }); t.ok(x > m, 'Wert steigt ' + r + '/' + u); m = x; } t.ok(w.rarM({ r: 4, u: 0 }) > m, 'Quanten am stärksten'); },
+  'Upcycling: Regeln für Platz, Set und Anzahl': (w, t) => { const ev = w.eval; ev('window.__echtSP = SP; SP = leererStand(); window.BALANCE_LAEUFT = true'); try {
+      const n = (r, slot, set, u = 0) => { const it = w.neuesItem(r, slot, set); it.u = u; return it; };
+      n(0, 'maus', 'buero'); n(0, 'tastatur', 'buero'); t.gleich(w.fusionsGruppen().length, 0, 'Gewöhnlich: Platz verschieden');
+      n(0, 'maus', 'gaming'); t.gleich(w.fusionsGruppen().length, 1, 'Gewöhnlich: 2 Teile, Set egal');
+      n(1, 'kopfhoerer', 'buero'); n(1, 'kopfhoerer', 'gaming', 1); n(1, 'kopfhoerer', 'retro'); const g = w.fusionsGruppen().find((x) => x[0].slot === 'kopfhoerer'); t.ok(g, 'Selten: Set egal');
+      const h = g.find((i) => i.u === 1), e = w.fusioniere(g); t.gleich(e.neu, h, 'Hauptteil = stärkstes'); t.gleich(w.rarName(h), 'Selten 2');
+      n(1, 'netzteil', 'buero', 2); n(1, 'netzteil', 'buero', 2); n(1, 'netzteil', 'server', 2); t.ok(!w.fusionsGruppen().some((x) => x[0].slot === 'netzteil'), 'Stufenwechsel braucht gleiches Set');
+      const ev = n(1, 'netzteil', 'hackathon', 2); t.gleich(w.fusWarnung([ev, ...w.SP.items.filter((i) => i.slot === 'netzteil' && i.set === 'buero')], w.SP.items.find((i) => i.set === 'buero' && i.slot === 'netzteil')).length, 1, 'Warnung bei Event-Teil');
+    } finally { ev('SP = window.__echtSP; window.BALANCE_LAEUFT = false'); } },
+  'Helden: Rolle, Preise 0 bis 4.000, Fotos und Wiki für alle': (w, t) => { for (const [k, h] of Object.entries(w.HELDEN)) { t.ok(w.HELD_ROLLEN[h.rolle], k + ' Rolle'); t.ok(h.preis >= 0 && h.preis <= 4000, k + ' Preis');
+      t.ok(w.FOTOS_HELD[k] && w.FOTOS_HELD[k].length === 2, k + ' Fotos'); t.ok(w.WIKI.some((e) => e.id === k || (e.frei && e.frei.held === k)), k + ' Wiki'); t.ok(w.SVG_TEILE['held_' + k], k + ' Grafik');
+      if (h.neu34) t.ok(w.ERFOLGE.some((e) => e.id === 'held_' + k), k + ' Erfolg'); } },
+  'Feiern: jede Belohnung sagt, wo sie liegt': (w, t) => { for (const e of [{ art: 'item', item: { id: 1 } }, { art: 'erfolg' }, { art: 'foto', id: 'bug_1' }, { art: 'pass', stufe: 2 }, { art: 'benchmark', stufe: 'silber' }, { art: 'kiste', items: 1 }, { art: 'frei', held: 'pixel' }, { art: 'inhalt', wo: 'buecher' }])
+    { const o = w.feierOrt(e); t.ok(o && o.t, e.art); } },
   'Wiki: jeder Begriff hat DE und EN, Links nur auf Wikipedia': (w, t) => { const ids = new Set();
     for (const e of w.WIKI) { t.ok(!ids.has(e.id), 'doppelt ' + e.id); ids.add(e.id); t.ok(e.de.n && e.de.t && e.en.n && e.en.t, e.id);
       for (const l of Object.values(e.wp || {})) t.ok(!l || /^https:\/\/(de|en)\.wikipedia\.org\/wiki\//.test(l), e.id + ' Link'); } },

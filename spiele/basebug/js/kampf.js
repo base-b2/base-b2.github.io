@@ -6,10 +6,10 @@ const buchFuer = (turm) => S && S.buch && Object.keys(S.buch).find((b) => BUECHE
 const hatBuch = (id) => !!(S && S.buch && id in S.buch);
 const bv = (id, k) => BUECHER[id].v[k][S.buch[id]];
 /* Werte eines Turms. t.lv/t.evo dürfen fehlen (dann gelten Stufe und Evolution der Turmart im Level). */
-function turmWerte(t) { const a = TUERME[t.a], l = t.lv || tlv(t.a), evo = t.evo != null ? t.evo : istEvo(t.a), s = S.held.sudo > 0 ? 2 : 1;
+function turmWerte(t) { const a = TUERME[t.a], l = t.lv || tlv(t.a), evo = t.evo != null ? t.evo : istEvo(t.a), s = S.held.sudo > 0 ? 2 : 1, upd = S.held.update > 0 ? 1.4 : 1;
   let rw = a.rw ? a.rw + B('rw') + stufenSumme(t.a, 'rw', l) : 0; if (t.a === 'flak') rw += B('t_flak_extra');
   let atk = a.atk * S.turmBonus * (1 + B('tatk') / 100) * (1 + B('t_' + t.a + '_atk') / 100) * stufenFaktor(t.a, 'atk', l) * s;
-  let rate = a.rate * (1 + B('trate') / 100) * stufenFaktor(t.a, 'rate', l) * s * (S.overclock > 0 ? 1.5 : 1);
+  let rate = a.rate * (1 + B('trate') / 100) * stufenFaktor(t.a, 'rate', l) * s * upd * (S.overclock > 0 ? 1.5 : 1);
   /* Turm-Kombinationen mit festem Angriffsbonus */
   if (t.a === 'laser' && kombi('starkstrom')) atk *= 1.2;
   if ((t.a === 'kanone' || t.a === 'laser') && kombi('brennpunkt')) atk *= 1.15;
@@ -59,7 +59,9 @@ function schritt(dt) {
   if (S.strom >= 3 && !S.tuerme.size && !SP.tipps.bauen) tutorial('bauen');
   stromZeigen();
   if (S.laeuft && h.cd > 0) h.cd -= dt;
-  for (const k of ['schild', 'turbo', 'sudo', 'frost', 'schuss']) if (h[k] > 0) h[k] -= dt;
+  for (const k of ['schild', 'turbo', 'sudo', 'frost', 'schuss', 'fork', 'update']) if (h[k] > 0) h[k] -= dt;
+  /* Patch heilt die Firewall nebenbei */
+  const HDp = HELDEN[h.id]; if (HDp.regen && S.laeuft && S.hp > 0) S.hp = Math.min(S.hpMax, S.hp + HDp.regen * dt);
   if (S.frierT > 0) S.frierT -= dt; if (S.wackel > 0) S.wackel -= dt;
   taktikSchritt(dt);
   if (B('regen') && S.laeuft) S.hp = Math.min(S.hpMax, S.hp + B('regen') * dt);
@@ -82,8 +84,8 @@ function schritt(dt) {
       for (const t of S.tuerme.values()) { const p = PADS[t.p], d = Math.hypot(p.x + 0.5 - b.x, p.y + 0.5 - b.y); if (d < bd) { bd = d; best = t; } }
       if (best) { b.ft3 = 0; best.stoer = 2; S.effekte.push({ x: PADS[best.p].x + 0.5, y: PADS[best.p].y + 0.2, t: 0.8, art: 'text', text: 'Glitch!' }); } } }
     if (h.frost > 0 || b.stop > 0 || S.eingefroren) continue;
-    const v = b.v * (b.lahm > 0 ? lahmF : 1) * tempoGelaende(b);
-    if (b.id === 'ente') { b.x += b.dir * 0.9 * dt; if (b.x < 0.4 || b.x > 8.6) b.dir *= -1; b.y += 0.35 * dt;
+    const v = b.v * (b.lahm > 0 ? lahmF : 1) * tempoGelaende(b) * FELD_TEMPO;
+    if (b.id === 'ente') { b.x += b.dir * 0.9 * dt; if (b.x < 0.4 || b.x > 8.6) b.dir *= -1; b.y += 0.35 * FELD_TEMPO * dt;
       if (b.y > WAND - 1.2) { b.weg = true; S.effekte.push({ x: b.x, y: b.y, t: 0.9, art: 'text', text: 'Quak!' }); ton('quak'); } continue; }
     if (b.art === 'tunnel') b.unten = (b.t % 3.2) > 2.1 && b.y < WAND - 1;
     if (b.y < WAND - b.gr) {
@@ -97,14 +99,19 @@ function schritt(dt) {
   }
   /* Held */
   h.feuer -= dt;
-  if (h.feuer <= 0) { const z = ziel(HELD_X, HELD_Y, 99, ['boden', 'luft']);
-    if (z) { const HD = HELDEN[h.id]; h.feuer = 1 / (h.rate * (1 + B('hrate') / 100) * (h.turbo > 0 ? 4 : 1)); h.schuss = 0.12;
-      const schuesse = 1 + B('multi'), ziele = [z]; const aus = new Set([z]);
-      for (let i = 1; i < schuesse; i++) { const z2 = ziel(HELD_X, HELD_Y, 99, ['boden', 'luft'], aus); if (z2) { ziele.push(z2); aus.add(z2); } else ziele.push(z); }
+  if (h.feuer <= 0) { const HD = HELDEN[h.id];
+    /* Router nimmt zuerst Flieger ins Visier */
+    const z = (HD.luftx && ziel(HELD_X, HELD_Y, 99, ['luft'])) || ziel(HELD_X, HELD_Y, 99, ['boden', 'luft']);
+    if (z) { h.feuer = 1 / (h.rate * (1 + B('hrate') / 100) * (h.turbo > 0 ? 4 : 1)); h.schuss = 0.12;
+      /* Thread: mehrere Ziele je Schuss, mit Fork doppelt so viele */
+      const extra = HD.ziele ? HD.ziele * (h.fork > 0 ? 2 : 1) - 1 : 0;
+      const schuesse = 1 + B('multi') + extra, ziele = [z]; const aus = new Set([z]);
+      for (let i = 1; i < schuesse; i++) { const z2 = ziel(HELD_X, HELD_Y, 99, ['boden', 'luft'], aus); if (z2) { ziele.push(z2); aus.add(z2); } else if (i <= B('multi')) ziele.push(z); }
       for (const zz of ziele) {
         let atk = h.atk * (1 + B('hatk') / 100); const krit = Math.random() < h.krit + B('krit') / 100; if (krit) { atk *= 2 + B('kritx') / 100; stat('krit'); }
+        if (HD.luftx && gruppe(zz) === 'luft') atk *= HD.luftx;
         if (HD.art === 'kette') kette({ x: HELD_X, y: HELD_Y - 0.4 }, zz, atk, HD.kette, ['boden', 'luft'], 'held');
-        else S.schuesse.push({ x: HELD_X, y: HELD_Y - 0.4, z: zz, atk, fl: HD.fl, frost: HD.art === 'frost', v: 11, held: true, krit, spur: [] }); } } }
+        else S.schuesse.push({ x: HELD_X, y: HELD_Y - 0.4, z: zz, atk, fl: HD.fl, frost: HD.art === 'frost', gift: HD.gift || 0, v: 11, held: true, krit, spur: [] }); } } }
   /* Türme */
   for (const t of S.tuerme.values()) {
     const a = TUERME[t.a]; t.rueck = Math.max(0, (t.rueck || 0) - dt);
@@ -215,6 +222,14 @@ function faehigkeit() { const h = S.held; if (h.cd > 0 || !S.laeuft) return; h.c
   if (h.id === 'pixel') h.turbo = 5;
   if (h.id === 'cache') h.frost = 3;
   if (h.id === 'root') h.sudo = 6;
+  const hatk = h.atk * (1 + B('hatk') / 100);
+  if (h.id === 'proxy') { h.schild = 5; S.hp = Math.min(S.hpMax, S.hp + S.hpMax * 0.15); S.effekte.push({ t: 1.2, art: 'ansage', text: L('Umleitung!'), hell: true }); }
+  if (h.id === 'thread') h.fork = 8;
+  if (h.id === 'patch') { S.hp = Math.min(S.hpMax, S.hp + S.hpMax * 0.25); h.update = 6; S.heilT = 0.9; }
+  if (h.id === 'router') { for (const b of S.bugs) { if (b.unten || b.hp <= 0) continue; schaden(b, hatk * (b.art === 'luft' ? 8 : 2), 'held');
+      S.effekte.push({ x: HELD_X, y: HELD_Y - 0.4, x2: b.x, y2: b.y, t: 0.25, art: 'blitz' }); } }
+  if (h.id === 'daemon') { const vorn = S.bugs.filter((b) => !b.unten && b.art !== 'luft' && b.hp > 0).sort((a, b) => b.y - a.y).slice(0, 4);
+    for (const b of vorn) { const y = Math.min(WAND - 0.8, b.y + 0.8); S.feuer.push({ x: b.x, y, t: 8, atk: hatk * 3, r: 0.6, q: 'held', falle: true }); S.effekte.push({ x: b.x, y, t: 0.5, art: 'boom', r: 0.6 }); } }
   if (h.id === 'byte') { let best = null, bn = -1; for (const b of S.bugs) { if (b.unten) continue; let n = 0; for (const c of S.bugs) if (Math.hypot(b.x - c.x, b.y - c.y) < 1.8) n++; if (n > bn) { bn = n; best = b; } }
     if (best) { const x = best.x, y = best.y; for (const b of S.bugs) if (!b.unten && Math.hypot(b.x - x, b.y - y) < 1.8) schaden(b, h.atk * (1 + B('hatk') / 100) * 10, 'held');
       S.effekte.push({ x, y, t: 0.6, art: 'boom', r: 1.8 }); partikel(x, y, 20, F.akzent, 4); S.wackel = 0.3; } }

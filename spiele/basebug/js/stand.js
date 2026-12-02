@@ -17,7 +17,7 @@ function leererStand() {
     woche: null, skins: {}, skin: '',
     /* seit dem großen Update (Dez. 2026) */
     wiki: {}, neuGesehen: {}, login: { datum: '', tag: 0 }, pass: { saison: '', ep: 0, frei: 0, prem: 0, premium: false },
-    store: { kaeufe: {}, datum: '', gratis: {}, werbung: {} }, album: {}, fotos: {}, seiten: {}, talente: {},
+    store: { kaeufe: {}, datum: '', gratis: {}, werbung: {}, ware: {} }, album: {}, fotos: {}, seiten: {}, talente: {}, probe: {},
     binaer: { datum: '', versuche: 0, best: 0 }, quiz: { richtig: 0, gesamt: 0 }, liste: [], tutorial: 0, karten: {}, bench: {},
   };
 }
@@ -63,10 +63,13 @@ function standReparieren(roh) {
   if (roh.items !== undefined && !Array.isArray(roh.items)) k++;
   for (const it of Array.isArray(roh.items) ? roh.items : []) {
     if (!istObj(it) || !SLOTS[it.slot]) { k++; continue; }
-    const r = ganz(it.r, 0, RAR.length - 1, 0);
+    /* alte Stände (bis v0.33, ohne u): Mythisch (4) wird Legendär 2, Quanten (5) wird Quanten (4) */
+    let r, u;
+    if (it.u === undefined && Number.isInteger(it.r) && it.r >= 4) { r = it.r === 4 ? 3 : 4; u = it.r === 4 ? 2 : 0; }
+    else { r = ganz(it.r, 0, RAR_MAX, 0); u = ganz(it.u, 0, RAR[r].unter, 0); }
     let id = Number.isInteger(it.id) && it.id > 0 && !ids.has(it.id) ? it.id : 0;
     if (!id) k++;
-    const neu = { id, slot: it.slot, r, lv: ganz(it.lv, 1, RAR[r].max, 1), inv: ganz(it.inv, 0, 1e12, 0), ...(it.neu ? { neu: 1 } : {}),
+    const neu = { id, slot: it.slot, r, u, lv: ganz(it.lv, 1, RAR[r].max + 5 * u, 1), inv: ganz(it.inv, 0, 1e12, 0), ...(it.neu ? { neu: 1 } : {}),
       set: typeof it.set === 'string' && SETS[it.set] ? it.set : (it.set !== undefined && k++, zufallSet()) };
     if (id) { ids.add(id); maxId = Math.max(maxId, id); }
     s.items.push(neu);
@@ -140,7 +143,8 @@ function standReparieren(roh) {
   const lo = obj(roh.login); s.login = { datum: text(lo.datum, 12), tag: ganz(lo.tag, 0, 6, 0) };
   const pa = obj(roh.pass); s.pass = { saison: text(pa.saison, 8), ep: ganz(pa.ep, 0, 1e7, 0), frei: ganz(pa.frei, 0, 99, 0), prem: ganz(pa.prem, 0, 99, 0), premium: jaNein(pa.premium, false) };
   const sto = obj(roh.store); s.store = { kaeufe: marken(sto.kaeufe, (id) => /^[a-z0-9_]{1,24}$/.test(id)), datum: text(sto.datum, 12),
-    gratis: marken(sto.gratis, (id) => /^[a-z0-9_]{1,24}$/.test(id)), werbung: marken(sto.werbung, (id) => /^[a-z0-9_]{1,24}$/.test(id)) };
+    gratis: marken(sto.gratis, (id) => /^[a-z0-9_]{1,24}$/.test(id)), werbung: marken(sto.werbung, (id) => /^[a-z0-9_]{1,24}$/.test(id)), ware: marken(sto.ware, (id) => /^w\d$/.test(id)) };
+  s.probe = marken(roh.probe, (id) => !!HELDEN[id]);
   s.album = marken(roh.album, (id) => !!GEGNER[id]);
   s.fotos = marken(roh.fotos, (id) => /^[a-z]+_\d$/.test(id) && !!GEGNER[id.split('_')[0]]);
   s.fotoBekannt = roh.fotoBekannt == null ? null : marken(roh.fotoBekannt, (id) => /^[a-z0-9_]{1,24}$/.test(id));
@@ -200,9 +204,9 @@ function bitsDazu(n) { n = Math.round(n); SP.bits += n; stat('bits_ein', n); }
 function bitsWeg(n) { if (SP.bits < n) return false; SP.bits -= n; stat('bits_aus', n); return true; }
 
 /* Ausrüstung */
-function neuesItem(r, slot) {
+function neuesItem(r, slot, set) {
   const slots = Object.keys(SLOTS);
-  const it = { id: SP.nid++, slot: slot || slots[Math.random() * slots.length | 0], r, lv: 1, inv: 0, set: zufallSet() };
+  const it = { id: SP.nid++, slot: slot || slots[Math.random() * slots.length | 0], r, u: 0, lv: 1, inv: 0, set: SETS[set] ? set : zufallSet() };
   it.neu = 1; SP.items.push(it); stat('items');
   /* im Menü gefeiert; Beute mitten im Level zeigt der Endbildschirm */
   if (typeof feierDazu === 'function' && (!S || S.ende)) feierDazu({ art: 'item', item: it });
@@ -212,9 +216,15 @@ function neuesItem(r, slot) {
 function rollRar(bonus) { const x = Math.random();
   if (x < 0.01 + bonus * 0.04) return 3; if (x < 0.07 + bonus * 0.12) return 2; if (x < 0.32 + bonus * 0.25) return 1; return 0; }
 const itemName = (it) => SLOTS[it.slot].namen[it.r];
-const itemWert = (it) => Math.round(SLOTS[it.slot].basis * RAR[it.r].m * (1 + WACHS.item * (it.lv - 1)) * 10) / 10;
-const itemKosten = (it) => Math.round(15 * (it.r + 1) * Math.pow(1.18, it.lv - 1));
-const itemZerlegen = (it) => Math.round(8 * (it.r + 1) * (it.r + 1) + it.inv * 0.5);
+/* Unterstufen: Werte liegen zwischen zwei Hauptstufen (geometrisch), Höchststufe +5 je Unterstufe */
+const rarM = (it) => { const u = it.u || 0, a = RAR[it.r].m, b = RAR[Math.min(RAR_MAX, it.r + 1)].m; return u ? a * Math.pow(b / a, u / 3) : a; };
+const rarMax = (it) => RAR[it.r].max + 5 * (it.u || 0);
+const rarName = (it) => L(RAR[it.r].n) + (it.u ? ' ' + it.u : '');
+/* Rang über alle Stufen (0 bis 10): zum Sortieren und für Statistik */
+const rarRang = (it) => [0, 1, 4, 7, 10][it.r] + (it.u || 0);
+const itemWert = (it, lv = it.lv) => Math.round(SLOTS[it.slot].basis * rarM(it) * (1 + WACHS.item * (lv - 1)) * 10) / 10;
+const itemKosten = (it) => Math.round(15 * (it.r + 1 + (it.u || 0) / 3) * Math.pow(1.18, it.lv - 1));
+const itemZerlegen = (it) => { const q = it.r + 1 + (it.u || 0) / 3; return Math.round(8 * q * q + it.inv * 0.5); };
 const itemById = (id) => SP.items.find((i) => i.id === id);
 function ausrBonus() {
   const b = { tastatur: 0, maus: 0, kopfhoerer: 0, netzteil: 0 };
@@ -223,9 +233,10 @@ function ausrBonus() {
 }
 /* Zusatzboni, Sets, Fusion */
 const angelegteItems = () => Object.values(SP.angelegt).map(itemById).filter(Boolean);
-const nebenBoni = (it) => ((NEBEN[it.slot] || {})[it.set] || []).slice(0, it.r);
-/* Set-Stufen der angelegten Teile: { gaming: 2, server: 4 } (nur Sets mit mindestens 2 Teilen) */
-function setStufen() { const n = {}; for (const it of angelegteItems()) n[it.set] = (n[it.set] || 0) + 1;
+const nebenAnzahl = (r) => r >= RAR_MAX ? 5 : r;
+const nebenBoni = (it) => ((NEBEN[it.slot] || {})[it.set] || []).slice(0, nebenAnzahl(it.r));
+/* Set-Stufen der angelegten Teile: { gaming: 2, server: 4 } (nur Sets mit mindestens 2 Teilen). Quanten zählt doppelt. */
+function setStufen() { const n = {}; for (const it of angelegteItems()) n[it.set] = (n[it.set] || 0) + (it.r >= RAR_MAX ? 2 : 1);
   const r = {}; for (const s in n) if (SETS[s] && n[s] >= 2) r[s] = n[s] >= 4 ? 4 : 2; return r; }
 const setBonusText = (id) => `<b>Set ${SETS[id].n}:</b> 2 Teile: ${SETS[id].b2.t}. 4 Teile: ${SETS[id].b4.t}.`;
 function aktivesSet() { const l = angelegteItems(); if (l.length < 4) return null; return l.every((i) => i.set === l[0].set) ? l[0].set : null; }
@@ -237,24 +248,40 @@ function ausrBoni() { const b = {}, add = (k, w) => { b[k] = (b[k] || 0) + w; };
   return b; }
 function bonusText(k, w) { const u = UPGRADES.find((x) => x.id === k);
   return (u ? u.z : k) + ' ' + (u && u.neg ? '-' : '+') + (Math.round(w * 100) / 100).toLocaleString('de-DE') + (u && u.e ? ' ' + u.e : ''); }
+/* Upcycling-Gruppen. Schlüssel:
+   slot:0        Gewöhnlich -> Selten, 2 Teile, Set egal
+   slot:r:in     innerhalb der Hauptstufe r (Unterstufe 0 oder 1 -> +1), 3 Teile, Set egal
+   slot:r:set    Unterstufe 2 -> nächste Hauptstufe, 3 Teile mit gleichem Set */
+const fusArt = (it) => it.r === 0 ? 'g' : it.r >= RAR_MAX ? null : (it.u || 0) < RAR[it.r].unter ? 'in' : 'auf';
+const fusSchluessel = (it) => { const a = fusArt(it); return !a ? null : a === 'g' ? it.slot + ':0' : a === 'in' ? it.slot + ':' + it.r + ':in' : it.slot + ':' + it.r + ':' + it.set; };
+const fusBedarfTeil = (it) => it.r === 0 ? FUSION_GEWOEHNLICH : fusArt(it) === 'in' ? FUSION_INNEN : FUSION_ANZAHL;
+const fusBedarf = (gr) => fusBedarfTeil(gr[0]);
 function fusionsGruppen() { const m = {};
-  for (const it of SP.items) { if (it.r >= RAR_MAX) continue; const k = it.slot + ':' + it.r; (m[k] = m[k] || []).push(it); }
-  return Object.values(m).filter((l) => l.length >= FUSION_ANZAHL); }
-function fusioniere(gruppe, bevorzugt, zielSet) {
-  /* Verbraucht die drei schwächsten Teile (bevorzugtes Teil zuerst), Ergebnis: nächste Seltenheit, Stufe 1, 50 % der investierten Bits zurück */
-  let l = [...gruppe].sort((a, b) => a.lv - b.lv || a.inv - b.inv);
-  if (bevorzugt) l = [bevorzugt, ...l.filter((i) => i !== bevorzugt)];
-  l = l.slice(0, FUSION_ANZAHL);
-  const zaehl = {}; for (const i of l) zaehl[i.set] = (zaehl[i.set] || 0) + 1;
-  /* Ziel-Set: gewählt (muss unter den eingesetzten Teilen sein), sonst das häufigste */
-  const set = zielSet && zaehl[zielSet] ? zielSet : Object.keys(zaehl).sort((a, b) => zaehl[b] - zaehl[a])[0];
-  const rueck = Math.round(l.reduce((s, i) => s + i.inv, 0) * 0.5);
-  const angelegtWar = l.some((i) => SP.angelegt[i.slot] === i.id);
-  const ids = new Set(l.map((i) => i.id)); SP.items = SP.items.filter((i) => !ids.has(i.id));
-  const neu = neuesItem(l[0].r + 1, l[0].slot); neu.set = set; stat('items', -1); stat('fusionen');
-  if (angelegtWar) SP.angelegt[neu.slot] = neu.id;
+  for (const it of SP.items) { const k = fusSchluessel(it); if (k) (m[k] = m[k] || []).push(it); }
+  return Object.values(m).filter((l) => l.length >= fusBedarf(l)); }
+/* Ergebnis eines Upcycles: { r, u } */
+const fusZiel = (it) => (it.u || 0) < RAR[it.r].unter ? { r: it.r, u: (it.u || 0) + 1 } : { r: it.r + 1, u: 0 };
+/* Hauptteil: gewählt, sonst das stärkste (höchste Unterstufe, höchste Stufe, meiste Bits) */
+const fusStaerke = (a, b) => (b.u || 0) - (a.u || 0) || b.lv - a.lv || b.inv - a.inv;
+function fusAuswahl(gruppe, haupt) {
+  const sort = [...gruppe].sort(fusStaerke); const h = haupt && gruppe.includes(haupt) ? haupt : sort[0];
+  /* verbraucht werden die schwächsten übrigen Teile, Event-Teile zuletzt */
+  const rest = gruppe.filter((i) => i !== h).sort((a, b) => (SETS[a.set].exklusiv ? 1 : 0) - (SETS[b.set].exklusiv ? 1 : 0) || -fusStaerke(a, b));
+  return { haupt: h, weg: rest.slice(0, fusBedarf(gruppe) - 1) }; }
+/* Event-Teile, die verschwinden würden, obwohl das neue Teil ein anderes Set hat */
+const fusWarnung = (gruppe, haupt) => { const a = fusAuswahl(gruppe, haupt); return a.weg.filter((i) => SETS[i.set].exklusiv && i.set !== a.haupt.set); };
+function fusioniere(gruppe, haupt) {
+  /* Das Hauptteil steigt auf (Platz, Set, Stufe und Bits bleiben), die anderen werden verbraucht; 50 % ihrer Bits gibt es zurück */
+  const { haupt: h, weg } = fusAuswahl(gruppe, haupt);
+  const rueck = Math.round(weg.reduce((s, i) => s + i.inv, 0) * 0.5);
+  const ids = new Set(weg.map((i) => i.id));
+  for (const sl in SP.angelegt) if (ids.has(SP.angelegt[sl])) SP.angelegt[sl] = h.id; /* gleicher Platz: das Hauptteil rückt nach */
+  SP.items = SP.items.filter((i) => !ids.has(i.id));
+  const vorher = { r: h.r, u: h.u || 0 }, z = fusZiel(h); h.r = z.r; h.u = z.u; h.neu = 1;
+  stat('fusionen'); stat('fus_' + rarRang(h));
+  if (typeof feierDazu === 'function') feierDazu({ art: 'item', item: h });
   if (rueck) bitsDazu(rueck);
-  return { neu, rueck };
+  return { neu: h, rueck, vorher, weg };
 }
 function heldWerte(id = SP.held) {
   const h = HELDEN[id], lv = SP.helden[id] || 1, b = ausrBonus();
@@ -360,7 +387,7 @@ const kisteTeil = (r, slot) => ({ slot: slot || Object.keys(SLOTS)[Math.random()
 function kisteAbholen() {
   let bits = 0, items = 0;
   for (const e of SP.kiste) { if (e.bits) { bitsDazu(e.bits); bits += e.bits; }
-    for (const i of e.items) { const it = neuesItem(i.r, i.slot); it.set = i.set; items++; } }
+    for (const i of e.items) { neuesItem(i.r, i.slot, i.set); items++; } }
   SP.kiste = []; speichern(); return { bits, items }; }
 
 /* ---------- Datenvolumen ---------- */

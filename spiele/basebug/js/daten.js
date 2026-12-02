@@ -1,8 +1,8 @@
 /* BaseBug | Spieldaten: alle Basiswerte an einer Stelle, damit sich das Balancing leicht anpassen lässt. */
 'use strict';
 const SPIEL = 'basebug';
-/* Build-Version: bei jeder Änderung zusammen mit VERSION in sw.js hochzählen (sw.js basebug-v32 = Spiel v0.32) */
-const SPIEL_VERSION = '0.32', SPIEL_STAND = '02.12.2026';
+/* Build-Version: bei jeder Änderung zusammen mit VERSION in sw.js hochzählen (sw.js basebug-v34 = Spiel v0.34) */
+const SPIEL_VERSION = '0.34', SPIEL_STAND = '02.12.2026';
 const MAXLV = 30;
 const KAPITEL = [
   { n: 'Grünes Tal', k: 'k1' },
@@ -147,27 +147,51 @@ const HAERTE = { mult: 1.5, empfohlen: [550, 1300, 2800] };
 
 /* Bilder: 9x9 bzw. 7x7, T Text, A Akzent, G Grund, E Eisblau, L Lavendel, P Aprikose */
 const HELDEN = {
-  bit: { n: 'Bit', preis: 0, atk: 8, rate: 1.5, krit: 0.05, art: 'einzel', artT: 'Einzelschuss',
+  bit: { n: 'Bit', preis: 0, rolle: 'Allrounder', atk: 8, rate: 1.5, krit: 0.05, art: 'einzel', artT: 'Einzelschuss',
     f: { n: 'Strg + Z', t: 'Repariert 30 % der Firewall und blockt 3 s jeden Schaden.', cd: 25 },
     info: 'Das Original. Solide, zuverlässig, etwas stur.',
     bild: ['.TT..AAA.', '.TT......', '.TT......', '.TTTTTTT.', '.TTGTTGT.', '.TTTTTTT.', '.TTTTTTT.', '..T...T..', '..T...T..'] },
-  pixel: { n: 'Pixel', preis: 150, atk: 3.5, rate: 4.5, krit: 0.08, art: 'einzel', artT: 'Schnellfeuer',
+  pixel: { n: 'Pixel', preis: 300, rolle: 'Einzelziel', atk: 3.5, rate: 4.5, krit: 0.08, art: 'einzel', artT: 'Schnellfeuer',
     f: { n: 'Turbo', t: 'Feuert 5 s lang viermal so schnell.', cd: 20 },
     info: 'Klein, schnell, hat zu viel Kaffee getrunken.',
     bild: ['....A....', '....T....', '..TTTTT..', '..TGTGT..', '..TTTTT..', '..TTATT..', '..TTTTT..', '...T.T...', '...T.T...'] },
-  byte: { n: 'Byte', preis: 300, atk: 14, rate: 0.75, krit: 0.05, art: 'flaeche', fl: 0.8, artT: 'Flächenschaden',
+  byte: { n: 'Byte', preis: 600, rolle: 'Fläche', atk: 14, rate: 0.75, krit: 0.05, art: 'flaeche', fl: 0.8, artT: 'Flächenschaden',
     f: { n: 'Bombe', t: 'Zehnfacher Schaden mitten in der dichtesten Gruppe.', cd: 18 },
     info: 'Acht Bits, ein Gedanke: Bumm.',
     bild: ['.........', '.TTTTTTT.', 'TTGTTTGTT', 'TTTTTTTTT', 'TATATATAT', 'TTTTTTTTT', '.TTTTTTT.', '.T.....T.', '.T.....T.'] },
-  cache: { n: 'Cache', preis: 500, atk: 6, rate: 1.4, krit: 0.05, art: 'frost', artT: 'Verlangsamt',
+  cache: { n: 'Cache', preis: 1000, rolle: 'Kontrolle', atk: 6, rate: 1.4, krit: 0.05, art: 'frost', artT: 'Verlangsamt',
     f: { n: 'Einfrieren', t: 'Alle Bugs stehen 3 s still.', cd: 24 },
     info: 'Merkt sich alles. Vor allem, wo die Bugs sind.',
     bild: ['.LLLLLLL.', '.LTTTTTL.', '..TTTTT..', '..TGTGT..', '..TTTTT..', '.TTTTTTT.', '.TTTTTTT.', '..T...T..', '..T...T..'] },
-  root: { n: 'Root', preis: 800, atk: 7, rate: 1.1, krit: 0.1, art: 'kette', kette: 3, artT: 'Kettenblitz: trifft 3 Gegner nacheinander',
+  root: { n: 'Root', preis: 1600, rolle: 'Unterstützung', atk: 7, rate: 1.1, krit: 0.1, art: 'kette', kette: 3, artT: 'Kettenblitz: trifft 3 Gegner nacheinander',
     f: { n: 'sudo', t: 'Alle Türme 6 s mit doppeltem Angriff und doppelter Feuerrate.', cd: 30 },
     info: 'Hat alle Rechte. Nutzt sie auch.',
     bild: ['.A.A.A.A.', '.AAAAAAA.', '.TTTTTTT.', '.TGTTTGT.', '.TTTTTTT.', '.TTAAATT.', '.TTTTTTT.', '..T...T..', '.TT...TT.'] },
+  /* v0.34: fünf neue Helden, je mit klarer Rolle (neu34 = eigener Erfolg beim Freischalten) */
+  proxy: { n: 'Proxy', preis: 2000, rolle: 'Verteidigung', neu34: true, atk: 9, rate: 1.2, krit: 0.05, art: 'einzel', artT: 'Einzelschuss',
+    f: { n: 'Umleitung', t: 'Schild für 5 s: kein Schaden an der Firewall. Dazu 15 % Reparatur.', cd: 28 },
+    info: 'Steht zwischen dir und dem Internet. Nimmt alles an, gibt nur das Gute weiter.',
+    bild: ['...AAA...', '..TTTTT..', '.TTGTGTT.', '.TTTTTTT.', 'AATTTTTT.', 'AATTTTTT.', '.TTTTTTT.', '..T...T..', '..T...T..'] },
+  thread: { n: 'Thread', preis: 2400, rolle: 'Mehrfachziel', neu34: true, atk: 4, rate: 1.5, krit: 0.06, art: 'einzel', ziele: 3, artT: 'Trifft 3 Ziele gleichzeitig',
+    f: { n: 'Fork', t: '8 s lang doppelt so viele Ziele je Schuss.', cd: 24 },
+    info: 'Macht drei Dinge gleichzeitig. Meistens sogar die richtigen.',
+    bild: ['A..A..A..', '.T.T.T...', '..TTTTT..', '..TGTGT..', '..TTTTT..', '..TTTTT..', '..TTTTT..', '...T.T...', '...T.T...'] },
+  router: { n: 'Router', preis: 2800, rolle: 'Luftabwehr', neu34: true, atk: 7, rate: 1.4, krit: 0.05, art: 'einzel', luftx: 2.5, artT: 'Flieger zuerst, 2,5-facher Schaden an Fliegern',
+    f: { n: 'Broadcast', t: 'Trifft alle Bugs auf der Karte: Flieger mit achtfachem, alle anderen mit doppeltem Angriff.', cd: 20 },
+    info: 'Schickt jedes Paket an die richtige Adresse. Die Motten bekommen Sonderzustellung.',
+    bild: ['.A.....A.', '.T.....T.', '.TTTTTTT.', '.TGTTTGT.', '.TTTTTTT.', '.TATATAT.', '.TTTTTTT.', '..T...T..', '..T...T..'] },
+  daemon: { n: 'Daemon', preis: 3400, rolle: 'Fallen', neu34: true, atk: 5, rate: 1.3, krit: 0.05, art: 'einzel', gift: 60, artT: 'Giftschuss: 60 % Schaden pro Sekunde für 3 s',
+    f: { n: 'Cronjob', t: 'Legt vor die vier vordersten Bodenbugs je eine Falle (8 s, dreifacher Angriff pro Sekunde).', cd: 22 },
+    info: 'Läuft im Hintergrund. Niemand weiß genau, was er tut, aber es funktioniert.',
+    bild: ['.A.....A.', '.AT...TA.', '.TTTTTTT.', '.TATTTAT.', '.TTTTTTT.', '.TTTTTTT.', '.TTTTTTTA', '..T...T.A', '..T...T..'] },
+  patch: { n: 'Patch', preis: 4000, rolle: 'Heilung', neu34: true, atk: 6, rate: 1.3, krit: 0.05, art: 'einzel', regen: 1, artT: 'Einzelschuss, repariert die Firewall um 1 HP/s',
+    f: { n: 'Update', t: 'Repariert 25 % der Firewall, alle Türme feuern 6 s lang 40 % schneller.', cd: 26 },
+    info: 'Kommt immer dienstags. Repariert, was andere kaputt gemacht haben.',
+    bild: ['..TTTTT..', '.TTAAATT.', '.TAAAAAT.', '.TTAAATT.', '.TGTTTGT.', '.TTTTTTT.', '.TTTTTTT.', '..T...T..', '..T...T..'] },
 };
+const HELD_ROLLEN = { Allrounder: 'Hält alles ein bisschen aus.', Einzelziel: 'Viel Schaden auf ein Ziel.', 'Fläche': 'Schaden an Gruppen.', Kontrolle: 'Bremst Bugs aus.',
+  'Unterstützung': 'Macht die Türme stärker.', Verteidigung: 'Schützt die Firewall.', Mehrfachziel: 'Trifft mehrere Bugs auf einmal.', Luftabwehr: 'Holt Flieger vom Himmel.',
+  Fallen: 'Legt Fallen auf den Weg.', Heilung: 'Repariert die Firewall.' };
 const HELD_MAX = 30;
 const heldKosten = (lv) => Math.round(30 * Math.pow(1.22, lv - 1));
 
@@ -279,16 +303,16 @@ const GEGNER = {
 const SLOTS = {
   tastatur: { n: 'Tastatur', stat: 'Helden-Angriff', basis: 8, einh: '%',
     bild: ['.......', 'TTTTTTT', 'TGTGTGT', 'TTTTTTT', 'TGTTTGT', 'TTTTTTT', '.......'],
-    namen: ['Folientastatur', 'Mechanische Tastatur', 'RGB-Tastatur', 'Tastatur mit Kapitälchen', 'Holo-Tastatur', 'Quantentastatur'] },
+    namen: ['Folientastatur', 'Mechanische Tastatur', 'RGB-Tastatur', 'Tastatur mit Kapitälchen', 'Quantentastatur'] },
   maus: { n: 'Maus', stat: 'Helden-Feuerrate', basis: 6, einh: '%',
     bild: ['...T...', '..TTT..', '.TTATT.', '.TTTTT.', '.TTTTT.', '.TTTTT.', '..TTT..'],
-    namen: ['Kugelmaus', 'Optische Maus', 'Präzisionsmaus', 'Maus mit 42 Tasten', 'Neuro-Maus', 'Quantenmaus'] },
+    namen: ['Kugelmaus', 'Optische Maus', 'Präzisionsmaus', 'Maus mit 42 Tasten', 'Quantenmaus'] },
   kopfhoerer: { n: 'Kopfhörer', stat: 'Turm-Angriff', basis: 6, einh: '%',
     bild: ['..TTT..', '.T...T.', 'T.....T', 'T.....T', 'TT...TT', 'TT...TT', '.......'],
-    namen: ['Ohrstöpsel', 'Headset', 'Studio-Kopfhörer', 'Noise-Cancelling Deluxe', 'Raumklang-Helm', 'Quanten-Kopfhörer'] },
+    namen: ['Ohrstöpsel', 'Headset', 'Studio-Kopfhörer', 'Noise-Cancelling Deluxe', 'Quanten-Kopfhörer'] },
   netzteil: { n: 'Netzteil', stat: 'Firewall HP', basis: 20, einh: '',
     bild: ['.TTTTT.', '.T...T.', '.T.A.T.', '.T.A.T.', '.TTTTT.', '...T...', '..TTT..'],
-    namen: ['Steckdosenleiste', 'Netzteil 300 W', 'Netzteil 850 W', 'USV mit Notstrom', 'Mini-Fusionsreaktor', 'Quantenbatterie'] },
+    namen: ['Steckdosenleiste', 'Netzteil 300 W', 'Netzteil 850 W', 'USV mit Notstrom', 'Quantenbatterie'] },
 };
 /* Sets: ab 2 angelegten Teilen desselben Sets gilt die erste Stufe, mit allen 4 Teilen zusätzlich die zweite.
    Schlüssel wie bei den Verbesserungen. exklusiv = fällt nicht zufällig (nur Event-Shop). */
@@ -309,7 +333,7 @@ const SETS = {
     b2: { t: 'Strom lädt 10 % schneller, Angriff aller Türme +8 %', boni: { sladen: 10, tatk: 8 } },
     b4: { t: 'zusätzlich Strom lädt 12 % schneller, Turm- und Helden-Angriff je +12 %', boni: { sladen: 12, tatk: 12, hatk: 12 } } },
 };/* Zusatzboni je Platz und Set: ein Teil der Seltenheit r hat die ersten r Boni
-   (Selten 1, Episch 2, Legendär 3, Mythisch 4, Quanten 5). Schlüssel wie bei den Verbesserungen.
+   (Selten 1, Episch 2, Legendär 3, Quanten alle 5; Unterstufen ändern daran nichts). Schlüssel wie bei den Verbesserungen.
    Büro: Strom und Erfahrung | Gaming: Held | Server: Türme | Retro: Firewall */
 const NEBEN = {
   tastatur: {
@@ -341,15 +365,18 @@ const NEBEN = {
     hackathon: [{ k: 'smax', w: 1 }, { k: 'sladen', w: 10 }, { k: 'hpmax', w: 8 }, { k: 'tatk', w: 8 }, { k: 'sladen', w: 15 }],
   },
 };
-const FUSION_ANZAHL = 3;
-/* Seltenheiten der Ausrüstung. Mythisch und Quanten gibt es nur durch Fusion. */
+/* Upcycling (v0.34): Gewöhnlich -> Selten mit 2 Teilen. Innerhalb einer Hauptstufe (Selten -> Selten 1 -> Selten 2)
+   2 Teile desselben Platzes, Set egal. In die nächste Hauptstufe (Selten 2 -> Episch, ..., Legendär 2 -> Quanten)
+   3 Teile mit gleichem Platz, gleichem Set und gleicher Stufe. Das Hauptteil wird aufgewertet, die anderen verbraucht. */
+const FUSION_ANZAHL = 3, FUSION_GEWOEHNLICH = 2, FUSION_INNEN = 2;
+/* Hauptstufen der Ausrüstung. unter = Zahl der Unterstufen (Selten 1, Selten 2). Quanten gibt es nur aus Legendär 2.
+   Zusatzboni hängen an der Hauptstufe; Quanten hat alle fünf und zählt im Set als zwei Teile. */
 const RAR = [
-  { n: 'Gewöhnlich', m: 1, max: 10 },
-  { n: 'Selten', m: 1.8, max: 20 },
-  { n: 'Episch', m: 3, max: 30 },
-  { n: 'Legendär', m: 5, max: 40 },
-  { n: 'Mythisch', m: 8, max: 50 },
-  { n: 'Quanten', m: 12, max: 60 },
+  { n: 'Gewöhnlich', m: 1, max: 10, unter: 0 },
+  { n: 'Selten', m: 1.8, max: 20, unter: 2 },
+  { n: 'Episch', m: 3, max: 30, unter: 2 },
+  { n: 'Legendär', m: 5, max: 40, unter: 2 },
+  { n: 'Quanten', m: 12, max: 60, unter: 0 },
 ];
 const RAR_MAX = RAR.length - 1;
 /* Erfahrung je besiegtem Gegner */
@@ -471,7 +498,17 @@ const ERFOLGE = [
   { id: 'fusion', n: 'Upgecycelt', t: 'Zum ersten Mal Ausrüstung upcyceln. Aus drei alten mach ein neues.', b: 40 },
   { id: 'set', n: 'Komplett im Set', t: 'Vier Teile desselben Sets anlegen.', b: 120 },
   { id: 'legendaer', n: 'Legendär', t: 'Ein legendäres Ausrüstungsteil finden.', b: 150 },
+  { id: 'selten2', n: 'Zweite Ausgabe', t: 'Ein Teil auf Selten 2 upcyceln.', b: 60 },
+  { id: 'episch2', n: 'Director\'s Cut', t: 'Ein Teil auf Episch 2 upcyceln.', b: 150 },
+  { id: 'legendaer2', n: 'Remastered', t: 'Ein Teil auf Legendär 2 upcyceln.', b: 300 },
+  { id: 'quanten', n: 'Überlagerung', t: 'Ein Quanten-Teil herstellen. Gleichzeitig da und nicht da.', b: 600 },
   { id: 'alleh', n: 'Vollzählig', t: 'Alle Helden freischalten.', b: 300 },
+  { id: 'held_proxy', n: 'Zwischengeschaltet', t: 'Proxy freischalten.', b: 100 },
+  { id: 'held_thread', n: 'Multitasking', t: 'Thread freischalten.', b: 100 },
+  { id: 'held_router', n: 'Verbindung hergestellt', t: 'Router freischalten.', b: 100 },
+  { id: 'held_daemon', n: 'Hintergrundprozess', t: 'Daemon freischalten.', b: 100 },
+  { id: 'held_patch', n: 'Patchday', t: 'Patch freischalten.', b: 100 },
+  { id: 'heldmax', n: 'Ausgelernt', t: 'Einen Helden auf die höchste Stufe bringen.', b: 400 },
   { id: 'b11', n: '1011₂', t: 'Im Härtetest Welle 11 erreichen.', b: 110 },
   { id: 'haerte', n: 'Härtetest bestanden', t: 'Einen Härtetest schaffen.', b: 200 },
   { id: 'befoerdert', n: 'Befördert', t: 'Spielerstufe 10 erreichen.', b: 150 },
@@ -537,6 +574,11 @@ const BUECHER = {
     t: (r, v) => `Firewall heilt ${String(v.regen[r]).replace('.', ',')} HP pro Sekunde.` },
 };
 const BUCH_AUF = [1.5, 3, 6];
+/* Skill-Bücher gibt es ab Level 7. Geprüft mit ?balance (v0.33, 02.12.2026): Ohne Bücher schafft der Balance-Bot
+   Level 1-7 mit 100 % HP und scheitert ab Level 8 (Welle 14-16). Mit zwei Büchern (Scharfschützen-Handbuch, Bollwerk)
+   schafft er Level 8, 9, 11, 12 und 13. Die Bücher kommen also genau ein Level vor dem Sprung. Zum Start gibt es den
+   Powerbank-Ratgeber geschenkt (wirkt sofort, braucht keinen Turm). */
+const BUCH_AB_LEVEL = 7, BUCH_GESCHENK = 'startkapital';
 const buchText = (id, r) => BUECHER[id].t(r, BUECHER[id].v);
 const GANZE_KARTE = 20;
 const ARTN = { off: 'Offensiv', def: 'Defensiv' };

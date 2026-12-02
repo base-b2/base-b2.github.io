@@ -3,7 +3,7 @@
 'use strict';
 const GP = { tinte: '#1C2E4A', bordeaux: '#6A1B2B', rot: '#E0566B', orange: '#F29E4C', gelb: '#F7C948', gruen: '#3FB984',
   tuerkis: '#2EC4B6', blau: '#4C8DF2', violett: '#8E6CF2', weiss: '#FFFFFF', grau: '#A9AEBB' };
-const RAR_FARBE = [GP.grau, GP.blau, GP.violett, GP.orange, GP.rot, GP.tuerkis];
+const RAR_FARBE = [GP.grau, GP.blau, GP.violett, GP.orange, GP.tuerkis];
 const GEGNER_FARBE = { bug: GP.violett, kaefer: '#2F8F6B', motte: '#6C7A96', wurm: '#D9822B', virus: GP.rot, schild: '#1F9E92', mini: GP.violett,
   ente: GP.gelb, hotfix: '#2F9E6B', phantom: '#8C8FB8', glitch: '#1BA7A0', speicherleck: GP.rot, schleife: GP.blau, bluescreen: '#2D63C8', kernel: '#B3364A' };
 
@@ -104,17 +104,21 @@ const ITEM_SVG = {
     return `<rect x="26" y="5" width="12" height="8" rx="2" fill="${GP.grau}" ${sw} stroke-width="2"/><rect x="14" y="11" width="36" height="48" rx="7" fill="${T}" ${sw}/><path d="M14 30 V18 a7 7 0 0 1 7 -7 H43 a7 7 0 0 1 7 7 V30 Z" fill="${p.a}"/>` +
       `<path d="M32 16 V26 M27 21 H37" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M27 45 H37" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`; },
 };
-for (const sl in ITEM_SVG) for (const s in SETF) SVG_TEILE['item_' + sl + '_' + s] = ITEM_SVG[sl](s, SETF[s]);
-/* Seltenheit zusätzlich als Form (nicht nur Farbe): Kreis, Raute, Dreieck, Stern, Sechseck, Funke */
-function rarSym(r, px = 12) {
+/* Event-Sets: eigene Variante mit Funkeln (vier goldene Sterne um das Teil) */
+const FUNKELN = [[8, 9, 5], [55, 12, 4], [52, 54, 5], [10, 52, 3.5]].map(([x, y, r]) => `<path class="funkeln" d="M${x} ${y - r} L${x + r * 0.3} ${y - r * 0.3} L${x + r} ${y} L${x + r * 0.3} ${y + r * 0.3} L${x} ${y + r} L${x - r * 0.3} ${y + r * 0.3} L${x - r} ${y} L${x - r * 0.3} ${y - r * 0.3} Z" fill="#F7C948" stroke="${T}" stroke-width="1.2"/>`).join('');
+for (const sl in ITEM_SVG) for (const s in SETF) SVG_TEILE['item_' + sl + '_' + s] = ITEM_SVG[sl](s, SETF[s]) + (SETS[s] && SETS[s].exklusiv ? FUNKELN : '');
+/* Seltenheit zusätzlich als Form (nicht nur Farbe): Kreis, Raute, Dreieck, Stern, Funke (Quanten).
+   Unterstufen 1 und 2 als kleine Ziffer neben dem Symbol. */
+function rarSym(r, px = 12, u = 0) {
   const f = RAR_FARBE[r] || GP.grau, d = [
     '<circle cx="12" cy="12" r="7"/>',
     '<path d="M12 3 L20 12 L12 21 L4 12 Z"/>',
     '<path d="M12 3.5 L21 19.5 H3 Z"/>',
     '<path d="M12 2.6l2.85 5.9 6.5.92-4.7 4.55 1.13 6.43L12 17.35l-5.78 3.05 1.13-6.43-4.7-4.55 6.5-.92z"/>',
-    '<path d="M12 2.5 L20.2 7.25 V16.75 L12 21.5 L3.8 16.75 V7.25 Z"/>',
     '<path d="M12 1.5 C13 9 15 11 22.5 12 C15 13 13 15 12 22.5 C11 15 9 13 1.5 12 C9 11 11 9 12 1.5 Z"/>'][r] || '';
-  return '<svg class="rar-sym" viewBox="0 0 24 24" width="' + px + '" height="' + px + '" aria-label="' + (RAR[r] ? RAR[r].n : '') + '" role="img"><g fill="' + f + '" stroke="#1C2E4A" stroke-width="1.8" stroke-linejoin="round">' + d + '</g></svg>'; }
+  const name = RAR[r] ? RAR[r].n + (u ? ' ' + u : '') : '';
+  return '<svg class="rar-sym" viewBox="0 0 24 24" width="' + px + '" height="' + px + '" aria-label="' + name + '" role="img"><g fill="' + f + '" stroke="#1C2E4A" stroke-width="1.8" stroke-linejoin="round">' + d + '</g></svg>' +
+    (u ? '<b class="rar-u" style="--rf:' + f + '" aria-hidden="true">' + u + '</b>' : ''); }
 /* Datenvolumen: Kreis mit Empfangsbalken */
 SVG_TEILE.sym_daten = `<circle cx="32" cy="32" r="26" fill="${GP.blau}" ${sw} stroke-width="4"/>` + [[17, 38, 8], [26, 31, 15], [35, 24, 22], [44, 17, 29]].map(([x, y, h]) => `<rect x="${x}" y="${y}" width="6" height="${h}" rx="2" fill="#fff"/>`).join('');
 /* Helden: kleine Roboter mit Bildschirm-Gesicht, je mit eigenem Merkmal. zu = Augen zu (Blinzeln). */
@@ -166,8 +170,52 @@ const HELD_SVG = {
     `<path d="M22 25 L27.5 29 L22 33" fill="none" stroke="#5CFF9D" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>` +
     (zu ? '' : `<rect x="31" y="31" width="10" height="2.8" rx="1.2" fill="#5CFF9D"/>`) +
     `<g stroke="${GP.gelb}" stroke-width="2" stroke-linecap="round"><path d="M29 40 V48.5 M35 40 V48.5 M26 42.8 H38 M26 46 H38"/></g>`,
+  /* Proxy: violetter Wächter mit großem Schild und Visier */
+  proxy: (zu) => heldBeine(21, 36) +
+    `<rect x="49" y="28" width="8" height="13" rx="4" fill="${GP.violett}" ${sw} stroke-width="2.5"/>` +
+    `<rect x="11" y="13" width="42" height="38" rx="12" fill="${GP.violett}" ${sw}/>` + glanz(15, 17, 11, 9) +
+    `<path d="M20 7 h24 l-3 6 h-18 z" fill="${GP.gelb}" ${sw} stroke-width="2.2"/>` +
+    `<rect x="17" y="19" width="30" height="15" rx="6" fill="${T}"/>` + (zu ? `<rect x="21" y="25.5" width="22" height="2.6" rx="1.3" fill="${HG}"/>` : `<rect x="21" y="23" width="22" height="7" rx="3.5" fill="${HG}"/><rect x="24" y="24.5" width="6" height="2" rx="1" fill="#fff"/>`) +
+    `<path d="M2 26 Q10 22 18 26 V38 Q18 47 10 51 Q2 47 2 38 Z" fill="${GP.blau}" ${sw} stroke-width="2.6"/><path d="M10 29 V46 M5 35 H15" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>`,
+  /* Thread: schlank und grün, drei Fäden mit Knoten als Antennen */
+  thread: (zu) => heldBeine(23, 34, 50) +
+    [[22, 4, 26], [32, 2, 32], [42, 4, 38]].map(([x, y, x2]) => `<path d="M${x2} 18 Q${(x + x2) / 2 - 3} ${y + 8} ${x} ${y + 3}" fill="none" stroke="${T}" stroke-width="2.4" stroke-linecap="round"/><circle cx="${x}" cy="${y + 3}" r="3.2" fill="${GP.gelb}" ${sw} stroke-width="1.8"/>`).join('') +
+    `<rect x="9" y="30" width="7" height="12" rx="3.5" fill="${GP.gruen}" ${sw} stroke-width="2.5"/><rect x="48" y="30" width="7" height="12" rx="3.5" fill="${GP.gruen}" ${sw} stroke-width="2.5"/>` +
+    `<rect x="15" y="17" width="34" height="35" rx="12" fill="${GP.gruen}" ${sw}/>` + glanz(19, 21, 9, 8) +
+    `<rect x="19" y="22" width="26" height="14" rx="6" fill="${T}"/>` + heldAugen(23.5, 35.5, 24.5, 5, 8, zu) +
+    `<g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M24 41 H40 M24 45 H36 M24 49 H38"/></g>`,
+  /* Router: grau-blau, zwei Antennen, Lämpchen auf dem Bauch */
+  router: (zu) => heldBeine(18, 39) +
+    `<path d="M17 18 L12 3 M47 18 L52 3" stroke="${T}" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="3.5" r="2.8" fill="${GP.rot}" ${sw} stroke-width="1.8"/><circle cx="52" cy="3.5" r="2.8" fill="${GP.gruen}" ${sw} stroke-width="1.8"/>` +
+    (zu ? '' : `<path d="M5 8 q-3 -4 0 -8 M59 8 q3 -4 0 -8" fill="none" stroke="${HG}" stroke-width="1.8" stroke-linecap="round"/>`) +
+    `<rect x="3" y="30" width="7" height="12" rx="3.5" fill="#6C7A96" ${sw} stroke-width="2.5"/><rect x="54" y="30" width="7" height="12" rx="3.5" fill="#6C7A96" ${sw} stroke-width="2.5"/>` +
+    `<rect x="8" y="16" width="48" height="35" rx="10" fill="#6C7A96" ${sw}/>` + glanz(12, 20, 12, 8) +
+    `<rect x="15" y="21" width="34" height="14" rx="6" fill="${T}"/>` + heldAugen(21, 37, 24, 6, 8, zu) +
+    [0, 1, 2, 3].map((i) => `<circle cx="${21 + i * 7.3}" cy="43" r="2.4" fill="${[GP.gruen, GP.gruen, GP.gelb, GP.blau][i]}" ${sw} stroke-width="1.4"/>`).join(''),
+  /* Daemon: dunkles Lila, kleine Hörner, Schwanz mit Pfeilspitze, freundlich */
+  daemon: (zu) => `<path d="M50 46 Q62 46 58 34 L60 30 L55 32" fill="none" stroke="${T}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M60 27 L63 34 L55 32 Z" fill="${GP.rot}" ${sw} stroke-width="1.8"/>` +
+    heldBeine(21, 36, 49, '#2B1D45') +
+    `<path d="M17 18 L13 5 L24 14 Z M47 18 L51 5 L40 14 Z" fill="${GP.rot}" ${sw} stroke-width="2.2"/>` +
+    `<rect x="6" y="30" width="7" height="12" rx="3.5" fill="#5B3F8C" ${sw} stroke-width="2.5"/><rect x="51" y="30" width="7" height="12" rx="3.5" fill="#5B3F8C" ${sw} stroke-width="2.5"/>` +
+    `<rect x="12" y="13" width="40" height="38" rx="14" fill="#5B3F8C" ${sw}/>` + glanz(16, 18, 10, 8) +
+    `<rect x="17" y="20" width="30" height="15" rx="6.5" fill="${T}"/>` + heldAugen(22.5, 35.5, 23, 6, 8, zu, '#FF9EC1') +
+    `<path d="M27 31 Q32 34 37 31" fill="none" stroke="#FF9EC1" stroke-width="1.8" stroke-linecap="round"/>` +
+    `<text x="32" y="47" text-anchor="middle" font-family="JetBrains Mono, monospace" font-weight="700" font-size="9" fill="${GP.gelb}">&amp;</text>`,
+  /* Patch: weiß, großes Pflaster quer über dem Kopf, Werkzeugtasche */
+  patch: (zu) => heldBeine(21, 36) +
+    `<rect x="6" y="30" width="7" height="12" rx="3.5" fill="#F4F6F9" ${sw} stroke-width="2.5"/><rect x="51" y="30" width="7" height="12" rx="3.5" fill="#F4F6F9" ${sw} stroke-width="2.5"/>` +
+    `<rect x="12" y="13" width="40" height="38" rx="13" fill="#F4F6F9" ${sw}/>` +
+    `<g transform="rotate(-18 32 12)"><rect x="17" y="7" width="30" height="10" rx="5" fill="#F2C9A0" ${sw} stroke-width="2"/><rect x="28" y="7" width="8" height="10" fill="#E3B07D"/>` +
+    `<circle cx="22" cy="12" r="0.9" fill="${T}"/><circle cx="42" cy="12" r="0.9" fill="${T}"/></g>` +
+    `<rect x="17" y="20" width="30" height="15" rx="6.5" fill="${T}"/>` + heldAugen(22.5, 35.5, 23, 6, 8, zu, '#8CFFB4') +
+    `<path d="M28.5 31.5 Q32 33.5 35.5 31.5" fill="none" stroke="#8CFFB4" stroke-width="1.8" stroke-linecap="round"/>` +
+    `<rect x="25" y="38" width="14" height="10" rx="3" fill="${GP.gruen}" ${sw} stroke-width="2"/><path d="M32 40 V46 M29 43 H35" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`,
 };
-for (const [id, f] of Object.entries(HELD_SVG)) { SVG_TEILE['held_' + id] = f(false); SVG_TEILE['held_' + id + '_zu'] = f(true); }
+/* Neue Grafik für alle Helden (v0.34): weicher Bodenschatten und ein Schein in der Farbe der Rolle */
+const ROLLEN_FARBE = { Allrounder: GP.blau, Einzelziel: GP.gruen, 'Fläche': GP.orange, Kontrolle: GP.tuerkis, 'Unterstützung': GP.gelb,
+  Verteidigung: GP.violett, Mehrfachziel: GP.gruen, Luftabwehr: GP.blau, Fallen: GP.rot, Heilung: GP.gruen };
+const heldBuehne = (id) => `<ellipse cx="32" cy="34" rx="29" ry="27" fill="${ROLLEN_FARBE[HELDEN[id] ? HELDEN[id].rolle : ''] || GP.blau}" fill-opacity=".16"/><ellipse cx="32" cy="59.5" rx="19" ry="3.2" fill="#000" fill-opacity=".18"/>`;
+for (const [id, f] of Object.entries(HELD_SVG)) { SVG_TEILE['held_' + id] = heldBuehne(id) + f(false); SVG_TEILE['held_' + id + '_zu'] = heldBuehne(id) + f(true); }
 function svg(key, px) { const t = (SVG_TEILE[key] || '').replace(/<[^>]+>/g, (tag) => tag.replace(/stroke-width="[^"]*"(?=[^>]*stroke-width=)/g, '')); return `<svg viewBox="0 0 64 64" width="${px || 64}" height="${px || 64}" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">${t}</svg>`; }
 /* Bilder für das Canvas (einmal vorbereitet) */
 const IMG = {};

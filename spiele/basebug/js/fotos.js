@@ -17,6 +17,16 @@ const FOTOS_HELD = {
     { s: 'buero', p: 'herz', de: 'Erinnert sich jetzt schon an dieses Foto.', en: 'Already remembers this photo.' }],
   root: [{ s: 'terminal', p: 'stern', de: 'sudo lächeln', en: 'sudo smile' },
     { s: 'nacht', p: 'blitz', de: 'Hat das Foto selbst freigegeben.', en: 'Approved this photo personally.' }],
+  proxy: [{ s: 'buero', p: 'stern', de: 'Dieses Foto wurde geprüft und weitergeleitet.', en: 'This photo has been checked and forwarded.' },
+    { s: 'nacht', p: 'blitz', de: 'Nachtschicht am Eingang. Niemand kommt durch.', en: 'Night shift at the gate. Nobody gets through.' }],
+  thread: [{ s: 'party', p: 'konfetti', de: 'Tanzt, lacht und fotografiert. Gleichzeitig.', en: 'Dancing, laughing and taking photos. At once.' },
+    { s: 'terminal', p: 'tempo', de: 'Drei Aufgaben, ein Lächeln.', en: 'Three tasks, one smile.' }],
+  router: [{ s: 'sonne', p: 'stern', de: 'Volle Balken. Endlich Urlaub.', en: 'Full bars. Holiday at last.' },
+    { s: 'buero', p: 'blitz', de: 'Zweimal blinken heißt: alles gut.', en: 'Blinking twice means: all good.' }],
+  daemon: [{ s: 'nacht', p: 'stern', de: 'Startet um 3 Uhr nachts. Jeden Tag.', en: 'Starts at 3 a.m. Every day.' },
+    { s: 'terminal', p: 'herz', de: 'Hintergrundprozess, Vordergrundlächeln.', en: 'Background process, foreground smile.' }],
+  patch: [{ s: 'buero', p: 'herz', de: 'Version 1.0.1. Jetzt mit weniger Fehlern.', en: 'Version 1.0.1. Now with fewer bugs.' },
+    { s: 'eis', p: 'schnee', de: 'Kühl bleiben, Neustart folgt.', en: 'Stay cool, restart incoming.' }],
 };
 const FOTOS_TURM = {
   pfeil: [{ s: 'feld', p: 'ziel', de: 'Ziel erfasst. Der Fotograf auch.', en: 'Target acquired. So is the photographer.' },

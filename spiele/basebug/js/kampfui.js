@@ -72,7 +72,7 @@ function panelAnzeigen() { if (!S) return;
 function levelupZeigen() { const b = $('levelup'), n = S && !S.ende ? S.aufstiege : 0;
   if (b.hidden !== !n) b.hidden = !n; if (!n) return;
   const z = $('levelup-n'); z.hidden = n < 2; z.textContent = n;
-  b.style.left = (cv.offsetLeft + FX + HELD_X * Z) + 'px'; b.style.top = (cv.offsetTop + FY + 12.62 * Z) + 'px'; }
+  b.style.left = (cv.offsetLeft + FX + HELD_X * Z) + 'px'; b.style.top = (cv.offsetTop + FY + (WAND + 0.42) * Z) + 'px'; }
 $('levelup').onclick = () => { ton('klick'); aufstiegZeigen(); };
 
 /* ---------- Boss-Ankündigung: großes Banner mit trockener Warnung ---------- */

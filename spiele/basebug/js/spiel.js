@@ -3,6 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const reduziert = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let F = {};
+let probeHeld = null; /* gesperrter Held, der im nächsten Level einmal gratis ausprobiert wird */
 function farben() { const s = getComputedStyle(document.documentElement);
   for (const k of ['grund', 'flaeche', 'text', 'nebentext', 'akzent', 'lavendel', 'aprikose', 'eisblau', 'erfolg', 'fehler', 'linie']) F[k] = s.getPropertyValue('--bb-' + k).trim(); }
 
@@ -68,11 +69,14 @@ function zeichneTurm(c, a, cx, cy, s, lv, opt = {}) {
 }
 
 /* ---------- Spielfeld ---------- */
-const W = 9, H = 14.4, WAND = 12.2; /* H: Feld + Mauer + flacher Schreibtisch mit Held */
+/* H: Feld + Firewall + flacher Schreibtisch mit Held. Seit v0.33 sitzt die Firewall eine Reihe höher und überdeckt
+   die unterste Kartenreihe (dort gab es nie Bauplätze). FELD_TEMPO gleicht den kürzeren Weg aus, damit die Bugs
+   genauso lange laufen wie vorher (12 statt 13 Reihen). */
+const W = 9, H = 13.4, WAND = 11.2, FELD_TEMPO = 12 / 13;
 let PADS = []; /* freie Felder der aktuellen Karte, wird je Level neu gebaut */
 const BAHNEN = [0.5, 2.5, 4.5, 6.5, 8.5];
 const padBei = (x, y) => (S && S.padIdx && x >= 0 && x < W && y >= 0 && y < 12 ? S.padIdx[Math.floor(y) * W + Math.floor(x)] : -1);
-const HELD_X = 4.5, HELD_Y = 13.4;
+const HELD_X = 4.5, HELD_Y = WAND + 1.2;
 const cv = $('feld'), g = cv.getContext('2d'); let Z = 40;
 const BREIT = matchMedia('(min-width: 1000px)');
 /* Kamera: FX/FY = Bildschirmposition des Feld-Ursprungs auf der Zeichenfläche, CW/CH = Größe der Zeichenfläche.
@@ -91,10 +95,12 @@ function groesse() {
     Z = Math.max(10, Math.floor(Math.min(breit / W, frei / H))); FX = 0; FY = 0; CW = W * Z; CH = H * Z; NEBEL_BIS = 0.6;
   } else {
     const vw = sp.clientWidth, vh = sp.clientHeight, ht = h('s-kopf'), hb = h('s-unten');
-    /* so breit wie möglich, aber höchstens ~1,5 Zeilen dürfen oben unter Anzeigen und Nebel verschwinden */
-    Z = Math.max(10, Math.min(vw / W, (vh - hb - ht) / (H - 1.5)));
+    /* Feld genau so breit wie der Bildschirm (keine Ränder). Oben verschwinden dafür Reihen unter Anzeigen und Nebel
+       (keine Bauzone, siehe S.sperrBis). Nur bei sehr niedrigen Fenstern (Querformat) wird das Feld schmaler, damit
+       mindestens 8 Bau-Reihen sichtbar bleiben. */
+    Z = Math.max(10, Math.min(vw / W, (vh - hb - ht) / (H - 3)));
     CW = vw; CH = vh; FX = (vw - W * Z) / 2; FY = vh - hb - H * Z + Z * 0.15;
-    NEBEL_BIS = Math.max(0.5, Math.min(1.6, (ht - FY) / Z + 0.6));
+    NEBEL_BIS = Math.max(0.5, Math.min(3.2, (ht - FY) / Z + 0.6));
     sp.style.setProperty('--ht', ht + 'px'); sp.style.setProperty('--hb', hb + 'px');
   }
   if (S) S.sperrBis = Math.max(1, Math.ceil(NEBEL_BIS - 0.15));
@@ -167,13 +173,15 @@ function levelInfo(L, hf) {
   return { L, wellen: wellenZahl(L), hf: null, mult: 1, kap: Math.min(2, Math.floor((L - 1) / 10)) };
 }
 function starteLevel(info) {
-  const hw = heldWerte(), h = HELDEN[SP.held], b = ausrBonus();
+  /* Probespiel: ein gesperrter Held einmal gratis, nur für dieses eine Level */
+  const hid = probeHeld && HELDEN[probeHeld] ? probeHeld : SP.held; probeHeld = null;
+  const hw = heldWerte(hid), h = HELDEN[hid], b = ausrBonus();
   const hp = Math.round((FIREWALL_HP + b.netzteil) * (1 + kontoWert('festung') / 100));
   S = { info, welle: 1, strom: STROM.start + kontoWert('startstrom'), geladen: 0, akku: 0, pool: [], zauber: [], zcd: {}, wellenZ: [], zielZauber: null, zielHover: null, overclock: 0, ping: 0, wiederbelebt: 0, wiederOffen: false, dmg: {}, kombis: new Set(), listen: {}, verbaut: 0, tlv: {}, evo: {}, evoT: {}, kaffeeMax: KAFFEE_MAX + kontoWert('kaffee'), reroll: NEU_ZIEHEN.gratis + kontoWert('reroll'), rerollBezahlt: 0, hp, hpMax: hp, hpBasis: hp, tuerme: new Map(), bugs: [], schuesse: [], effekte: [], partikel: [], feuer: [], laeuft: false, spawn: [], pause: false, ende: false,
     boni: {}, zahl: {}, ep: 0, stufe: 1, aufstiege: 0, pad: null, bauWahl: null, schiebe: null, kills: 0, t: 0, frierT: 0, wackel: 0,
     beute: { bits: 0, items: [] }, kaffee: 1, schaden: false, faehigGenutzt: false, maxTuerme: 0, tempo3: SP.opt.tempo >= 3, turmBonus: 1 + b.kopfhoerer / 100,
-    held: { id: SP.held, atk: hw.atk, rate: hw.rate, krit: hw.krit, cdMax: h.f.cd, cd: 5, schild: 0, turbo: 0, sudo: 0, frost: 0, feuer: 0, schuss: 0 } };
-  S.aufstiege = kontoWert('aufstieg'); S.boni = ausrBoni(); S.buch = {}; for (const art of ['off', 'def']) { const id = SP.buchAn[art]; if (id && SP.buchR[id] != null && buchFrei(id)) S.buch[id] = SP.buchR[id]; }
+    held: { id: hid, probe: hid !== SP.held, atk: hw.atk, rate: hw.rate, krit: hw.krit, cdMax: h.f.cd, cd: 5, schild: 0, turbo: 0, sudo: 0, frost: 0, fork: 0, update: 0, feuer: 0, schuss: 0 } };
+  S.aufstiege = kontoWert('aufstieg'); S.boni = ausrBoni(); S.buch = {}; if (buecherOffen()) for (const art of ['off', 'def']) { const id = SP.buchAn[art]; if (id && SP.buchR[id] != null && buchFrei(id)) S.buch[id] = SP.buchR[id]; }
   const bw = (id, k) => BUECHER[id].v[k][S.buch[id]];
   S.kaffeeHeil = KAFFEE_HEIL; if (regel('koffeinfrei')) { S.kaffeeMax = 0; S.kaffee = 0; }
   if ('bollwerk' in S.buch) S.boni.hpmax = B('hpmax') + bw('bollwerk', 'hp');
@@ -186,12 +194,13 @@ function starteLevel(info) {
   S.karte = karteBauen(info); PADS = []; S.padIdx = new Array(W * 12).fill(-1);
   $('spiel').style.setProperty('--welt', S.karte.welt.fuge);
   $('menue').hidden = true; $('spiel').hidden = false; vollbild(true);
-  const fb = $('faehig-bild').getContext('2d'); fb.clearRect(0, 0, 96, 96); heldMalen(fb, SP.held, 4, 4, 88); $('faehig-name').innerHTML = '<small>Skill</small><br>' + h.f.n;
+  const fb = $('faehig-bild').getContext('2d'); fb.clearRect(0, 0, 96, 96); heldMalen(fb, S.held.id, 4, 4, 88); $('faehig-name').innerHTML = '<small>Skill</small><br>' + h.f.n;
   $('faehig-tipp').innerHTML = `<b><small>Skill</small><br>${h.f.n}</b>${h.f.t}<br><span>Abklingzeit ${h.f.cd} s. Lädt während der Wellen.</span>`;
   S.skin = SP.skin && SKINS[SP.skin] ? SP.skin : '';
   $('s-level').textContent = info.endlos ? 'STRESSTEST' : info.event ? EVENT.n.toUpperCase() : info.herausf ? 'HERAUSFORDERUNG' : info.hf != null ? 'HÄRTETEST ' + (info.hf + 1) : 'LEVEL ' + info.L;
   stromAlt = ''; tempoZeigen(); autoZeigen(); groesse(); padsBauen(); blattZu(); leisteZeigen(); anzeige(); boniZeigen();
-  $('coach').hidden = true; akkuZeigen(); zauberLeiste(); vorschauZeigen(); startwahlZeigen(); tutorial('start');
+  $('coach').hidden = true; akkuZeigen(); zauberLeiste(); vorschauZeigen(); startwahlZeigen();
+  if (S.held.probe) S.effekte.push({ t: 2.5, art: 'ansage', text: L('Probespiel: {n}', { n: HELDEN[S.held.id].n }), hell: true }); tutorial('start');
 }
 function anzeige() { if (!S) return;
   $('s-welle').textContent = 'Welle ' + (S.info.endlos ? S.welle : Math.min(S.welle, S.info.wellen) + '/' + S.info.wellen) + (istFinale() ? ' | Level-Boss' : S.welle % 5 === 0 ? ' | Boss' : '');
@@ -241,7 +250,7 @@ function starteWelle() {
   if (S.ende) return; let bonus = 0;
   if (S.laeuft) { if (!fruehMoeglich()) return; bonus = fruehBonus();
     welleFertig(true); S.voraus = (S.voraus || 0) + 1; S.strom = Math.min(stromMax(), S.strom + bonus); stat('frueh');
-    S.effekte.push({ x: 4.5, y: 11.4, t: 1.1, art: 'text', text: '+' + bonus + ' Strom' }); }
+    S.effekte.push({ x: 4.5, y: WAND - 0.8, t: 1.1, art: 'text', text: '+' + bonus + ' Strom' }); }
   if (!S.gestartet) { S.gestartet = true; S.zeitLauf = 0; }
   /* Ein angefangenes Platzieren (Ziehen oder gewählter Turm) läuft beim Wellenstart weiter */
   S.laeuft = true; if (!zug && !S.bauWahl && !S.tuerme.has(S.pad)) blattZu();
@@ -426,7 +435,7 @@ function waehle(k) {
       S.effekte.push({ t: 1.8, art: 'ansage', text: 'Evolution: ' + EVOS[a].n + '!', hell: true }); S.wackel = 0.25; vib([40, 30, 80]); }
     for (const t of S.tuerme.values()) if (t.a === a) { const p = PADS[t.p]; S.effekte.push({ x: p.x + 0.5, y: p.y + 0.5, t: 0.5, art: 'bau' }); partikel(p.x + 0.5, p.y + 0.5, k.evo ? 22 : 12, k.evo ? GP.orange : F.akzent, k.evo ? 3 : 2); }
     ton(k.evo ? 'sieg' : 'bau'); leisteZeigen(); if (S.pad != null && S.tuerme.has(S.pad)) turmBlatt(); stromAlt = ''; return; }
-  if (k.key === 'heal') { S.hp = Math.min(S.hpMax, S.hp + S.hpMax * k.wert / 100); return; }
+  if (k.key === 'heal') { S.hp = Math.min(S.hpMax, S.hp + S.hpMax * k.wert / 100); S.heilT = 0.9; return; }
   if (k.key === 'spende') { stromDazu(k.wert); return; }
   S.boni[k.key] = B(k.key) + k.wert;
   if (k.key === 'hpmax') { const neu = Math.round(S.hpBasis * (1 + B('hpmax') / 100)); S.hp += neu - S.hpMax; S.hpMax = neu; }
@@ -502,6 +511,7 @@ function levelEnde(sieg) {
     : `${en ? '' : `<span class="ende-stat"><b>${S.welle} / ${info.wellen}</b> Wellen</span>`}<span class="ende-stat"><b>${S.kills}</b> Bugs besiegt</span>`) + extraText +
     (S.wiederbelebt ? `<span class="ende-stat"><b>${S.wiederbelebt}x</b> wiederbelebt</span>` : '') + schadenHtml() +
     (gesamt || extra.length ? `<span class="kiste-hinweis">${IK.geschenk}Belohnung liegt im Menü unter „Spielen“ zum Abholen bereit</span>` : '') +
+    (!sieg && !sonder ? buchTippHtml(hf != null ? 'H' + hf : L) : '') +
     (beute.length ? `<span class="beute-titel etikett">BEUTE</span><span class="beute">${beute.map(({ it, t }) => `<span class="beute-teil r${it.r}"><span class="ico">${svg('item_' + it.slot + '_' + it.set, 26)}</span><span><b>${esc(itemName(it))}</b><i>${t ? t + ' | ' : ''}${RAR[it.r].n}</i></span>${rarSym(it.r, 14)}</span>`).join('')}</span>` : '');
   /* Sieg: „Weiter“ startet direkt das nächste Level (nach Level 30 den nächsten offenen Härtetest). */
   const htFrei = (i) => SP.frei > (i + 1) * 10 || SP.sterne[(i + 1) * 10];
@@ -515,6 +525,7 @@ function levelEnde(sieg) {
   $('ende-nochmal').onclick = () => { $('ov-ende').hidden = true; levelStarten(en ? endlosLevel() : ev ? eventLevel() : hz ? herausfLevel(hz.stufe) : levelInfo(L, hf)); };
   $('ende-menue').className = sieg && !ziel ? 'knopf' : 'knopf2'; $('ende-menue').textContent = 'Menü';
   $('ende-menue').hidden = false; $('ende-menue').onclick = () => { $('ov-ende').hidden = true; S = null; if (!sonder) gewLv = Math.min(L + (sieg ? 1 : 0), SP.frei, MAXLV); menueZeigen(); };
+  const bt = $('ende-p').querySelector('[data-buchtipp]'); if (bt) bt.onclick = () => { $('ov-ende').hidden = true; S = null; gewLv = Math.min(L, SP.frei, MAXLV); tab = 'spielen'; menueZeigen(); buecherZeigen(SP.buchAn.off ? 'def' : 'off'); };
   $('ov-ende').hidden = false; meldungZeigen();
 }
 function levelVerlassen() { if (S && S.info.endlos && !S.ende) { S.ende = true; levelEnde(false); return; } if (S && S.beute.bits) kisteDazu((S.info.herausf ? 'Herausforderung' : 'Level ' + S.info.L) + ' | abgebrochen', S.beute.bits); stat('niederlagen'); S = null; speichern(); menueZeigen(); }
@@ -537,7 +548,7 @@ function feldPunkt(e) { const r = cv.getBoundingClientRect(), p = feldVon(r, e.c
 cv.addEventListener('pointerdown', (e) => {
   if (!S || S.ende) return; const { x, y } = feldPunkt(e), i = padBei(x, y);
   if (S.zielZauber) { zauberZiel(x, y); return; }
-  if (x > 0.3 && x < 1.6 && y > 13.1 && y < 14.4) { kaffeeTrinken(); return; }
+  if (x > 0.3 && x < 1.6 && y > WAND + 0.9 && y < H) { kaffeeTrinken(); return; }
   if (S.schiebe != null) { if (i >= 0 && i !== S.schiebe) verschieben(S.schiebe, i); else blattZu(); return; }
   if (i >= 0 && S.tuerme.has(i)) { S.bauWahl = null; S.pad = i; ton('klick'); leisteZeigen(); turmBlatt(); return; }
   if (i >= 0 && S.bauWahl) { bauen(S.bauWahl, i); return; }
@@ -624,7 +635,7 @@ $('vollbild').onclick = () => { try { if (document.fullscreenElement) document.e
 document.addEventListener('fullscreenchange', () => { $('vollbild').setAttribute('aria-pressed', !!document.fullscreenElement); setTimeout(() => { if (!$('spiel').hidden) groesse(); }, 120); });
 function kaffeeTrinken() {
   if (!S.kaffee || S.hp >= S.hpMax) { S.effekte.push({ x: 1, y: 13.3, t: 0.9, art: 'text', text: S.kaffee ? 'Firewall ist voll' : 'Kein Kaffee' }); return; }
-  S.kaffee--; const plus = Math.round(S.hpMax * S.kaffeeHeil); S.hp = Math.min(S.hpMax, S.hp + plus);
+  S.kaffee--; const plus = Math.round(S.hpMax * S.kaffeeHeil); S.hp = Math.min(S.hpMax, S.hp + plus); S.heilT = 0.9;
   S.effekte.push({ x: 1, y: 13.3, t: 1, art: 'text', text: '+' + plus + ' HP' }); partikel(1, 13.9, 10, F.erfolg, 2); ton('faehig'); anzeige();
 }
 function verschieben(von, nach) {

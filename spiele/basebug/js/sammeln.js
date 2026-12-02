@@ -174,6 +174,15 @@ function albumHtml() {
       p.g.map((g) => SP.gesehen.gegner[g] ? `<span class="sticker" title="${esc(GEGNER[g].n)}">${cvs('gegner:' + g, 44)}<small>${esc(GEGNER[g].n)}</small></span>` : `<span class="sticker leer">${cvs('gegner:' + g, 44, true)}<small>???</small></span>`).join('') +
       `</div><div class="album-fuss"><span>${L('Seitenbonus')}: ${inhaltText(p.bel)}</span>${geholt ? '<span class="ok">✓</span>' : `<button class="knopf-klein" data-akt="seite" data-wert="${n}" ${voll ? '' : 'disabled'}>${L('Abholen')}</button>`}</div></div>`; });
   /* die Schnappschüsse haben im Archiv einen eigenen Bereich (fotos.js); hier nur der Weg dorthin */
-  return fotoTeaserHtml() + s; }
+  return fotoTeaserHtml() + s + setAlbumHtml(); }
+/* Ausrüstungs-Sets: je Set die vier Plätze. Event-Sets bleiben verschwommen, bis man ein Teil davon hat. */
+function setAlbumHtml() {
+  let s = `<div class="etikett" style="margin-top:20px">${L('AUSRÜSTUNGS-SETS')}</div>`;
+  for (const [id, st] of Object.entries(SETS)) { const hat = (sl) => SP.items.some((i) => i.set === id && i.slot === sl), n = Object.keys(SLOTS).filter(hat).length;
+    const zu = st.exklusiv && !n;
+    s += `<div class="album-seite set-seite${st.exklusiv ? ' event' : ''}${zu ? ' zu' : ''}" style="--sf:${st.f}"><div class="album-kopf"><b>${zu ? '???' : esc(L(st.n))}</b><span class="etikett">${st.exklusiv ? 'EVENT | ' : ''}${n} / 4</span></div>
+      <div class="sticker-raster">${Object.keys(SLOTS).map((sl) => `<span class="sticker${hat(sl) ? '' : ' leer'}">${svg('item_' + sl + '_' + id, 44)}<small>${hat(sl) ? esc(L(SLOTS[sl].n)) : '???'}</small></span>`).join('')}</div>
+      ${st.exklusiv ? `<p class="set-hinweis">${L('Nur in Events und Sonderbelohnungen. Nicht im Store.')}</p>` : ''}</div>`; }
+  return s; }
 function albumSeiteAbholen(n, btn) { const p = ALBUM_SEITEN[n]; if (!p || SP.seiten[n] || !p.g.every((g) => SP.gesehen.gegner[g])) return;
   SP.seiten[n] = 1; const e = inhaltGeben(p.bel); ton('drop'); speichern(); flieg(btn.getBoundingClientRect(), e.bits, e.items); menueZeigen(); }

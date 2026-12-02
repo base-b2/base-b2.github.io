@@ -462,6 +462,15 @@ h2{font-size:26px;letter-spacing:-.01em}
 /* Karten und Zeilen */
 .zeile,.eintrag,.detail,.set-zeile,.werkbank,.buch-slot{border:1px solid var(--rand);border-radius:16px;background:var(--bb-flaeche);box-shadow:var(--schatten)}
 .buch-slot{border-style:dashed}
+/* Skill-Bücher gesperrt, Hinweis auf leere Plätze, Tipp nach Niederlage */
+.buch-leiste.gesperrt{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border:1px dashed var(--bb-linie);border-radius:14px;opacity:.75}
+.buch-zu{display:inline-flex;align-items:center;gap:6px;font-family:var(--bb-font-mono);font-size:13px;color:var(--bb-nebentext)}
+.buch-zu svg{width:16px;height:16px}
+.buch-slot.hinweis{border-color:#8E6CF2;animation:buch-puls 2.2s ease-in-out infinite}
+@keyframes buch-puls{50%{box-shadow:0 0 0 4px rgba(142,108,242,.25)}}
+@media (prefers-reduced-motion:reduce){.buch-slot.hinweis{animation:none}}
+.buch-tipp{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--bb-lavendel);text-align:left;font-size:13.5px;line-height:1.4}
+.buch-tipp>span{flex:1}
 .zeile.k1{background:color-mix(in srgb,var(--bb-eisblau) 70%,var(--bb-flaeche))}
 .gesperrt-zeile{box-shadow:none;background:var(--flaeche2)}
 .orden{border-radius:12px;border:0;background:var(--flaeche2);color:var(--bb-nebentext)}
@@ -483,6 +492,13 @@ h2{font-size:26px;letter-spacing:-.01em}
 :root[data-theme="dunkel"] .buehnen-karte .etikett,:root[data-theme="dunkel"] .buehnen-karte .belohnung-zeile{color:var(--bb-text)}
 .belohnung-zeile{display:inline-block;background:rgba(255,255,255,.7);border-radius:999px;padding:4px 12px;font-weight:600}
 :root[data-theme="dunkel"] .belohnung-zeile{background:rgba(0,0,0,.25)}
+/* abholbare Belohnungen: in der Level-Karte unter dem Helden, im Stil der Belohnungszeile */
+.abhol-zeile{display:inline-flex;align-items:center;gap:8px;min-height:36px;margin:4px 0 2px;border:2px solid var(--bb-akzent);font:inherit;font-size:14px;font-weight:700;color:#1C2E4A;cursor:pointer;animation:abhol-puls 2.4s ease-in-out infinite}
+.abhol-zeile svg{width:18px;height:18px}
+.abhol-zeile span{font-family:var(--bb-font-mono);background:var(--bb-akzent);color:var(--bb-akzent-text);border-radius:999px;padding:0 7px;font-size:12.5px}
+:root[data-theme="dunkel"] .abhol-zeile{color:var(--bb-text)}
+@keyframes abhol-puls{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--bb-akzent) 25%,transparent)}}
+@media (prefers-reduced-motion:reduce){.abhol-zeile{animation:none}}
 
 /* Sterne */
 .sterne{font-size:26px;letter-spacing:0;display:flex;justify-content:center}
@@ -593,15 +609,42 @@ h2{font-size:26px;letter-spacing:-.01em}
 .detail .werte{clear:both}
 
 /* ---------- Neue Seltenheiten: Mythisch (rot) und Quanten (schillernd) ---------- */
-.r4{background:linear-gradient(160deg,rgba(224,86,107,.34),rgba(224,86,107,.08));border-color:#E0566B!important}
-.r5{background:linear-gradient(135deg,rgba(46,196,182,.35),rgba(142,108,242,.25) 50%,rgba(247,201,72,.3));border-color:#2EC4B6!important}
-.item.r5,.slot.r5,.item-gross.r5{animation:quanten 3s linear infinite}
+/* Quanten (Hauptstufe 4, ab v0.34) */
+.r4,.r5{background:linear-gradient(135deg,rgba(46,196,182,.35),rgba(142,108,242,.25) 50%,rgba(247,201,72,.3));border-color:#2EC4B6!important}
+.item.r4,.slot.r4,.item-gross.r4{animation:quanten 3s linear infinite}
+/* Unterstufe als Ziffer am Symbol */
+.rar-u{display:inline-grid;place-items:center;min-width:12px;height:12px;margin-left:-3px;border-radius:6px;background:var(--rf);color:#fff;font:700 9px/1 var(--bb-font-mono);vertical-align:middle;border:1px solid #1C2E4A}
+.item .rar-u,.slot .rar-u{position:absolute;top:3px;left:18px}
+/* Unterstufe zusätzlich als Rahmen: Stufe 1 = eine innere Linie, Stufe 2 = Doppellinie */
+.r1{--uf:#4C8DF2} .r2{--uf:#8E6CF2} .r3{--uf:#F29E4C}
+.item.u1,.slot.u1,.item-gross.u1{box-shadow:var(--schatten),inset 0 0 0 2px var(--uf)}
+.item.u2,.slot.u2,.item-gross.u2{box-shadow:var(--schatten),inset 0 0 0 2px var(--uf),inset 0 0 0 4px rgba(255,255,255,.85),inset 0 0 0 6px var(--uf)}
+/* Event-Teile: eigener gestrichelter Goldrahmen und Marke */
+.item.event,.item-gross.event,.fus-teil.event{outline:2px dashed #F7C948;outline-offset:-4px}
+.funkeln{transform-box:fill-box;transform-origin:center;animation:funkeln 2.4s ease-in-out infinite}
+.funkeln:nth-of-type(2n){animation-delay:-1.2s}
+@keyframes funkeln{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.6)}}
+@media (prefers-reduced-motion:reduce){.funkeln{animation:none}}
+.item.event::after{content:"EVENT";position:absolute;bottom:2px;right:3px;font:700 8px/1 var(--bb-font-mono);color:#8E6CF2;letter-spacing:.5px}
+.fus-teil.haupt{box-shadow:0 0 0 3px var(--bb-akzent)}
+.fus-regel{font-size:11.5px;color:var(--bb-nebentext);margin:2px 0 0}
+.fus-warn{color:var(--bb-fehler);font-weight:600;font-size:13px}
+.rollen-filter{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.rollen-filter::-webkit-scrollbar{display:none}
+.chip-knopf{flex:none;display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--bb-linie);background:var(--bb-flaeche);color:var(--bb-text);font:600 13px var(--bb-font-text);cursor:pointer}
+.chip-knopf.an{background:var(--bb-akzent);color:var(--bb-akzent-text);border-color:var(--bb-akzent)}
+.rolle-sym{flex:none;vertical-align:-2px;margin-right:3px}
+.held .held-rolle{font-size:10.5px;color:var(--bb-nebentext);font-family:var(--bb-font-mono);line-height:1.2}
+.set-seite{border-left:5px solid var(--sf)}
+.set-seite .sticker.leer svg{filter:grayscale(1);opacity:.35}
+.set-seite.event{outline:2px dashed #F7C948;outline-offset:-3px}
+.set-seite.zu .sticker-raster{filter:blur(5px);pointer-events:none}
+.set-hinweis{margin:8px 0 0;font-size:13px;color:var(--bb-nebentext)}
 @keyframes quanten{0%,100%{box-shadow:var(--schatten),0 0 0 2px rgba(46,196,182,.5)}50%{box-shadow:var(--schatten),0 0 10px 3px rgba(142,108,242,.55)}}
-.item.r4{box-shadow:var(--schatten),0 0 0 2px rgba(224,86,107,.3)}
-.werkbank .r4{--rf:#E0566B} .werkbank .r5{--rf:#2EC4B6}
+.werkbank .r4{--rf:#2EC4B6}
 .rar-punkt{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px;border:0!important}
-.rar-punkt.r1{background:#4C8DF2} .rar-punkt.r2{background:#8E6CF2} .rar-punkt.r3{background:#F29E4C} .rar-punkt.r4{background:#E0566B} .rar-punkt.r5{background:linear-gradient(135deg,#2EC4B6,#8E6CF2)}
-@media (prefers-reduced-motion:reduce){.item.r5,.slot.r5,.item-gross.r5{animation:none}}
+.rar-punkt.r1{background:#4C8DF2} .rar-punkt.r2{background:#8E6CF2} .rar-punkt.r3{background:#F29E4C} .rar-punkt.r4{background:linear-gradient(135deg,#2EC4B6,#8E6CF2)}
+@media (prefers-reduced-motion:reduce){.item.r4,.slot.r4,.item-gross.r4{animation:none}}
 #faehig-name{text-align:center;line-height:1.1}
 #faehig-name small,.tipp b small{font-family:var(--bb-font-mono);font-size:9px;letter-spacing:1px;text-transform:uppercase;opacity:.7;font-weight:700}
 .tipp b small{font-size:10px}
@@ -948,6 +991,14 @@ html[lang=en] .wahl .kt-text{font-size:12.5px!important}
 .store-reihe{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
 .store-karte{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px;border-radius:16px;background:var(--bb-flaeche);box-shadow:var(--schatten);text-align:center}
 .store-karte small{font-size:12px;color:var(--bb-nebentext)}
+.store-neu{margin:2px 0 0;font-size:12.5px}
+.store-ware{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px}
+.ware-karte{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 10px;border-radius:16px;background:var(--bb-flaeche);box-shadow:var(--schatten);border-top:5px solid var(--rf);text-align:center;min-width:0}
+.ware-karte b{font-size:14px;line-height:1.25;overflow-wrap:anywhere}
+.ware-karte small{font-size:11.5px;color:var(--bb-nebentext);line-height:1.3}
+.ware-karte .ware-rar{font-family:var(--bb-font-mono);display:flex;align-items:center;gap:4px}
+.ware-karte .preis-knopf{margin-top:auto}
+.paket-inhalt{font-size:12.5px;color:var(--bb-nebentext);margin-top:4px}
 .store-ico{height:34px;display:grid;place-items:center}
 .store-ico.video{width:34px;border-radius:50%;background:var(--bb-tinte);color:#fff;font-size:14px}
 .zeile.paket b{font-size:15px}
@@ -1115,6 +1166,10 @@ html.presenter #menue,html.presenter #spiel{top:30px}
 .feier-medaille.mini{width:40px;height:40px;border-width:2px;box-shadow:none}.feier-medaille.mini svg{width:22px;height:22px}
 .feier-werte{font-family:var(--bb-font-mono);font-size:14px}
 .feier-aktion{position:relative;max-width:260px;margin-top:12px}
+.feier-karte .feier-wo{margin-top:10px;font-family:var(--bb-font-mono);font-size:12.5px;color:#F7E4D4}
+.feier-eintrag .feier-wo-k{font-size:10px}
+.feier-zurueck{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;width:auto;min-width:140px;padding:0 20px;display:flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.feier-rest{display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:11px;background:#F7C948;color:#1C2E4A;font-family:var(--bb-font-mono);font-size:12px}
 .feier-fuss{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 18px);display:flex;flex-direction:column;align-items:center;gap:8px}
 .feier-fuss[hidden]{display:none}
 .feier-hinweis{font-family:var(--bb-font-mono);font-size:12px;color:#AEB7C8;letter-spacing:1px}

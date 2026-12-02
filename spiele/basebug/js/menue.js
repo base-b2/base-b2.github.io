@@ -55,6 +55,9 @@ function erfolgePruefen() {
   if (Object.values(SP.angelegt).every((v) => v != null && itemById(v))) erfolg('voll');
   skinsPruefen();
   if (aktivesSet()) erfolg('set');
+  const rang = Math.max(-1, ...SP.items.map(rarRang));
+  if (rang >= 3) erfolg('selten2'); if (rang >= 6) erfolg('episch2'); if (rang >= 9) erfolg('legendaer2'); if (rang >= 10) erfolg('quanten');
+  for (const h in HELDEN) { if (HELDEN[h].neu34 && SP.helden[h]) erfolg('held_' + h); if (SP.helden[h] >= HELD_MAX) erfolg('heldmax'); }
 }
 
 /* ---------- Spielen ---------- */
@@ -62,9 +65,10 @@ function tabSpielen() {
   const ki = Math.min(2, Math.floor((gewLv - 1) / 10)), k = KAPITEL[ki], st = SP.sterne[gewLv] || 0, erst = !SP.sterne[gewLv];
   const garant = gewLv % 5 === 0 && !SP.garantie[gewLv];
   const offen = abholAnzahl();
-  let h = (offen ? `<button class="abhol-banner" data-akt="zuaufgaben">${IK.geschenk}Belohnungen abholbereit<span>${offen}</span></button>` : '') + `<div class="etikett">KAPITEL ${ki + 1}</div><h2>${k.n}</h2>
+  let h = `<div class="etikett">KAPITEL ${ki + 1}</div><h2>${k.n}</h2>
   <div class="buehnen-karte ${k.k}">
    <canvas id="vorschau" width="160" height="160" style="width:120px;height:120px"></canvas>
+   ${offen ? `<div><button class="belohnung-zeile abhol-zeile" data-akt="zuaufgaben">${IK.geschenk}${L('Belohnungen abholbereit')}<span>${offen}</span></button></div>` : ''}
    <div class="levelwahl">
     <button class="ikon" data-akt="lvzur" aria-label="Level zurück" ${gewLv <= 1 ? 'disabled' : ''}>${IK.links}</button>
     <div><div class="etikett">LEVEL</div><div class="levelnr">${gewLv}</div><div class="sterne">${sterneHtml(st)}</div></div>
@@ -95,16 +99,26 @@ function vorschau() { const c = $('vorschau'); if (!c) return; const x = c.getCo
   heldMalen(x, SP.held, 10, 6 + (reduziert ? 0 : Math.sin(vt * 3) * 4), 140, !reduziert && vt % 3.2 > 3.02); }
 
 /* ---------- Helden ---------- */
+let heldFilter = '';
+/* Rollen-Symbol: kleines Linien-Icon in der Farbe der Rolle */
+const ROLLEN_ICON = { Allrounder: 'M12 4v16M4 12h16', Einzelziel: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0', 'Fläche': 'M12 12m-8 0a8 8 0 1 0 16 0a8 8 0 1 0 -16 0M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+  Kontrolle: 'M12 3v18M4 7.5l16 9M20 7.5l-16 9', 'Unterstützung': 'M12 20V4M6 10l6-6 6 6', Verteidigung: 'M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6z',
+  Mehrfachziel: 'M5 6l6 6-6 6M13 6l6 6-6 6', Luftabwehr: 'M3 18l9-12 9 12M8 18h8', Fallen: 'M4 16h16M6 16l2-6 2 6M10 16l2-6 2 6M14 16l2-6 2 6', Heilung: 'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z' };
+const rolleSym = (r) => `<svg class="rolle-sym" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="${ROLLEN_FARBE[r] || 'currentColor'}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ROLLEN_ICON[r] || ''}"/></svg>`;
 function tabHelden() {
   const id = zeigeHeld || SP.held, h = HELDEN[id], lv = SP.helden[id], w = heldWerte(id);
-  let s = `<div class="etikett">HELDEN</div><h2>Wer jagt die Bugs?</h2><div class="helden">`;
-  for (const k in HELDEN) { const x = HELDEN[k], hat = SP.helden[k];
-    s += `<button class="held ${hat ? '' : 'gesperrt'}" data-akt="heldzeig" data-wert="${k}" aria-pressed="${id === k}">${cvs('held:' + k, 56)}<b>${x.n}</b><span>${hat ? 'Stufe ' + hat + (SP.held === k ? ' | aktiv' : '') : x.preis + ' Bits'}</span></button>`; }
-  s += `</div><div class="detail"><span class="held-gross${lv ? '' : ' gesperrt'}">${svg('held_' + id, 92)}</span><div class="etikett">${lv ? 'STUFE ' + lv + ' / ' + HELD_MAX : 'GESPERRT'}</div><h2 style="margin:4px 0">${h.n}</h2><p>${h.info}</p>
-  <table class="werte"><tr><th>Atk.</th><td>${fmt(w.atk)}${lv && lv < HELD_MAX ? ' <span class="plus">-> ' + fmt(w.atk * WACHS.held) + '</span>' : ''}</td></tr>
+  const rollen = [...new Set(Object.values(HELDEN).map((x) => x.rolle))];
+  let s = `<div class="etikett">HELDEN</div><h2>Wer jagt die Bugs?</h2>
+    <div class="rollen-filter" role="group" aria-label="${L('Nach Rolle filtern')}">${['', ...rollen].map((r) => `<button class="chip-knopf${heldFilter === r ? ' an' : ''}" data-akt="heldfilter" data-wert="${r}" aria-pressed="${heldFilter === r}">${r ? rolleSym(r) + L(r) : L('Alle')}</button>`).join('')}</div><div class="helden">`;
+  for (const k in HELDEN) { const x = HELDEN[k], hat = SP.helden[k]; if (heldFilter && x.rolle !== heldFilter) continue;
+    s += `<button class="held ${hat ? '' : 'gesperrt'}" data-akt="heldzeig" data-wert="${k}" aria-pressed="${id === k}">${cvs('held:' + k, 56)}<b>${x.n}</b><small class="held-rolle">${rolleSym(x.rolle)}${L(x.rolle)}</small><span>${hat ? 'Stufe ' + hat + (SP.held === k ? ' | aktiv' : '') : zahl(x.preis) + ' Bits'}</span></button>`; }
+  s += `</div><div class="detail"><span class="held-gross${lv ? '' : ' gesperrt'}">${svg('held_' + id, 92)}</span><div class="etikett">${lv ? 'STUFE ' + lv + ' / ' + HELD_MAX : 'GESPERRT'}</div><h2 style="margin:4px 0">${h.n}</h2><p>${L(h.info)}</p>
+  <table class="werte"><tr><th>${L('Rolle')}</th><td><b>${L(h.rolle)}</b> | ${L(HELD_ROLLEN[h.rolle])}</td></tr><tr><th>Atk.</th><td>${fmt(w.atk)}${lv && lv < HELD_MAX ? ' <span class="plus">-> ' + fmt(w.atk * WACHS.held) + '</span>' : ''}</td></tr>
   <tr><th>Feuerrate</th><td>${fmt(w.rate, 2)}/s</td></tr><tr><th>Krit.</th><td>${Math.round(w.krit * 100)} % (doppelter Schaden)</td></tr>
   <tr><th>Angriff</th><td>${h.artT}</td></tr><tr><th>Skill<br>${h.f.n}</th><td>${h.f.t} Abklingzeit ${h.f.cd} s.</td></tr></table>`;
-  if (!lv) s += `<button class="knopf" data-akt="heldkauf" data-wert="${id}" ${SP.bits < h.preis ? 'disabled' : ''}>Freischalten | ${h.preis} Bits</button>`;
+  if (!lv) { s += `<button class="knopf" data-akt="heldkauf" data-wert="${id}" ${SP.bits < h.preis ? 'disabled' : ''}>Freischalten | ${zahl(h.preis)} Bits</button>`;
+    s += SP.probe[id] ? `<p class="leer">${L('Probespiel schon genutzt.')}</p>`
+      : `<button class="knopf2" data-akt="heldprobe" data-wert="${id}">${L('Einmal gratis ausprobieren')} | Level ${Math.min(SP.frei, MAXLV)}</button>`; }
   else { if (SP.held !== id) s += `<button class="knopf" data-akt="heldwahl" data-wert="${id}">Einsetzen</button>`;
     if (lv < HELD_MAX) s += `<button class="knopf2" data-akt="heldauf" data-wert="${id}" ${SP.bits < heldKosten(lv) ? 'disabled' : ''}>Verbessern | ${heldKosten(lv)} Bits</button>`;
     else s += '<p>Höchste Stufe erreicht.</p>'; s += talenteHtml(id); }
@@ -117,7 +131,7 @@ function tabAusruestung() {
   let s = `<div class="etikett">AUSRÜSTUNG</div><h2>Kampfkraft ${zahl(kampfkraft())}</h2><div class="ausr">`;
   const slotKnopf = (sl) => { const it = itemById(SP.angelegt[sl]);
     const sst = it && setStufen()[it.set];
-    return `<button class="slot ${it ? 'r' + it.r : ''}${sst ? ' set-an' : ''}" ${sst ? `style="--sf:${SETS[it.set].f}"` : ''} data-akt="${it ? 'item' : 'slotleer'}" data-wert="${it ? it.id : sl}">${cvs('item:' + sl + (it ? ':' + it.set : ''), 40, !it)}${it ? rarSym(it.r, 13) : ''}<span>${it ? 'St. ' + it.lv : SLOTS[sl].n}</span></button>`; };
+    return `<button class="slot ${it ? 'r' + it.r + ' u' + (it.u || 0) : ''}${sst ? ' set-an' : ''}" ${sst ? `style="--sf:${SETS[it.set].f}"` : ''} data-akt="${it ? 'item' : 'slotleer'}" data-wert="${it ? it.id : sl}">${cvs('item:' + sl + (it ? ':' + it.set : ''), 40, !it)}${it ? rarSym(it.r, 13, it.u) : ''}<span>${it ? 'St. ' + it.lv : SLOTS[sl].n}</span></button>`; };
   s += `<div class="ausr-spalte">${slotKnopf('tastatur')}${slotKnopf('maus')}</div>${cvs('held:' + SP.held, 110)}<div class="ausr-spalte">${slotKnopf('kopfhoerer')}${slotKnopf('netzteil')}</div></div>
   <div class="ausr-werte">${Object.keys(SLOTS).map((sl) => `<div class="wert-kachel${b[sl] ? '' : ' null'}"><span>${SLOTS[sl].stat}</span><b>+${fmt(b[sl])}${SLOTS[sl].einh ? ' ' + SLOTS[sl].einh : ''}</b></div>`).join('')}</div>
   `;
@@ -132,41 +146,47 @@ function tabAusruestung() {
       <p class="${stf >= 2 ? 'an' : ''}"><span class="set-stufe">2</span>${st.b2.t}</p><p class="${stf >= 4 ? 'an' : ''}"><span class="set-stufe">4</span>${st.b4.t}</p></div>`; }).join('') + '</div>';
   const fg = fusionsGruppen();
   if (fg.length) s += werkbank(fg);
-  s += `<div class="etikett" style="margin-top:16px">INVENTAR | ${SP.items.length} TEILE</div><p class="leer">${FUSION_ANZAHL} gleiche Teile (gleicher Platz, gleiche Seltenheit) lassen sich zur nächsten Seltenheit upcyceln.</p>`;
+  s += `<div class="etikett" style="margin-top:16px">INVENTAR | ${SP.items.length} TEILE</div><p class="leer">${L('Upcyceln immer mit gleichem Platz: 2 gewöhnliche Teile ergeben ein seltenes. Innerhalb einer Hauptstufe (z. B. Selten → Selten 1 → Selten 2) reichen 2 Teile, das Set ist egal. Für die nächste Hauptstufe braucht es 3 Teile mit gleichem Set und gleicher Stufe. Quanten gibt es nur aus Legendär 2.')}</p>`;
   if (!SP.items.length) return s + '<p class="leer">Noch leer. Bosse, Gummienten und jedes fünfte Level lassen Ausrüstung fallen.</p>' + skinHtml() + zusatz + benchBoniHtml();
   const angelegt = new Set(Object.values(SP.angelegt));
   s += '<div class="inventar">';
   /* angelegte Teile eines aktiven Sets leuchten in der Set-Farbe */
   const leuchtet = (it) => angelegt.has(it.id) && stufen[it.set] ? ` set-an" style="--sf:${SETS[it.set].f}` : '';
-  for (const it of [...SP.items].sort((a, c) => c.r - a.r || c.lv - a.lv))
-    s += `<button class="item r${it.r}${leuchtet(it)}" data-akt="item" data-wert="${it.id}" aria-label="${esc(itemName(it))}">${cvs('item:' + it.slot + ':' + it.set, 36)}<span>St. ${it.lv}</span>${rarSym(it.r, 13)}<i class="set-mark">${SETS[it.set].n}</i>${angelegt.has(it.id) ? '<i class="an-mark">✓</i>' : ''}${it.neu ? '<i class="neu-mark">NEU</i>' : ''}</button>`;
+  for (const it of [...SP.items].sort((a, c) => rarRang(c) - rarRang(a) || c.lv - a.lv))
+    s += `<button class="item r${it.r} u${it.u || 0}${SETS[it.set].exklusiv ? ' event' : ''}${leuchtet(it)}" data-akt="item" data-wert="${it.id}" aria-label="${esc(itemName(it) + ', ' + rarName(it))}">${cvs('item:' + it.slot + ':' + it.set, 36)}<span>St. ${it.lv}</span>${rarSym(it.r, 13, it.u)}<i class="set-mark">${SETS[it.set].n}</i>${angelegt.has(it.id) ? '<i class="an-mark">✓</i>' : ''}${it.neu ? '<i class="neu-mark">NEU</i>' : ''}</button>`;
   return s + '</div>' + skinHtml() + zusatz + benchBoniHtml();
 }
-/* Fusions-Werkbank im Ausrüstungs-Tab: drei Teile fliegen zusammen, das neue Teil erscheint an Ort und Stelle */
-const fusTeile = (gr) => [...gr].sort((a, b) => a.lv - b.lv || a.inv - b.inv).slice(0, FUSION_ANZAHL);
-/* Ziel-Set je Fusionsgruppe (Platz:Seltenheit). Ohne Wahl: das häufigste Set der eingesetzten Teile. */
+/* Upcycling-Werkbank im Ausrüstungs-Tab: die Teile fliegen ins Hauptteil, das eine Stufe aufsteigt */
+/* Hauptteil je Gruppe: gewählt über das Ergebnis-Set (oder im Teil-Fenster), sonst das stärkste Teil */
 const fusWahl = new Map();
-function fusZielSet(gr) { const teile = fusTeile(gr), k = gr[0].slot + ':' + gr[0].r, w = fusWahl.get(k);
-  if (w && teile.some((i) => i.set === w)) return w;
-  const z = {}; for (const i of teile) z[i.set] = (z[i.set] || 0) + 1; return Object.keys(z).sort((a, b) => z[b] - z[a])[0]; }
+const fusKey = (gr) => fusSchluessel(gr[0]);
+function fusHaupt(gr) { const w = fusWahl.get(fusKey(gr)); if (w == null) return null;
+  if (typeof w === 'number') return gr.find((i) => i.id === w) || null;
+  return [...gr].filter((i) => i.set === w).sort(fusStaerke)[0] || null; }
+const fusTeile = (gr) => { const a = fusAuswahl(gr, fusHaupt(gr)); return [a.haupt, ...a.weg]; };
+const fusZielSet = (gr) => fusTeile(gr)[0].set;
+const zielName = (it) => rarName(fusZiel(it));
 function werkbank(fg) {
-  return `<div class="werkbank"><div class="etikett">${IK.fusion}UPCYCLING | ${fg.length} MÖGLICH</div>` + (fusHinweis ? `<p class="fus-hinweis">${fusHinweis}</p>` : '') + fg.map((gr, i) => { const r = gr[0].r, sl = gr[0].slot, teile = fusTeile(gr), ziel = fusZielSet(gr);
-    const sets = [...new Set(teile.map((t) => t.set))];
-    return `<div class="fus-zeile r${r + 1}${fusOffen.has(sl + ':' + r) ? ' wahl' : ''}" data-fz="${i}" data-key="${sl}:${r}">
-      <div class="fus-teile">${teile.map((it) => `<span class="fus-teil r${it.r}">${cvs('item:' + sl + ':' + it.set, 30)}${rarSym(it.r, 11)}<i>St. ${it.lv}</i></span>`).join('')}</div>
+  return `<div class="werkbank"><div class="etikett">${IK.fusion}UPCYCLING | ${fg.length} MÖGLICH</div>` + (fusHinweis ? `<p class="fus-hinweis">${fusHinweis}</p>` : '') + fg.map((gr, i) => {
+    const sl = gr[0].slot, teile = fusTeile(gr), h = teile[0], z = fusZiel(h), ziel = h.set, key = fusKey(gr);
+    const sets = [...new Set(gr.map((t) => t.set))], warn = fusWarnung(gr, h).length;
+    return `<div class="fus-zeile r${z.r}${fusOffen.has(key) ? ' wahl' : ''}" data-fz="${i}" data-key="${key}">
+      <div class="fus-teile">${teile.map((it, j) => `<span class="fus-teil r${it.r}${j ? '' : ' haupt'}${SETS[it.set].exklusiv ? ' event' : ''}">${cvs('item:' + sl + ':' + it.set, 30)}${rarSym(it.r, 11, it.u)}<i>St. ${it.lv}</i></span>`).join('')}</div>
       <span class="fus-pfeil" aria-hidden="true">→</span>
-      <span class="fus-ziel r${r + 1}">${cvs('item:' + sl + ':' + ziel, 30)}<i>?</i></span>
-      <div class="fus-text"><b>${SLOTS[sl].n}</b><p>${RAR[r].n} → <span class="fus-r">${RAR[r + 1].n}</span>${gr.length > FUSION_ANZAHL ? ' | ' + gr.length + ' Stück' : ''}</p></div>
-      <button class="knopf-klein" data-akt="fusion" data-wert="${sl}:${r}">Upcyceln</button>
-      <div class="fus-sets"><span class="etikett">ERGEBNIS-SET</span>${sets.map((s) => `<button class="fus-set${s === ziel ? ' an' : ''}" style="--sf:${SETS[s].f}" data-akt="fusset" data-wert="${sl}:${r}:${s}" ${sets.length < 2 ? 'disabled' : ''}>${SETS[s].n}</button>`).join('')}
-        <p>${setBonusText(ziel)}</p></div></div>`; }).join('') +
+      <span class="fus-ziel r${z.r}">${cvs('item:' + sl + ':' + ziel, 30)}<i>?</i></span>
+      <div class="fus-text"><b>${SLOTS[sl].n}</b><p>${rarName(h)} → <span class="fus-r">${zielName(h)}</span>${gr.length > teile.length ? ' | ' + gr.length + ' Stück' : ''}</p>
+        <p class="fus-regel">${h.r === 0 ? L('2 Teile, Set egal') : z.r > h.r ? L('Neue Hauptstufe: gleiches Set, gleiche Stufe') : L('2 Teile derselben Hauptstufe, Set egal')}</p></div>
+      <button class="knopf-klein" data-akt="fusion" data-wert="${key}">Upcyceln</button>
+      <div class="fus-sets"><span class="etikett">${L('HAUPTTEIL | ERGEBNIS-SET')}</span>${sets.map((s) => `<button class="fus-set${s === ziel ? ' an' : ''}" style="--sf:${SETS[s].f}" data-akt="fusset" data-wert="${key}|${s}" ${sets.length < 2 ? 'disabled' : ''}>${SETS[s].n}</button>`).join('')}
+        <p>${setBonusText(ziel)}</p>${warn ? `<p class="fus-warn">${L('Achtung: Ein Event-Teil würde verbraucht.')}</p>` : ''}</div></div>`; }).join('') +
     (fusionenGesamt() > 1 ? `<button class="knopf2 fus-alle" data-akt="fusionalle">${IK.fusion}Alles upcyceln | ${fusionenGesamt()} Upcycles</button>` : '') +
-    `<p class="leer">Die schwächsten Teile werden zuerst verwendet, 50 % der investierten Bits gibt es zurück.</p></div>`; }
-/* Wie viele Fusionen „Alle fusionieren“ insgesamt macht, wenn neue Teile gleich weiterfusioniert werden */
-function fusionenGesamt() { const n = {}; let summe = 0;
-  for (const it of SP.items) { const k = it.slot + ':' + it.r; n[k] = (n[k] || 0) + 1; }
-  for (let r = 0; r < RAR_MAX; r++) for (const sl in SLOTS) { const f = Math.floor((n[sl + ':' + r] || 0) / FUSION_ANZAHL); if (!f) continue;
-    summe += f; n[sl + ':' + (r + 1)] = (n[sl + ':' + (r + 1)] || 0) + f; }
+    `<p class="leer">${L('Das Hauptteil steigt auf und behält Stufe, Set und Bits. Die anderen Teile werden verbraucht, 50 % ihrer Bits gibt es zurück. Event-Teile werden nie automatisch verbraucht.')}</p></div>`; }
+/* Wie viele Upcycles „Alles upcyceln“ insgesamt macht (grob: jede Gruppe einmal je Runde, simuliert) */
+function fusionenGesamt() { const kopie = SP.items.map((i) => ({ ...i })); let summe = 0;
+  for (let runde = 0; runde < 40; runde++) { const m = {};
+    for (const it of kopie) { const k = fusSchluessel(it); if (k) (m[k] = m[k] || []).push(it); }
+    const gr = Object.values(m).filter((l) => l.length >= fusBedarf(l) && !fusWarnung(l).length); if (!gr.length) break;
+    for (const g of gr) { const a = fusAuswahl(g); const z = fusZiel(a.haupt); a.haupt.r = z.r; a.haupt.u = z.u; for (const w of a.weg) kopie.splice(kopie.indexOf(w), 1); summe++; } }
   return summe; }
 let fusLaeuft = false;
 const warte = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -177,17 +197,24 @@ async function fusionAnimieren(zeile, gr, bevorzugt) {
   for (const b of zeile.querySelectorAll('button')) b.disabled = true;
   zeile.classList.add('laeuft'); ton('bau');
   await warte(reduziert ? 0 : 600);
-  const e = fusioniere(gr, bevorzugt, fusZielSet(gr));
-  ziel.className = 'fus-ziel r' + e.neu.r + ' fertig'; ziel.innerHTML = cvs('item:' + e.neu.slot + ':' + e.neu.set, 30) + '<i>St. 1</i>'; malen(ziel);
-  zeile.querySelector('.fus-text').innerHTML = `<b>${esc(itemName(e.neu))}</b><p><span class="fus-r">${RAR[e.neu.r].n}</span> | Set ${SETS[e.neu.set].n}${e.rueck ? ' | +' + e.rueck + ' Bits' : ''}</p>`;
+  const e = fusioniere(gr, bevorzugt || fusHaupt(gr));
+  ziel.className = 'fus-ziel r' + e.neu.r + ' fertig'; ziel.innerHTML = cvs('item:' + e.neu.slot + ':' + e.neu.set, 30) + '<i>St. ' + e.neu.lv + '</i>'; malen(ziel);
+  zeile.querySelector('.fus-text').innerHTML = `<b>${esc(itemName(e.neu))}</b><p><span class="fus-r">${rarName(e.neu)}</span> | Set ${SETS[e.neu.set].n}${e.rueck ? ' | +' + e.rueck + ' Bits' : ''}</p>`;
   zeile.classList.add('fertig'); ton('drop'); vib(40);
   return e; }
 /* Einzelne Fusionen laufen parallel (jede Zeile für sich), neu gezeichnet wird erst, wenn alle fertig sind. */
 let fusAktiv = 0, fusHinweis = '';
 const fusOffen = new Set(); /* Gruppen (Platz:Seltenheit), für die vor dem Weiterfusionieren ein Ziel-Set gewählt werden muss */
-const fusKey = (gr) => gr[0].slot + ':' + gr[0].r;
-const fusGemischt = (gr) => new Set(fusTeile(gr).map((i) => i.set)).size > 1;
-async function fusionEinzeln(zeile, gr, bevorzugt) {
+const fusGemischt = (gr) => new Set(gr.map((i) => i.set)).size > 1;
+/* Event-Teile verschwinden nie ohne Nachfrage: würde eins verbraucht und das neue Teil hat ein anderes Set, erst fragen */
+function fusionEinzeln(zeile, gr, bevorzugt) {
+  if (fusLaeuft || !zeile || zeile.dataset.laeuft) return;
+  const warn = fusWarnung(gr, bevorzugt || fusHaupt(gr));
+  if (warn.length) { const h = fusAuswahl(gr, bevorzugt || fusHaupt(gr)).haupt;
+    dialog(L('Event-Teil'), L('{t} (Set {s}) würde verbraucht. Das neue Teil hat Set {z} und bekommt damit einen anderen Set-Bonus. Event-Teile gibt es nur in Events. Trotzdem upcyceln?',
+      { t: itemName(warn[0]) + ' | ' + rarName(warn[0]), s: SETS[warn[0].set].n, z: SETS[h.set].n }), L('Trotzdem upcyceln'), () => fusionLos(zeile, gr, bevorzugt)); return; }
+  return fusionLos(zeile, gr, bevorzugt); }
+async function fusionLos(zeile, gr, bevorzugt) {
   if (fusLaeuft || !zeile || zeile.dataset.laeuft) return; zeile.dataset.laeuft = '1'; fusAktiv++;
   try { await fusionAnimieren(zeile, gr, bevorzugt); fusOffen.delete(fusKey(gr)); erfolg('fusion'); speichern(); await warte(reduziert ? 500 : 1300); }
   finally { fusAktiv--; if (!fusAktiv && !fusLaeuft && !S) werkbankNeu(); } }
@@ -200,11 +227,12 @@ function werkbankNeu() { fusIntern = true; try { menueZeigen(); } finally { fusI
    wurde noch kein Ziel-Set gewählt, hält die Kette an, damit du wählen kannst. Danach geht es mit „Alle fusionieren“ weiter. */
 async function fusionKette() {
   if (fusLaeuft || fusAktiv) return; fusLaeuft = true; fusHinweis = '';
-  let sichtbar = new Set(fusionsGruppen().map(fusKey)); /* diese Zeilen hat der Spieler gesehen, ihre Vorauswahl gilt */
+  let sichtbar = new Set(fusionsGruppen().map(fusKey)), eventStop = false; /* diese Zeilen hat der Spieler gesehen, ihre Vorauswahl gilt */
   try {
-    for (let runde = 0; runde < 12; runde++) {
+    for (let runde = 0; runde < 40; runde++) {
       const gruppen = fusionsGruppen(), los = [], warten = [];
-      for (const gr of gruppen) { const k = fusKey(gr); if (fusGemischt(gr) && !sichtbar.has(k) && !fusWahl.has(k)) warten.push(k); else los.push(gr); }
+      for (const gr of gruppen) { const k = fusKey(gr); if (fusWarnung(gr, fusHaupt(gr)).length) { eventStop = true; continue; }
+        if (fusGemischt(gr) && !sichtbar.has(k) && !fusWahl.has(k)) warten.push(k); else los.push(gr); }
       if (!los.length) { for (const k of warten) fusOffen.add(k); break; }
       for (const b of document.querySelectorAll('.werkbank button')) b.disabled = true;
       const zeilen = [...document.querySelectorAll('.fus-zeile')];
@@ -217,24 +245,28 @@ async function fusionKette() {
       sichtbar = new Set(); await warte(reduziert ? 0 : 300);
     }
     const offen = fusionsGruppen().filter((gr) => fusOffen.has(fusKey(gr)));
-    if (offen.length) fusHinweis = 'Neue Stufe mit gemischten Sets: Bitte bei den markierten Zeilen das Ergebnis-Set wählen und dann erneut „Alles upcyceln“ tippen.';
+    if (offen.length) fusHinweis = L('Neue Stufe mit gemischten Sets: Bitte bei den markierten Zeilen das Ergebnis-Set wählen und dann erneut „Alles upcyceln“ tippen.');
+    if (eventStop) fusHinweis = (fusHinweis ? fusHinweis + ' ' : '') + L('Zeilen, in denen ein Event-Teil verbraucht würde, bitte einzeln upcyceln.');
     await warte(reduziert ? 500 : 1200);
   } finally { fusLaeuft = false; if (!S) { werkbankNeu(); if (fusHinweis) { const wb = document.querySelector('.werkbank'); if (wb) wb.scrollIntoView({ block: 'nearest' }); } } } }
 /* Fusion über das Teil-Fenster (bevorzugtes Teil) */
 async function fusionStarten(zeilen, gruppen, bevorzugt) { await fusionEinzeln(zeilen[0], gruppen[0], bevorzugt); }
 function itemZeigen(id) {
-  const it = itemById(id); if (!it) return; if (it.neu) { delete it.neu; speichern(); } const sl = SLOTS[it.slot], an = SP.angelegt[it.slot] === it.id, k = itemKosten(it), max = RAR[it.r].max;
-  const fusGr = fusionsGruppen().find((gr) => gr.includes(it));
-  const nachher = it.lv < max ? Math.round(sl.basis * RAR[it.r].m * (1 + WACHS.item * it.lv) * 10) / 10 : null;
-  $('ov-item-inhalt').innerHTML = `<div class="item-gross r${it.r}">${cvs('item:' + it.slot + ':' + it.set, 72)}</div>
-   <div class="etikett">${RAR[it.r].n.toUpperCase()} | ${sl.n.toUpperCase()}</div><h2>${esc(itemName(it))}</h2>
+  const it = itemById(id); if (!it) return; if (it.neu) { delete it.neu; speichern(); } const sl = SLOTS[it.slot], an = SP.angelegt[it.slot] === it.id, k = itemKosten(it), max = rarMax(it);
+  const fusGr = fusionsGruppen().find((gr) => gr.includes(it)), fk = fusSchluessel(it);
+  const fusN = fk ? SP.items.filter((x) => fusSchluessel(x) === fk).length : 0, fusB = fusBedarfTeil(it);
+  const nachher = it.lv < max ? itemWert(it, it.lv + 1) : null;
+  $('ov-item-inhalt').innerHTML = `<div class="item-gross r${it.r} u${it.u || 0}${SETS[it.set].exklusiv ? ' event' : ''}">${cvs('item:' + it.slot + ':' + it.set, 72)}</div>
+   <div class="etikett">${rarName(it).toUpperCase()} | ${sl.n.toUpperCase()}${SETS[it.set].exklusiv ? ' | EVENT' : ''}</div><h2>${esc(itemName(it))}</h2>
    <table class="werte"><tr><th>${sl.stat}</th><td>+${fmt(itemWert(it))}${sl.einh ? ' ' + sl.einh : ''}${nachher ? ' <span class="plus">-> ' + fmt(nachher) + '</span>' : ''}</td></tr>
    <tr><th>Stufe</th><td>${it.lv} / ${max}</td></tr><tr><th>Set</th><td>${SETS[it.set].n}</td></tr></table>
    <div class="etikett" style="text-align:left">SELTENHEITS-BONI</div>
    <div class="etikett" style="text-align:left;margin-top:-4px">SET ${SETS[it.set].n.toUpperCase()} | ${SLOTS[it.slot].n.toUpperCase()}</div>
-   <ul class="neben">${NEBEN[it.slot][it.set].map((n, i) => `<li class="${i < it.r ? 'an' : ''}"><span class="rar-punkt r${i + 1}"></span>${i < it.r ? '✓' : RAR[i + 1].n + ':'} ${bonusText(n.k, n.w)}</li>`).join('')}</ul>
-   <p class="set-info" style="--sf:${SETS[it.set].f}">${setBonusText(it.set)}</p>
-   ${fusGr ? `<button class="knopf2" data-iakt="fusion">${IK.fusion}Upcyceln (${fusGr.length}/${FUSION_ANZAHL}) -> ${RAR[it.r + 1].n}</button>` : it.r < RAR_MAX ? `<p class="leer">Upcyceln: ${SP.items.filter((x) => x.slot === it.slot && x.r === it.r).length} / ${FUSION_ANZAHL} gleiche Teile</p>` : ''}
+   <ul class="neben">${NEBEN[it.slot][it.set].map((n, i) => { const ab = Math.min(RAR_MAX, i + 1), an = i < nebenAnzahl(it.r);
+     return `<li class="${an ? 'an' : ''}"><span class="rar-punkt r${ab}"></span>${an ? '✓' : RAR[ab].n + ':'} ${bonusText(n.k, n.w)}</li>`; }).join('')}</ul>
+   <p class="set-info" style="--sf:${SETS[it.set].f}">${setBonusText(it.set)}${it.r >= RAR_MAX ? ' ' + L('Quanten zählt im Set als zwei Teile.') : ''}</p>
+   ${fusGr ? `<button class="knopf2" data-iakt="fusion">${IK.fusion}${L('Als Hauptteil upcyceln')} (${fusN}/${fusB}) → ${zielName(it)}</button>`
+     : fk ? `<p class="leer">${L('Upcyceln zu {z}: {a} / {b} passende Teile', { z: zielName(it), a: fusN, b: fusB })} (${it.r === 0 ? L('gleicher Platz') : (it.u || 0) < RAR[it.r].unter ? L('gleicher Platz, gleiche Hauptstufe') : L('gleicher Platz, gleiches Set, gleiche Stufe')})</p>` : ''}
    <button class="knopf" data-iakt="${an ? 'ab' : 'an'}">${an ? 'Ablegen' : 'Anlegen'}</button>
    <button class="knopf2" data-iakt="auf" ${it.lv >= max || SP.bits < k ? 'disabled' : ''}>${it.lv >= max ? 'Höchste Stufe' : 'Verbessern | ' + k + ' Bits'}</button>
    <button class="knopf2" data-iakt="zerlegen">Zerlegen | +${itemZerlegen(it)} Bits</button>
@@ -329,7 +361,12 @@ const AKTION = {
   spielen: () => quizVorLevel(levelInfo(gewLv)),
   haerte: (i) => levelStarten(levelInfo(null, +i)),
   herausf: (stufe) => levelStarten(herausfLevel(stufe)),
-  kisteab: (_, btn) => { const r = btn.getBoundingClientRect(), e = kisteAbholen(); ton(e.items ? 'drop' : 'muenze'); flieg(r, e.bits, e.items); menueZeigen();
+  kisteab: (_, btn) => { const r = btn.getBoundingClientRect(), k = SP.kiste.slice(), vorher = FEIER.length, e = kisteAbholen();
+    /* Abschluss-Feier: welche Level, was insgesamt; groß bei epischen Teilen oder vielen Bits */
+    const quellen = [...new Set(k.map((x) => x.q))], hoch = Math.max(-1, ...k.flatMap((x) => x.items.map((i) => i.r)));
+    const text = [e.bits ? '+' + zahl(e.bits) + ' Bits' : '', e.items ? L('{n} Ausrüstung', { n: e.items }) : ''].filter(Boolean).join(' | ');
+    FEIER.splice(vorher, 0, { art: 'kiste', titel: quellen.length === 1 ? quellen[0] : L('{n} Belohnungen', { n: quellen.length }), text, items: e.items, gross: hoch >= 2 || e.bits >= 1000 });
+    ton(e.items ? 'drop' : 'muenze'); flieg(r, e.bits, e.items); menueZeigen();
   },
   reparieren: () => { const n = standUebernehmen(JSON.parse(JSON.stringify(SP))); speichern(); gewLv = Math.min(SP.frei, MAXLV); tab = 'spielen';
     melde('Spielstand repariert', n ? eintraege(n) + ' ersetzt.' : 'Es wurde nichts Ungültiges gefunden.'); menueZeigen(); },
@@ -342,7 +379,11 @@ const AKTION = {
   slotleer: (sl) => { const best = SP.items.filter((i) => i.slot === sl).sort((a, b) => itemWert(b) - itemWert(a))[0];
     if (best) { SP.angelegt[sl] = best.id; menueZeigen(); } else melde('Kein Teil', 'Für ' + SLOTS[sl].n + ' hast du noch nichts gefunden.'); },
   /* Gruppe über Platz:Seltenheit suchen, nicht über die Position (die ändert sich, während andere Fusionen laufen) */
-  fusion: (k, btn) => { const [sl, r] = k.split(':'), gr = fusionsGruppen().find((g) => g[0].slot === sl && g[0].r === +r); if (gr) fusionEinzeln(btn.closest('.fus-zeile'), gr); },
+  heldfilter: (r) => { heldFilter = r || ''; menueZeigen(); },
+  heldprobe: (k) => { if (!HELDEN[k] || SP.helden[k] || SP.probe[k]) return;
+    dialog(L('Probespiel'), L('{n} spielt einmal gratis mit, im Level {l}. Danach ist das Probespiel für {n} verbraucht.', { n: HELDEN[k].n, l: Math.min(SP.frei, MAXLV) }), L('Los'), () => {
+      gewLv = Math.min(SP.frei, MAXLV); const info = levelInfo(gewLv); probeHeld = k; if (!levelStarten(info)) { probeHeld = null; return; } SP.probe[k] = 1; speichern(); }); },
+  fusion: (k, btn) => { const gr = fusionsGruppen().find((g) => fusKey(g) === k); if (gr) fusionEinzeln(btn.closest('.fus-zeile'), gr); },
   fusionalle: () => fusionKette(),
   buecher: (art) => buecherZeigen(art),
   zuaufgaben: () => zuAbholen(),
@@ -504,10 +545,24 @@ $('konto').onclick = () => { const k = SP.konto, z = kontoZiel(k.st); let h = `<
 
 /* ---------- Skill-Bücher ---------- */
 const buchSym = (id, px) => BUECHER[id].turm ? svg('turm_' + BUECHER[id].turm, px) : svg(BUECHER[id].sym, px);
-function buchLeiste() { let h = '<div class="buch-leiste"><span class="etikett">SKILL-BÜCHER</span><div class="buch-slots">';
+/* Freischaltung ab Level BUCH_AB_LEVEL (Level davor geschafft). Wer schon Bücher besitzt, behält den Zugang. */
+const buecherOffen = () => !!window.PRESENTER_AKTIV || SP.frei >= BUCH_AB_LEVEL || Object.keys(SP.buchR).length > 0;
+function buchLeiste() {
+  if (!buecherOffen()) return `<div class="buch-leiste gesperrt"><span class="etikett">SKILL-BÜCHER</span><span class="buch-zu">${IK.schloss}${L('ab Level {n}', { n: BUCH_AB_LEVEL })}</span></div>`;
+  const leer = !SP.buchAn.off && !SP.buchAn.def; let h = '<div class="buch-leiste"><span class="etikett">SKILL-BÜCHER</span><div class="buch-slots">';
   for (const art of ['off', 'def']) { const id = SP.buchAn[art], b = id && BUECHER[id];
-    h += `<button class="buch-slot ${b ? 'voll r' + SP.buchR[id] : ''}" data-akt="buecher" data-wert="${art}">${b ? buchSym(id, 28) : svg('sym_buch', 28)}<span><small>${ARTN[art].toUpperCase()}</small>${b ? b.n : 'Buch wählen'}</span></button>`; }
+    h += `<button class="buch-slot ${b ? 'voll r' + SP.buchR[id] : leer ? 'hinweis' : ''}" data-akt="buecher" data-wert="${art}">${b ? buchSym(id, 28) : svg('sym_buch', 28)}<span><small>${ARTN[art].toUpperCase()}</small>${b ? b.n : 'Buch wählen'}</span></button>`; }
   return h + '</div></div>'; }
+/* Tipp nach einer Niederlage: Bücher helfen (wenn keins angelegt ist oder das Level schon mehrmals verloren ging) */
+const fehlVersuche = {};
+function buchTippHtml(key) { fehlVersuche[key] = (fehlVersuche[key] || 0) + 1; if (!buecherOffen()) return '';
+  const leer = !SP.buchAn.off || !SP.buchAn.def; if (!leer && fehlVersuche[key] < 2) return '';
+  return `<span class="buch-tipp">${svg('sym_buch', 26)}<span>${leer ? L('Tipp: Ein Skill-Buch macht einen Turm deutlich stärker. Pro Level passen ein offensives und ein defensives.') : L('Tipp: Ein anderes Skill-Buch passt vielleicht besser zu diesem Level.')}</span><button class="knopf-klein" data-buchtipp="1">${L('Zur Bibliothek')}</button></span>`; }
+/* einmal beim Freischalten: Feier mit Einsteiger-Buch geschenkt */
+function buecherNeuPruefen() { if (window.PRESENTER_AKTIV || SP.neuGesehen.buecher || !buecherOffen()) return; SP.neuGesehen.buecher = 1;
+  const id = BUCH_GESCHENK, b = BUECHER[id]; if (SP.buchR[id] == null) SP.buchR[id] = 0; if (!SP.buchAn[b.art]) SP.buchAn[b.art] = id;
+  feierDazu({ art: 'inhalt', titel: L('Skill-Bücher'), text: L('Pro Level ein offensives und ein defensives Buch. Sie machen Türme stärker oder helfen der Firewall. Geschenk zum Start: {b}.', { b: L(b.n) }),
+    wo: 'buecher', aktion: { text: L('Zur Bibliothek'), fn: () => { tab = 'spielen'; menueZeigen(); buecherZeigen(b.art); } } }); speichern(); }
 var buchTab = 'off';
 function buecherZeigen(art) { if (art) buchTab = art; const o = $('ov-item-inhalt');
   let h = `<div class="etikett">SKILL-BÜCHER</div><h2>Bibliothek</h2><p>Pro Level ein offensives und ein defensives Buch. Einmal gekauft, gehört es dir. Mit Bits zu höherer Seltenheit aufwerten.</p>
@@ -639,7 +694,7 @@ Object.assign(AKTION, {
   endlos: () => levelStarten(endlosLevel()),
   mini: () => miniStarten(),
   shop: (w) => shopVorschau(w),
-  fusset: (w) => { if (fusAktiv || fusLaeuft) return; const [sl, r, s] = w.split(':'); fusWahl.set(sl + ':' + r, s); fusOffen.delete(sl + ':' + r); if (!fusOffen.size) fusHinweis = ''; menueZeigen(); },
+  fusset: (w) => { if (fusAktiv || fusLaeuft) return; const [key, s] = w.split('|'); fusWahl.set(key, s); fusOffen.delete(key); if (!fusOffen.size) fusHinweis = ''; menueZeigen(); },
   skin: (k) => { SP.skin = k && SP.skins[k] ? k : ''; speichern(); menueZeigen(); },
   wocheab: (id, btn) => { wochePruefen(); const z = WOCHENZIELE.find((x) => x.id === id); if (!z || SP.woche.abgeholt[id] || wocheFort(id) < z.z) return;
     SP.woche.abgeholt[id] = 1; bitsDazu(z.b); flieg(btn.getBoundingClientRect(), z.b, 0); ton('muenze'); menueZeigen(); },
@@ -655,7 +710,7 @@ function shopVorschau(wert) { eventPruefen(); const [id, sl] = wert.split(':'), 
   if (id === 'teil') { const it = { slot: sl, set: 'hackathon', r: 2, lv: 1 }, slot = SLOTS[sl];
     kopf = `<div class="item-gross r2">${cvs('item:' + sl + ':hackathon', 72)}</div><div class="etikett">EPISCH | ${slot.n.toUpperCase()} | SET HACKATHON</div><h2>${itemName(it)}</h2>`;
     mitte = `<table class="werte"><tr><th>${slot.stat}</th><td>+${fmt(itemWert(it))}${slot.einh ? ' ' + slot.einh : ''}</td></tr><tr><th>Stufe</th><td>1 / ${RAR[2].max}</td></tr></table>
-      <div class="etikett" style="text-align:left">ZUSATZBONI</div><ul class="neben">${NEBEN[sl].hackathon.map((n, i) => `<li class="${i < 2 ? 'an' : ''}"><span class="rar-punkt r${i + 1}"></span>${i < 2 ? '✓' : RAR[i + 1].n + ':'} ${bonusText(n.k, n.w)}</li>`).join('')}</ul>
+      <div class="etikett" style="text-align:left">ZUSATZBONI</div><ul class="neben">${NEBEN[sl].hackathon.map((n, i) => `<li class="${i < 2 ? 'an' : ''}"><span class="rar-punkt r${i + 1}"></span>${i < 2 ? '✓' : RAR[Math.min(RAR_MAX, i + 1)].n + ':'} ${bonusText(n.k, n.w)}</li>`).join('')}</ul>
       <p class="set-info">${setBonusText('hackathon')}</p>`; }
   else kopf = `<div class="etikett">EVENT-SHOP</div><h2>${s.n}</h2>`;
   o.innerHTML = kopf + mitte + `<p class="leer">Du hast ${m} Marken.${genug ? '' : ' Dir fehlen ' + (s.preis - m) + '.'}</p>

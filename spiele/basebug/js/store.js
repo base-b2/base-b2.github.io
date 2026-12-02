@@ -5,9 +5,26 @@
    Nur Angebote mit festem, sichtbarem Inhalt, keine Lootboxen. */
 'use strict';
 const ECHTGELD_AKTIV = false;
-/* Pakete gegen Echtgeld. dauer = dauerhafter Kauf (wiederherstellbar), einmal = nur einmal kaufbar */
+/* Pakete. preis = Echtgeld-Text, bits = Preis in Bits. dauer = dauerhafter Kauf (wiederherstellbar), einmal = nur einmal kaufbar.
+   inhalt darf eine Funktion sein (Inhalt hängt vom Spielstand ab); liefert sie null, wird das Paket nicht angeboten. */
+const storeRng = (txt) => { let h = 2166136261; for (const ch of txt) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; };
+const storeSets = () => Object.keys(SETS).filter((s) => !SETS[s].exklusiv);
+/* Set der Woche für das Set-Paket */
+const wochenSet = () => { const k = storeSets(); return k[Math.floor(storeRng('set' + wocheId())() * k.length)]; };
 const PAKETE = [
-  { id: 'starter', n: 'Startpaket', preis: '2,99 €', einmal: true, inhalt: { bits: 1000, item: 2, daten: 20 }, t: 'Einmal je Spielstand. 1.000 Bits, ein episches Ausrüstungsteil und 20 Datenvolumen.' },
+  { id: 'starter', n: 'Startpaket', preis: '2,99 €', einmal: true, inhalt: { bits: 1000, daten: 20, teile: [{ r: 1, slot: 'tastatur', set: 'buero' }] }, t: 'Einmal je Spielstand.' },
+  { id: 'heldpaket', n: 'Helden-Paket', preis: '1,99 €', t: 'Der nächste Held, den Sie noch nicht haben, dazu 300 Bits.',
+    inhalt: () => { const k = Object.keys(HELDEN).filter((h) => !SP.helden[h]).sort((a, b) => HELDEN[a].preis - HELDEN[b].preis)[0]; return k ? { held: k, bits: 300 } : null; } },
+  { id: 'buchpaket', n: 'Buch-Paket', t: 'Die zwei günstigsten Skill-Bücher, die Ihnen noch fehlen. 20 % billiger als einzeln.',
+    inhalt: () => { if (!buecherOffen()) return null; const k = Object.keys(BUECHER).filter((b) => SP.buchR[b] == null).sort((a, b) => BUECHER[a].preis - BUECHER[b].preis).slice(0, 2);
+      return k.length ? { buecher: k } : null; },
+    bitsPreis: (i) => Math.round(i.buecher.reduce((s, b) => s + BUECHER[b].preis, 0) * 0.8 / 10) * 10 },
+  { id: 'setpaket', n: 'Set-Paket', preis: '3,99 €', t: 'Vier seltene Teile aus dem Set der Woche, eins für jeden Platz.',
+    inhalt: () => { const set = wochenSet(); return { teile: Object.keys(SLOTS).map((slot) => ({ r: 1, slot, set })) }; } },
+  /* Bewusst teuer: soll ein Ziel über Wochen sein, nicht nach einem halben Tag Farmen erledigt */
+  { id: 'setpaket_bits', n: 'Set-Paket (Bits)', t: 'Wie das Set-Paket, nur für Bits. Ein Ziel für viele Wochen.', bitsPreis: () => 20000,
+    inhalt: () => { const set = wochenSet(); return { teile: Object.keys(SLOTS).map((slot) => ({ r: 1, slot, set })) }; } },
   { id: 'beutel', n: 'Bit-Beutel', preis: '0,99 €', inhalt: { bits: 500 }, t: '500 Bits.' },
   { id: 'truhe', n: 'Bit-Truhe', preis: '4,99 €', inhalt: { bits: 3000 }, t: '3.000 Bits.' },
   { id: 'datenpaket', n: 'Datenpaket', preis: '1,99 €', inhalt: { daten: 60 }, t: '60 Datenvolumen, auch über das Maximum hinaus.' },
@@ -25,46 +42,71 @@ const GRATIS = [
   { id: 'g_daten', n: 'Datenvolumen +5', inhalt: { daten: 5 } },
 ];
 const DATEN_GRUND = DATENVOL.max;
-function storeTag() { if (SP.store.datum !== heute()) SP.store = { ...SP.store, datum: heute(), gratis: {}, werbung: {} }; }
+function storeTag() { if (SP.store.datum !== heute()) SP.store = { ...SP.store, datum: heute(), gratis: {}, werbung: {}, ware: {} }; }
+/* Ausrüstung des Tages: fester Platz, feste Seltenheit, festes Set (nie Event-Sets). Jedes Teil einmal am Tag. */
+const WARE_BITS = [150, 400, 1000];
+function tagesWare() { const z = storeRng('ware' + heute()), slots = Object.keys(SLOTS), sets = storeSets();
+  const rs = [0, 1, 1, 2]; if (z() < 1 / 3) rs[3] = 3;
+  return rs.map((r, i) => { const w = { id: 'w' + i, r, slot: slots[Math.floor(z() * slots.length)], set: sets[Math.floor(z() * sets.length)] };
+    if (r >= 3) w.preis = '2,99 €'; else w.bits = WARE_BITS[r]; return w; }); }
+const paketInhalt = (p) => typeof p.inhalt === 'function' ? p.inhalt() : p.inhalt || null;
+const paketBits = (p, i) => p.bitsPreis ? p.bitsPreis(i) : 0;
+const teilText = (t) => L('{s} ({r}), Set {set}', { r: L(RAR[t.r].n), s: L(SLOTS[t.slot].n), set: L(SETS[t.set].n) });
 /* Dauerkäufe wirken sofort nach dem Laden */
 function storeDauerAnwenden() { DATENVOL.max = DATEN_GRUND + (SP.store.kaeufe.speicher ? 10 : 0); }
 const storePunkt = () => { storeTag(); return GRATIS.some((g) => !SP.store.gratis[g.id]); };
 function inhaltText(i) { const t = [];
   if (i.bits) t.push('+' + zahl(i.bits) + ' Bits'); if (i.daten) t.push(L('Datenvolumen +{n}', { n: i.daten }));
-  if (i.item != null) t.push(L('Ausrüstung ({r})', { r: RAR[i.item].n })); return t.join(' | '); }
+  if (i.item != null) t.push(L('Ausrüstung ({r})', { r: L(RAR[i.item].n) }));
+  for (const x of i.teile || []) t.push(teilText(x));
+  if (i.held) t.push(L('Held {n}', { n: HELDEN[i.held].n }));
+  for (const b of i.buecher || []) t.push(L(BUECHER[b].n));
+  return t.join(' | '); }
 /* gibt den Inhalt eines Angebots, liefert Bits und Teile für die Flug-Animation */
 function inhaltGeben(i) { let items = 0;
   if (i.bits) bitsDazu(i.bits);
   if (i.daten) { datenAktualisieren(); SP.daten.n += i.daten; }
   if (i.item != null) { neuesItem(i.item); items++; }
+  for (const x of i.teile || []) { neuesItem(x.r, x.slot, x.set); items++; }
+  if (i.held && !SP.helden[i.held]) { SP.helden[i.held] = 1; feierDazu({ art: 'frei', titel: L('Neuer Held'), text: L('{n} ist jetzt im Team.', { n: HELDEN[i.held].n }), held: i.held }); }
+  for (const b of i.buecher || []) if (SP.buchR[b] == null) { SP.buchR[b] = 0; if (!SP.buchAn[BUECHER[b].art]) SP.buchAn[BUECHER[b].art] = b;
+    feierDazu({ art: 'inhalt', titel: L('Neues Skill-Buch'), text: L(BUECHER[b].n), wo: 'buecher' }); }
   return { bits: i.bits || 0, items }; }
 
-/* Einziger Einstieg für Käufe. Ohne Echtgeld: nach Bestätigung gratis. */
+/* Einziger Einstieg für Käufe. Echtgeld gibt es noch nicht (ECHTGELD_AKTIV = false): der Inhalt kommt direkt.
+   Bits-Preise werden nach Bestätigung abgezogen. */
 function kaufen(produkt, btn) {
   const p = PAKETE.find((x) => x.id === produkt); if (!p) return;
   if (p.einmal && SP.store.kaeufe[p.id]) return;
   if (p.dauer && SP.store.kaeufe[p.id]) { toast(L('Schon gekauft.')); return; }
   if (p.pass && SP.pass.premium) { toast(L('Premium ist für diese Saison schon aktiv.')); return; }
-  if (ECHTGELD_AKTIV) { /* hier später: Zahlungsdienst des App-Stores aufrufen, Inhalt erst nach bestätigter Zahlung geben */ return; }
-  dialog(L('TESTPHASE'), L('{n} für {p}. In der Testphase ist alles gratis, nichts wird bezahlt. Paket erhalten?', { n: L(p.n), p: p.preis }), L('Gratis erhalten'), () => {
-    const r = btn ? btn.getBoundingClientRect() : null; let e = { bits: 0, items: 0 };
-    if (p.inhalt) e = inhaltGeben(p.inhalt);
+  const inh = paketInhalt(p); if (p.inhalt && !inh) return;
+  const preisBits = paketBits(p, inh);
+  const geben = () => { if (preisBits && !bitsWeg(preisBits)) { toast(L('Zu wenig Bits.')); return; }
+    const r = btn ? btn.getBoundingClientRect() : null; const vorher = FEIER.length; let e = { bits: 0, items: 0 };
+    if (inh) e = inhaltGeben(inh);
     if (p.pass) { passPruefen(); SP.pass.premium = true; }
     SP.store.kaeufe[p.id] = (SP.store.kaeufe[p.id] || 0) + 1; storeDauerAnwenden();
-    feierDazu({ art: 'kauf', titel: L(p.n), text: p.inhalt ? inhaltText(p.inhalt) : L(p.t) }); FEIER.unshift(FEIER.pop()); /* Kauf vor den Teilen zeigen */
-    speichern(); flieg(r, e.bits, 0); menueZeigen(); }); }
-/* Einziger Einstieg für Werbung. Ohne Werbedienst: kurzer Platzhalter statt Video. */
+    /* Kauf vor den einzelnen Teilen zeigen */
+    FEIER.splice(vorher, 0, { art: 'kauf', titel: L(p.n), text: inh ? inhaltText(inh) : L(p.t), held: inh && inh.held,
+      wo: p.pass ? 'pass' : !inh ? 'bits' : inh.teile || inh.item != null ? 'inventar' : inh.buecher ? 'buecher' : inh.daten && !inh.bits ? 'daten' : 'bits' });
+    if (typeof feierZeigen === 'function') feierZeigen();
+    ton('muenze'); speichern(); flieg(r, e.bits, 0); menueZeigen(); };
+  if (ECHTGELD_AKTIV && p.preis) { /* hier später: Zahlungsdienst des App-Stores aufrufen, Inhalt erst nach bestätigter Zahlung geben */ return; }
+  if (preisBits) dialog(L('Kaufen'), L('{n} für {p} Bits?', { n: L(p.n), p: zahl(preisBits) }), L('Kaufen'), geben); else geben(); }
+/* Ausrüstung des Tages kaufen */
+function wareKaufen(id, btn) { storeTag(); const w = tagesWare().find((x) => x.id === id); if (!w || SP.store.ware[id]) return;
+  const geben = () => { if (w.bits && !bitsWeg(w.bits)) { toast(L('Zu wenig Bits.')); return; }
+    SP.store.ware[id] = 1; neuesItem(w.r, w.slot, w.set); ton('drop'); speichern(); flieg(btn ? btn.getBoundingClientRect() : null, 0, 1); menueZeigen(); };
+  if (w.preis && ECHTGELD_AKTIV) return; /* hier später: Zahlungsdienst */
+  if (w.bits) dialog(L('Kaufen'), L('{n} für {p} Bits?', { n: teilText(w), p: zahl(w.bits) }), L('Kaufen'), geben); else geben(); }
+/* Einziger Einstieg für Werbung. Ohne Werbedienst kommt die Belohnung direkt. */
 function werbungAnsehen(angebot, btn) {
   storeTag(); const w = WERBUNG.find((x) => x.id === angebot); if (!w) return;
   const n = SP.store.werbung[w.id] || 0; if (n >= w.limit) return;
   if (ECHTGELD_AKTIV) { /* hier später: Werbedienst aufrufen (nur mit Einwilligung), Belohnung erst nach vollständigem Video */ return; }
-  const ov = document.createElement('div'); ov.className = 'ueberlagerung'; ov.innerHTML = `<div class="karte video-platz"><div class="etikett">${L('TESTPHASE')}</div>
-    <h2>${L('Hier liefe ein Video.')}</h2><p>${L('In der Testphase gibt es keine Werbung. Die Belohnung kommt trotzdem.')}</p><div class="balken"><i id="video-i" style="width:0"></i></div></div>`;
-  document.body.appendChild(ov); const r = btn ? btn.getBoundingClientRect() : null;
-  const t0 = performance.now(), dauer = reduziert ? 600 : 2000;
-  const schritt = (z) => { const k = Math.min(1, (z - t0) / dauer); const i = ov.querySelector('#video-i'); if (i) i.style.width = k * 100 + '%';
-    if (k < 1) requestAnimationFrame(schritt); else { ov.remove(); SP.store.werbung[w.id] = n + 1; const e = inhaltGeben(w.inhalt); ton('muenze'); speichern(); flieg(r, e.bits, e.items); menueZeigen(); toast(L('Erhalten: {n}', { n: L(w.n) })); } };
-  requestAnimationFrame(schritt); }
+  SP.store.werbung[w.id] = n + 1; const e = inhaltGeben(w.inhalt); ton('muenze'); speichern();
+  flieg(btn ? btn.getBoundingClientRect() : null, e.bits, e.items); menueZeigen(); toast(L('Erhalten: {n}', { n: L(w.n) })); }
 function gratisAbholen(id, btn) { storeTag(); const g = GRATIS.find((x) => x.id === id); if (!g || SP.store.gratis[id]) return;
   SP.store.gratis[id] = 1; const e = inhaltGeben(g.inhalt); ton('muenze'); speichern(); flieg(btn.getBoundingClientRect(), e.bits, e.items); menueZeigen(); }
 /* Wiederherstellen: nur Dauerkäufe. In der Testphase liegen sie im Spielstand, später kommen sie vom App-Store. */
@@ -82,7 +124,6 @@ function dialog(titel, text, ja, beiJa) {
 
 function tabStore() { storeTag(); passPruefen();
   let s = `<div class="etikett">${L('STORE')}</div><h2>${L('Angebote')}</h2>
-    <div class="testphase" role="note"><b>${L('TESTPHASE')}</b> ${L('Alles gratis, nichts wird bezahlt.')}</div>
     <div class="etikett" style="margin-top:16px">${L('GRATIS HEUTE')}</div><div class="store-reihe">`;
   for (const g of GRATIS) { const hat = SP.store.gratis[g.id];
     s += `<div class="store-karte"><span class="store-ico">${g.inhalt.daten ? svg('sym_daten', 30) : svg('sym_bits', 30)}</span><b>${L(g.n)}</b>
@@ -91,15 +132,25 @@ function tabStore() { storeTag(); passPruefen();
   for (const w of WERBUNG) { const n = SP.store.werbung[w.id] || 0;
     s += `<div class="store-karte"><span class="store-ico video"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span><b>${L(w.n)}</b><small>${L('{a} von {b} heute', { a: w.limit - n, b: w.limit })}</small>
       <button class="knopf-klein" data-akt="video" data-wert="${w.id}" ${n >= w.limit ? 'disabled' : ''}>${n >= w.limit ? L('Morgen wieder') : L('Video')}</button></div>`; }
+  /* Ausrüstung des Tages */
+  const morgen = new Date(); morgen.setHours(24, 0, 0, 0); const std = Math.max(1, Math.ceil((morgen - Date.now()) / 36e5));
+  s += `</div><div class="etikett" style="margin-top:16px">${L('AUSRÜSTUNG DES TAGES')}</div><p class="leer store-neu">${L('Neue Auswahl in {n} Std.', { n: std })}</p><div class="store-ware">`;
+  for (const w of tagesWare()) { const hat = SP.store.ware[w.id], it = { slot: w.slot, set: w.set, r: w.r, lv: 1 }, sl = SLOTS[w.slot];
+    s += `<div class="ware-karte" style="--rf:${RAR_FARBE[w.r]}"><span class="ware-bild">${svg('item_' + w.slot + '_' + w.set, 52)}</span>
+      <small class="ware-rar">${rarSym(w.r, 11)} ${L(RAR[w.r].n)}</small><b>${esc(itemName(it))}</b>
+      <small>${L(sl.stat)} +${fmt(itemWert(it))}${sl.einh ? ' ' + sl.einh : ''} | ${L('Set')} ${L(SETS[w.set].n)}</small>
+      <button class="knopf-klein preis-knopf" data-akt="ware" data-wert="${w.id}" ${hat || (w.bits && SP.bits < w.bits) ? 'disabled' : ''}>${hat ? '✓' : w.bits ? zahl(w.bits) + ' Bits' : w.preis}</button></div>`; }
   s += `</div><div class="etikett" style="margin-top:16px">${L('PAKETE')}</div><div class="liste">`;
-  for (const p of PAKETE) { const hat = SP.store.kaeufe[p.id], zu = (p.einmal || p.dauer) && hat || (p.pass && SP.pass.premium);
-    s += `<div class="zeile paket"><div style="flex:1"><b>${L(p.n)}</b>${p.dauer ? ` <span class="etikett">${L('DAUERHAFT')}</span>` : ''}<p>${L(p.t)}</p></div>
-      <button class="knopf-klein preis-knopf" data-akt="kaufen" data-wert="${p.id}" ${zu ? 'disabled' : ''}>${zu ? '✓' : p.preis}</button></div>`; }
+  for (const p of PAKETE) { const inh = paketInhalt(p); if (p.inhalt && !inh && !(p.einmal && SP.store.kaeufe[p.id])) continue;
+    const hat = SP.store.kaeufe[p.id], zu = (p.einmal || p.dauer) && hat || (p.pass && SP.pass.premium), pb = inh ? paketBits(p, inh) : 0;
+    s += `<div class="zeile paket"><div style="flex:1"><b>${L(p.n)}</b>${p.dauer ? ` <span class="etikett">${L('DAUERHAFT')}</span>` : ''}${p.einmal ? ` <span class="etikett">${L('EINMALIG')}</span>` : ''}<p>${L(p.t)}</p>
+      ${inh && !zu ? `<p class="paket-inhalt">${L('Inhalt')}: ${esc(inhaltText(inh))}</p>` : ''}</div>
+      <button class="knopf-klein preis-knopf" data-akt="kaufen" data-wert="${p.id}" ${zu || (pb && SP.bits < pb) ? 'disabled' : ''}>${zu ? '✓' : pb ? zahl(pb) + ' Bits' : p.preis}</button></div>`; }
   s += `</div><button class="knopf2" data-akt="wiederherstellen" style="margin-top:12px">${L('Käufe wiederherstellen')}</button>
-    <p class="leer">${L('Alle Pakete haben einen festen, sichtbaren Inhalt. Es gibt keine Zufallskisten. Wiederherstellen gilt nur für dauerhafte Käufe.')}</p>`;
+    <p class="leer">${L('Alle Pakete haben einen festen, sichtbaren Inhalt. Es gibt keine Zufallskisten. Event-Sets gibt es nur in Events. Wiederherstellen gilt nur für dauerhafte Käufe.')}</p>`;
   return s; }
 Object.assign(AKTION, {
-  kaufen: (id, btn) => kaufen(id, btn), video: (id, btn) => werbungAnsehen(id, btn), gratis: (id, btn) => gratisAbholen(id, btn),
+  kaufen: (id, btn) => kaufen(id, btn), ware: (id, btn) => wareKaufen(id, btn), video: (id, btn) => werbungAnsehen(id, btn), gratis: (id, btn) => gratisAbholen(id, btn),
   wiederherstellen: () => kaeufeWiederherstellen(),
   passab: (w, btn) => passAbholen(w, btn), passalle: (_, btn) => passAlle(btn), passprem: (_, btn) => kaufen('pass', btn),
 });

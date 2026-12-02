@@ -28,7 +28,7 @@ const STERN_GROSS = '<svg viewBox="0 0 24 24" width="104" height="104" aria-hidd
 const UHR = '<svg viewBox="0 0 24 24" width="96" height="96" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M9 2h6M12 2v3M19 6l1.5-1.5"/></svg>';
 function feierBild(e) {
   if (e.art === 'item') { const it = e.item, sl = SLOTS[it.slot];
-    return { f: RAR_FARBE[it.r], g: it.r >= 3 ? 3 : it.r >= 2 ? 2 : 1, kiste: it.r >= 2, ico: svg('item_' + it.slot + '_' + it.set, 112), et: RAR[it.r].n.toUpperCase() + ' | ' + sl.n.toUpperCase(),
+    return { f: RAR_FARBE[it.r], g: it.r >= 3 ? 3 : it.r >= 2 ? 2 : 1, kiste: it.r >= 2 && !it.u, ico: svg('item_' + it.slot + '_' + it.set, 112), et: rarName(it).toUpperCase() + ' | ' + L(sl.n).toUpperCase() + (SETS[it.set].exklusiv ? ' | EVENT' : ''),
       t: itemName(it), p: `<span class="feier-werte">${esc(sl.stat)} +${fmt(itemWert(it))}${sl.einh ? ' ' + sl.einh : ''} | Set ${esc(SETS[it.set].n)}</span>`, klein: svg('item_' + it.slot + '_' + it.set, 40) }; }
   if (e.art === 'stufe') return { f: FEIER_FARBE.violett, g: 2, ico: `<span class="feier-zahl">${e.stufe}</span>`, et: L('SPIELERSTUFE'), t: e.titel, p: esc(e.text || ''), klein: `<span class="feier-zahl klein">${e.stufe}</span>` };
   if (e.art === 'erfolg') return { f: FEIER_FARBE.gold, g: 2, ico: `<span class="feier-ico" style="color:#F7C948">${POKAL}</span>`, et: L('ERFOLG'), t: e.titel.replace(/^Erfolg: /, ''), p: esc(e.text || ''), klein: `<span class="feier-ico mini" style="color:#F7C948">${POKAL}</span>` };
@@ -44,7 +44,46 @@ function feierBild(e) {
     return { f: m ? FEIER_FARBE.violett : FEIER_FARBE.blau, g: m ? 2 : 1, ico: `<span class="feier-foto"><canvas data-foto="${e.id}" width="${m ? 520 : 360}" height="${m ? 520 : 360}"></canvas></span>`,
       et: m ? L('MAKROAUFNAHME') : L('NEUES FOTO'), t: fotoTitel(f), p: esc(fotoUnterschrift(e.id)), klein: `<canvas class="feier-foto-mini" data-foto="${e.id}" width="80" height="80"></canvas>` }; }
   if (e.art === 'rekord') return { f: FEIER_FARBE.gruen, g: 1, ico: `<span class="feier-ico" style="color:#3FB984">${UHR}</span>`, et: L('NEUE BESTZEIT'), t: e.titel, p: esc(e.text || ''), klein: `<span class="feier-ico mini" style="color:#3FB984">${UHR}</span>` };
+  if (e.art === 'kiste') return { f: e.gross ? FEIER_FARBE.gold : FEIER_FARBE.gruen, g: e.gross ? 3 : 2, kiste: !!e.gross, ico: `<span class="feier-ico" style="color:${e.gross ? '#F7C948' : '#3FB984'}">${STERN_GROSS}</span>`,
+    et: L('LEVEL-BELOHNUNGEN'), t: e.titel, p: esc(e.text || ''), klein: `<span class="feier-ico mini" style="color:#F7C948">${STERN_GROSS}</span>` };
   return { f: FEIER_FARBE.blau, g: 1, ico: svg('sym_bits', 96), et: '', t: e.titel || '', p: esc(e.text || ''), klein: svg('sym_bits', 36) }; }
+
+/* Wo liegt das Erhaltene? Text für „Zu finden unter ...“ und Sprung für „Ansehen“ */
+function feierGehe(t, u, danach) { return () => { tab = t; zeigeHeld = null; if (u) Object.assign(unter, u); menueZeigen(); $('inhalt').scrollTop = 0; if (danach) danach(); }; }
+const FEIER_ORTE = {
+  inventar: { t: 'Ausrüstung → Inventar', fn: feierGehe('ausruestung', null, () => { const i = document.querySelector('#inhalt .inventar'); if (i) i.scrollIntoView({ block: 'start' }); }) },
+  buecher: { t: 'Spielen → Skill-Bücher', fn: () => { feierGehe('spielen')(); buecherZeigen(); } },
+  helden: { t: 'Helden' },
+  erfolge: { t: 'Aufgaben → Erfolge', fn: feierGehe('aufgaben', { aufgaben: 'erfolge' }) },
+  pass: { t: 'Aufgaben → Saison-Pass', fn: feierGehe('aufgaben', { aufgaben: 'pass' }) },
+  fotos: { t: 'Archiv → Fotos', fn: feierGehe('archiv', { archiv: 'fotos' }) },
+  album: { t: 'Archiv → Album', fn: feierGehe('archiv', { archiv: 'album' }) },
+  wiki: { t: 'Archiv → Wiki', fn: feierGehe('archiv', { archiv: 'wiki' }) },
+  tuerme: { t: 'Archiv → Türme', fn: feierGehe('archiv', { archiv: 'tuerme' }) },
+  benchmarks: { t: 'Archiv → Benchmarks', fn: feierGehe('archiv', { archiv: 'benchmarks' }) },
+  statistik: { t: 'Archiv → Statistik', fn: feierGehe('archiv', { archiv: 'statistik' }) },
+  level: { t: 'Spielen → Level-Auswahl', fn: feierGehe('spielen') },
+  bits: { t: 'Bits oben im Menü' },
+  daten: { t: 'Datenvolumen oben im Menü' },
+  stufe: { t: 'Spielerstufe oben im Menü' },
+};
+function feierOrt(e) {
+  let id = e.wo;
+  if (!id) id = { item: 'inventar', erfolg: 'erfolge', pass: 'pass', foto: 'fotos', benchmark: e.stufe === 'gold' ? 'inventar' : 'benchmarks', rekord: 'benchmarks',
+    stufe: 'stufe', kapitel: 'level', haerte: 'level', kiste: e.items ? 'inventar' : 'bits' }[e.art];
+  if (e.held && (e.art === 'frei' || e.art === 'kauf')) return { t: L('Helden'), fn: () => { tab = 'helden'; zeigeHeld = e.held; menueZeigen(); $('inhalt').scrollTop = 0; } };
+  if (e.art === 'kauf' && !id) id = /Datenvolumen|Data/.test(e.text || '') ? 'daten' : /Bits/.test(e.text || '') ? 'bits' : 'inventar';
+  const o = FEIER_ORTE[id]; if (!o) return e.aktion ? { t: '', fn: e.aktion.fn, knopf: e.aktion.text } : null;
+  return { t: L(o.t), fn: e.aktion ? e.aktion.fn : o.fn, knopf: e.aktion ? e.aktion.text : null }; }
+/* „Ansehen“: springt hin, die restlichen Feiern warten, bis „Zurück“ getippt wird */
+let feierRest = null;
+function feierAnsehen(ort, rest) {
+  feierRest = { tab, unter: { ...unter }, held: zeigeHeld, liste: rest };
+  ort.fn();
+  let k = document.getElementById('feier-zurueck');
+  if (!k) { k = document.createElement('button'); k.id = 'feier-zurueck'; k.className = 'knopf feier-zurueck'; $('menue').appendChild(k); }
+  k.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>${esc(L('Zurück'))}${rest.length ? ' <span class="feier-rest">' + rest.length + '</span>' : ''}`;
+  k.onclick = () => { const r = feierRest; feierRest = null; k.remove(); if (!r) return; tab = r.tab; Object.assign(unter, r.unter); zeigeHeld = r.held; FEIER.unshift(...r.liste); ton('klick'); menueZeigen(); }; }
 
 const KISTE_SVG = (f) => `<svg viewBox="0 0 120 100" width="150" height="125" aria-hidden="true">
   <g class="kiste-koerper"><rect x="12" y="44" width="96" height="50" rx="8" fill="#8A5A3B" stroke="#1C2E4A" stroke-width="4"/><rect x="12" y="58" width="96" height="8" fill="${f}"/><rect x="52" y="52" width="16" height="20" rx="3" fill="#F7C948" stroke="#1C2E4A" stroke-width="3"/></g>
@@ -63,7 +102,7 @@ async function feierAblauf(liste) {
   const warteTipp = () => new Promise((ok) => { weiter = () => { weiter = null; ok(); }; });
   const buehne = ov.querySelector('.feier-buehne');
   for (let i = 0; i < liste.length && !skip; i++) {
-    const e = liste[i], d = feierBild(e);
+    const e = liste[i], d = feierBild(e), ort = feierOrt(e);
     ov.querySelector('.feier-hinweis').textContent = liste.length > 1 ? L('{a} von {b} | Antippen für weiter', { a: i + 1, b: liste.length }) : L('Antippen zum Schließen');
     /* Kiste: erscheint, wackelt, springt auf, Inhalt fliegt heraus */
     if (d.kiste && !reduziert) { buehne.innerHTML = `<div class="kiste-gross" style="--fc:${d.f}">${KISTE_SVG(d.f)}</div>`; ton('kiste');
@@ -73,19 +112,21 @@ async function feierAblauf(liste) {
     buehne.innerHTML = `<div class="feier-karte g${d.g}" style="--fc:${d.f}">
       <div class="feier-strahlen"></div><div class="feier-ding">${d.ico}</div>
       <div class="etikett feier-et">${esc(d.et)}</div><h2>${esc(d.t)}</h2><p>${d.p}</p>
-      ${d.aktion ? `<button class="knopf feier-aktion">${esc(d.aktion.text)}</button>` : ''}</div>`;
+      ${ort && ort.t ? `<p class="feier-wo">${esc(L('Zu finden unter {o}', { o: ort.t }))}</p>` : ''}
+      ${ort && ort.fn ? `<button class="knopf feier-aktion">${esc(ort.knopf || L('Ansehen'))}</button>` : ''}</div>`;
     fotosMalen(buehne);
-    if (d.aktion) buehne.querySelector('.feier-aktion').onclick = (ev) => { ev.stopPropagation(); skip = true; ov.remove(); d.aktion.fn(); };
+    if (ort && ort.fn) buehne.querySelector('.feier-aktion').onclick = (ev) => { ev.stopPropagation(); skip = true; ov.remove(); feierLaeuft = false; if (weiter) weiter(); feierAnsehen(ort, liste.slice(i + 1)); };
     if (!reduziert) { if (d.g >= 3) { ov.querySelector('.feier-blitz').classList.remove('an'); void ov.offsetWidth; ov.querySelector('.feier-blitz').classList.add('an'); } konfetti(buehne, d.g >= 3 ? 70 : d.g >= 2 ? 40 : 18, d.f); }
     ton(d.g >= 3 ? 'fanfare_lang' : d.g >= 2 ? 'fanfare' : 'drop'); vib(d.g >= 3 ? [60, 40, 60, 40, 120] : d.g >= 2 ? [50, 30, 80] : 40);
-    await Promise.race([warteTipp(), feierPause(d.g >= 3 ? 6000 : d.g >= 2 ? 4500 : 2200)]); weiter = null;
+    /* Bilder (Fotos) bleiben stehen, bis man tippt: in Ruhe ansehen */
+    await (e.art === 'foto' ? warteTipp() : Promise.race([warteTipp(), feierPause(d.g >= 3 ? 6000 : d.g >= 2 ? 4500 : 2200)])); weiter = null;
     if (!ov.isConnected) return; }
   if (!ov.isConnected) return;
   /* Übersicht aller erhaltenen Dinge (bei mehreren Belohnungen oder nach dem Überspringen) */
   if (liste.length > 1) {
     ov.querySelector('.feier-fuss').hidden = true;
     buehne.innerHTML = `<div class="feier-karte uebersicht"><div class="etikett">${L('ERHALTEN | {n}', { n: liste.length })}</div><h2>${L('Alles eingesammelt')}</h2>
-      <div class="feier-liste">${liste.map((e) => { const d = feierBild(e); return `<div class="feier-eintrag" style="--fc:${d.f}">${d.klein}<span><small>${esc(d.et)}</small><b>${esc(d.t)}</b></span></div>`; }).join('')}</div>
+      <div class="feier-liste">${liste.map((e) => { const d = feierBild(e), o = feierOrt(e); return `<div class="feier-eintrag" style="--fc:${d.f}">${d.klein}<span><small>${esc(d.et)}</small><b>${esc(d.t)}</b>${o && o.t ? `<small class="feier-wo-k">${esc(o.t)}</small>` : ''}</span></div>`; }).join('')}</div>
       <button class="knopf feier-fertig">${L('Fertig')}</button></div>`;
     fotosMalen(buehne);
     ton('sieg'); await new Promise((ok) => { buehne.querySelector('.feier-fertig').onclick = (ev) => { ev.stopPropagation(); ok(); }; }); }

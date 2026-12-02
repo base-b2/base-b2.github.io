@@ -12,7 +12,7 @@ const abStufe = (id) => L('ab Spielerstufe {n}', { n: FREI[id] });
 /* Hinweis „Neu freigeschaltet“ einmal je Freischaltung, als kleine Feier mit Knopf „Ansehen“ (springt gezielt in die Rubrik) */
 const FREI_TEXT = { minispiele: 'Debugging und Binär: kurze Runden für Bits und Datenvolumen.', stresstest: 'Wellen ohne Ende, jede stärker als die letzte.', haertetests: 'Schwere Prüfungen mit eigenen Belohnungen, je nach geschafftem Kapitel.', event: 'Jede Woche ein Hackathon mit eigenem Shop.' };
 function neuPruefen() {
-  if (window.PRESENTER_AKTIV) return;
+  if (window.PRESENTER_AKTIV) return; buecherNeuPruefen();
   const ids = Object.keys(FREI).filter((k) => SP.konto.st >= FREI[k] && !SP.neuGesehen[k]); if (!ids.length) return;
   for (const id of ids) { SP.neuGesehen[id] = 1;
     feierDazu({ art: 'inhalt', titel: L(FREI_NAME[id]), text: L(FREI_TEXT[id]), aktion: { text: L('Ansehen'), fn: () => { const [t, u] = FREI_ZIEL[id]; tab = t; unter.aufgaben = u || ''; menueZeigen(); $('inhalt').scrollTop = t === 'spielen' ? 9999 : 0; } } }); }

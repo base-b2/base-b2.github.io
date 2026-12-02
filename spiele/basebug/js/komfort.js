@@ -4,7 +4,7 @@
 /* ---------- Farbenblind-Modus: Okabe-Ito-Farben statt Rot/Grün ---------- */
 function farbenblindSetzen() {
   const an = !!SP.opt.farbenblind; document.documentElement.toggleAttribute('data-farbenblind', an);
-  if (an) { GP.gruen = '#0072B2'; GP.rot = '#D55E00'; GP.orange = '#E69F00'; RAR_FARBE.splice(0, RAR_FARBE.length, GP.grau, '#56B4E9', '#CC79A7', '#E69F00', '#D55E00', '#009E73'); } }
+  if (an) { GP.gruen = '#0072B2'; GP.rot = '#D55E00'; GP.orange = '#E69F00'; RAR_FARBE.splice(0, RAR_FARBE.length, GP.grau, '#56B4E9', '#CC79A7', '#E69F00', '#009E73'); } }
 
 /* ---------- Lokale Bestenliste (nur dieses Gerät) ---------- */
 const BESTEN_NAME = { stress: 'Stresstest: Welle', debug: 'Debugging: Punkte', binaer: 'Binär: richtig' };
