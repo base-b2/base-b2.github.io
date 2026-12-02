@@ -143,6 +143,8 @@ function standReparieren(roh) {
     gratis: marken(sto.gratis, (id) => /^[a-z0-9_]{1,24}$/.test(id)), werbung: marken(sto.werbung, (id) => /^[a-z0-9_]{1,24}$/.test(id)) };
   s.album = marken(roh.album, (id) => !!GEGNER[id]);
   s.fotos = marken(roh.fotos, (id) => /^[a-z]+_\d$/.test(id) && !!GEGNER[id.split('_')[0]]);
+  s.fotoBekannt = roh.fotoBekannt == null ? null : marken(roh.fotoBekannt, (id) => /^[a-z0-9_]{1,24}$/.test(id));
+  s.fotoNeu = marken(roh.fotoNeu, (id) => /^[a-z0-9_]{1,24}$/.test(id));
   s.seiten = marken(roh.seiten, (id) => /^\d{1,2}$/.test(id));
   for (const [h, t] of Object.entries(obj(roh.talente))) { if (!HELDEN[h]) { k++; continue; } const r = {};
     for (const [st, w] of Object.entries(obj(t))) if (['10', '20', '30'].includes(st) && (w === 'a' || w === 'b')) r[st] = w; else k++; s.talente[h] = r; }

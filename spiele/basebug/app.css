@@ -984,6 +984,46 @@ html[lang=en] .wahl .kt-text{font-size:12.5px!important}
 .foto small{font-size:11.5px;line-height:1.25;font-family:var(--bb-font-mono)}
 .foto.verdeckt canvas{filter:blur(6px) grayscale(.6)}
 .foto-gross canvas{width:100%;height:auto;border-radius:6px}
+/* Fotoalbum (eigener Bereich im Archiv) */
+.foto{position:relative}
+.foto .neu-mark{left:auto;right:-4px;top:-6px;z-index:1;font-size:10px;padding:2px 5px}
+.foto-raster.makro{grid-template-columns:repeat(2,1fr);gap:14px}
+.foto-raster.makro .foto{transform:none;padding:6px 6px 8px;background:#10151C;color:#ECEAF0}
+.foto-raster.makro .foto small{font-family:var(--bb-font-text);font-weight:600}
+.foto.verdeckt small{color:#5A6070}
+.foto-raster.makro .foto.verdeckt small{color:#C9CDD6}
+.foto-gruppe{margin-top:20px}
+.foto-held{display:block;width:100%;padding:10px 10px 14px;margin:6px 0 4px;border:0;background:#fff;color:#1C2E4A;border-radius:6px;box-shadow:0 12px 32px rgba(28,46,74,.24);transform:rotate(-.8deg);text-align:left}
+.foto-held canvas{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:3px}
+.foto-held-text{display:flex;flex-direction:column;gap:3px;margin-top:10px}
+.foto-held-text .etikett{color:#6A1B2B}
+.foto-held-text b{font-size:19px}
+.foto-held-text small{font-family:var(--bb-font-mono);font-size:13px;line-height:1.4}
+.foto-held.leer-held{transform:none;background:var(--bb-eisblau);box-shadow:none}
+.foto-teaser{display:flex;align-items:center;gap:14px;width:100%;padding:12px;margin:0 0 14px;border:1px solid var(--bb-linie);border-radius:14px;background:var(--bb-flaeche);text-align:left}
+.foto-teaser>span:last-child{display:flex;flex-direction:column;gap:2px}
+.foto-teaser b{font-size:17px}.foto-teaser small{font-family:var(--bb-font-mono);font-size:12px;color:var(--bb-nebentext)}
+.foto-teaser-bilder{display:flex;flex:none}
+.foto-teaser-bilder canvas{width:48px;height:48px;border:3px solid #fff;border-radius:3px;box-shadow:0 2px 8px rgba(28,46,74,.25);margin-left:-14px;transform:rotate(-4deg)}
+.foto-teaser-bilder canvas:first-child{margin-left:0}.foto-teaser-bilder canvas:nth-child(2){transform:rotate(3deg)}
+.foto-kamera{color:var(--bb-akzent);margin:0 4px}
+.seg-punkt{display:inline-block;width:7px;height:7px;margin-left:5px;border-radius:50%;background:#E0566B;vertical-align:top}
+/* Großansicht */
+.foto-ansicht{padding:10px;z-index:30}
+.fa-karte{width:min(100%,640px,max(340px,calc(62vh + 24px)));min-width:0;max-height:100%;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--bb-flaeche);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.fa-kopf{display:flex;justify-content:space-between;gap:8px}
+.fa-bild{position:relative;width:100%;contain:size;overflow:hidden;border-radius:6px;background:#0B1424;aspect-ratio:1;max-height:62vh;touch-action:pan-y;cursor:zoom-in}
+.fa-bild canvas{display:block;width:100%;height:100%;object-fit:contain}
+.fa-bild.zoom{overflow:auto;touch-action:pan-x pan-y;cursor:grab}
+.fa-bild.zoom canvas{width:var(--px);height:var(--px);max-width:none;object-fit:fill}
+.fa-titel{font-size:19px}.fa-text{margin:0;font-family:var(--bb-font-mono);font-size:13.5px;line-height:1.45;color:var(--bb-nebentext)}
+.fa-knoepfe{display:grid;grid-template-columns:52px 1fr 1fr 52px;gap:8px}
+.fa-knoepfe .knopf2{margin-top:0;display:grid;place-items:center}
+.fa-knoepfe [hidden]{visibility:hidden;display:grid}
+/* Foto in der Feier */
+.feier-ding:has(.feier-foto){width:220px;height:220px}
+.feier-foto canvas{display:block;width:200px;height:200px;border:8px solid #fff;border-bottom-width:22px;border-radius:3px;box-shadow:0 10px 30px rgba(0,0,0,.35);transform:rotate(-3deg)}
+.feier-foto-mini{width:40px;height:40px;border:2px solid #fff;border-radius:2px;flex:none}
 .talente{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .talent-zeile{display:grid;grid-template-columns:36px 1fr 1fr;gap:6px;align-items:stretch}
 .talent-zeile .orden{align-self:center}

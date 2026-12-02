@@ -424,6 +424,14 @@ Object.assign(EN, {
   'Krabbelzeug': 'Creepy Crawlies', 'Spezialisten': 'Specialists', 'Chefetage': 'Executive Floor', 'Seitenbonus': 'Page bonus', 'SCHNAPPSCHÜSSE | {a} VON {b}': 'SNAPSHOTS | {a} OF {b}',
   'Bugs machen gern Selfies. Manchmal lassen sie eins fallen, Bosse öfter. Spätestens nach {n} Siegen über eine Art ist ein Foto sicher (Bosse nach {b}).':
     'Bugs love selfies. Sometimes they drop one, bosses more often. After {n} wins against one type a photo is guaranteed (bosses after {b}).',
+  /* Fotoalbum */
+  'Fotos': 'Photos', 'Fotoalbum': 'Photo album', 'GEGNER': 'ENEMIES', 'MAKROAUFNAHMEN': 'MACRO SHOTS', 'MAKROAUFNAHME': 'MACRO SHOT', 'FOTO DES TAGES': 'PHOTO OF THE DAY', 'NEUES FOTO': 'NEW PHOTO',
+  'Makro': 'Macro', 'Fällt im Kampf': 'Drops in battle', 'Beide Selfies: {n}': 'Both selfies: {n}', '{n} auf Stufe {s}': '{n} at level {s}', '{n} {z}-mal bauen': 'Build {n} {z} times',
+  '{a} von {b} Fotos gesammelt.': '{a} of {b} photos collected.', '{a} von {b} Fotos': '{a} of {b} photos', '{n} neu': '{n} new',
+  'Noch keine Fotos. Bugs lassen im Kampf manchmal ein Selfie fallen.': 'No photos yet. Bugs sometimes drop a selfie in battle.',
+  'Hohe Auflösung. Antippen und mit der Lupe ganz nah heran. Kommen, wenn beide Selfies einer Art gesammelt sind.': 'High resolution. Tap and use the magnifier to get really close. Unlocked once you have both selfies of a type.',
+  'Kommen mit der Heldenstufe ({a} und {b}).': 'Unlocked with hero level ({a} and {b}).', 'Kommen, wenn ein Turm oft gebaut wird ({a}- und {b}-mal).': 'Unlocked by building a tower often ({a} and {b} times).',
+  'Voriges Foto': 'Previous photo', 'Nächstes Foto': 'Next photo', 'Lupe': 'Magnifier', 'Ganzes Bild': 'Whole picture',
   'Schnappschuss!': 'Snapshot!', 'TALENTE': 'TALENTS', 'Zielwasser': 'Steady Aim', 'Schneller Finger': 'Quick Finger', 'Glückspilz': 'Lucky Charm', 'Kurze Pause': 'Short Break',
   'Teamplayer': 'Team Player', 'Dickes Fell': 'Thick Skin', 'Talente gibt es ab Heldenstufe 10. Die Wahl lässt sich jederzeit kostenlos ändern.': 'Talents unlock at hero level 10. You can change your pick any time for free.',
   'Die Wahl lässt sich jederzeit kostenlos ändern.': 'You can change your pick any time for free.',

@@ -1,8 +1,8 @@
 /* BaseBug | Spieldaten: alle Basiswerte an einer Stelle, damit sich das Balancing leicht anpassen lässt. */
 'use strict';
 const SPIEL = 'basebug';
-/* Build-Version: bei jeder Änderung zusammen mit VERSION in sw.js hochzählen (sw.js basebug-v31 = Spiel v0.31) */
-const SPIEL_VERSION = '0.31', SPIEL_STAND = '01.12.2026';
+/* Build-Version: bei jeder Änderung zusammen mit VERSION in sw.js hochzählen (sw.js basebug-v32 = Spiel v0.32) */
+const SPIEL_VERSION = '0.32', SPIEL_STAND = '02.12.2026';
 const MAXLV = 30;
 const KAPITEL = [
   { n: 'Grünes Tal', k: 'k1' },

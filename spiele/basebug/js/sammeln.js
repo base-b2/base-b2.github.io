@@ -147,7 +147,7 @@ function fotoChance(b) {
     S.effekte.push({ x: b.x, y: b.y - 0.6, t: 1.6, art: 'text', text: L('Schnappschuss!') }); ton('drop');
     if (Object.keys(SP.fotos).length >= FOTO.paparazzi) erfolg('paparazzi'); }
   else SP.album[b.id] = z; }
-/* Selfie zeichnen: Hintergrund, Gegner leicht schräg, Accessoire, Selfie-Arm */
+/* Selfie zeichnen: Hintergrund, Gegner leicht schräg, Accessoire (Rahmen und Datumsstempel kommen aus fotos.js) */
 const FOTO_HG = ['#CFE8F5', '#F8E3C8', '#E2D8F5', '#D6EFD8', '#F5D3D8'];
 function fotoMalen(x, id, s) {
   const [g, i] = id.split('_'), f = FOTOS[g][+i], gg = GEGNER[g], h = (g.length * 7 + +i * 3) % FOTO_HG.length;
@@ -164,27 +164,16 @@ function fotoMalen(x, id, s) {
   if (f.a === 'kopfhoerer') { x.lineWidth = s * 0.03; x.beginPath(); x.arc(0, -w * 0.1, w * 0.46, Math.PI * 1.1, Math.PI * 1.9); x.stroke(); x.fillStyle = '#8E6CF2'; for (const d of [-1, 1]) { x.beginPath(); x.roundRect(d * w * 0.46 - w * 0.08, -w * 0.18, w * 0.16, w * 0.26, w * 0.06); x.fill(); } }
   if (f.a === 'kaffee') { x.fillStyle = '#fff'; x.beginPath(); x.roundRect(w * 0.32, w * 0.05, w * 0.22, w * 0.26, w * 0.04); x.fill(); x.stroke(); x.fillStyle = '#8A5A3B'; x.fillRect(w * 0.35, w * 0.08, w * 0.16, w * 0.06); x.beginPath(); x.arc(w * 0.56, w * 0.18, w * 0.06, -1.4, 1.4); x.stroke(); }
   if (f.a === 'herz') { x.fillStyle = '#E0566B'; const hx = w * 0.42, hy = -w * 0.42, r = w * 0.09; x.beginPath(); x.moveTo(hx, hy + r * 1.6); x.bezierCurveTo(hx - r * 2.2, hy + r * 0.2, hx - r, hy - r * 1.4, hx, hy - r * 0.3); x.bezierCurveTo(hx + r, hy - r * 1.4, hx + r * 2.2, hy + r * 0.2, hx, hy + r * 1.6); x.fill(); }
-  x.restore();
-  /* Selfie-Arm unten rechts */
-  x.strokeStyle = '#1C2E4A'; x.lineWidth = s * 0.035; x.lineCap = 'round'; x.beginPath(); x.moveTo(s * 0.62, s * 0.78); x.lineTo(s * 0.88, s * 0.97); x.stroke(); }
+  x.restore(); }
 const fotoText = (id) => { const [g, i] = id.split('_'); return FOTOS[g][+i][SPRACHE] || FOTOS[g][+i].de; };
 /* Album-Ansicht im Archiv */
 function albumHtml() {
-  const fotos = fotoIds(), hat = fotos.filter((id) => SP.fotos[id]).length;
   let s = `<p class="leer">${L('Ein Sticker kommt beim ersten Sieg über eine Gegnerart dazu. Volle Seiten bringen einen Bonus.')}</p>`;
   ALBUM_SEITEN.forEach((p, n) => { const da = p.g.filter((g) => SP.gesehen.gegner[g]).length, voll = da === p.g.length, geholt = SP.seiten[n];
     s += `<div class="album-seite${voll ? ' voll' : ''}"><div class="album-kopf"><b>${L(p.n)}</b><span class="etikett">${da} / ${p.g.length}</span></div><div class="sticker-raster">` +
       p.g.map((g) => SP.gesehen.gegner[g] ? `<span class="sticker" title="${esc(GEGNER[g].n)}">${cvs('gegner:' + g, 44)}<small>${esc(GEGNER[g].n)}</small></span>` : `<span class="sticker leer">${cvs('gegner:' + g, 44, true)}<small>???</small></span>`).join('') +
       `</div><div class="album-fuss"><span>${L('Seitenbonus')}: ${inhaltText(p.bel)}</span>${geholt ? '<span class="ok">✓</span>' : `<button class="knopf-klein" data-akt="seite" data-wert="${n}" ${voll ? '' : 'disabled'}>${L('Abholen')}</button>`}</div></div>`; });
-  s += `<div class="etikett" style="margin-top:16px">${L('SCHNAPPSCHÜSSE | {a} VON {b}', { a: hat, b: fotos.length })}</div>
-    <p class="leer">${L('Bugs machen gern Selfies. Manchmal lassen sie eins fallen, Bosse öfter. Spätestens nach {n} Siegen über eine Art ist ein Foto sicher (Bosse nach {b}).', { n: FOTO.garantie, b: FOTO.garantieBoss })}</p><div class="foto-raster">`;
-  for (const id of fotos) { const da = SP.fotos[id];
-    s += da ? `<button class="foto" data-akt="foto" data-wert="${id}"><canvas data-foto="${id}" width="200" height="200"></canvas><small>${esc(fotoText(id))}</small></button>`
-      : `<span class="foto verdeckt"><canvas data-foto="${id}" data-blur="1" width="200" height="200"></canvas><small>???</small></span>`; }
-  return s + '</div>'; }
-function fotosMalen(root) { for (const c of root.querySelectorAll('canvas[data-foto]')) { const x = c.getContext('2d'); fotoMalen(x, c.dataset.foto, c.width); if (c.dataset.blur) c.classList.add('blur'); } }
+  /* die Schnappschüsse haben im Archiv einen eigenen Bereich (fotos.js); hier nur der Weg dorthin */
+  return fotoTeaserHtml() + s; }
 function albumSeiteAbholen(n, btn) { const p = ALBUM_SEITEN[n]; if (!p || SP.seiten[n] || !p.g.every((g) => SP.gesehen.gegner[g])) return;
   SP.seiten[n] = 1; const e = inhaltGeben(p.bel); ton('drop'); speichern(); flieg(btn.getBoundingClientRect(), e.bits, e.items); menueZeigen(); }
-function fotoGross(id) { if (!SP.fotos[id] && !window.PRESENTER_AKTIV) return; const ov = document.createElement('div'); ov.className = 'ueberlagerung';
-  ov.innerHTML = `<div class="karte foto-gross"><canvas width="560" height="560"></canvas><p>${esc(fotoText(id))}</p><button class="knopf">${L('Schließen')}</button></div>`;
-  document.body.appendChild(ov); fotoMalen(ov.querySelector('canvas').getContext('2d'), id, 560); ov.querySelector('button').onclick = () => ov.remove(); }

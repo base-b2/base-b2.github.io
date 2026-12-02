@@ -291,10 +291,11 @@ function aufgabenTeil(teil) {
 
 /* ---------- Archiv: Enzyklopädie und Statistik ---------- */
 function tabArchiv() {
-  let s = `<div class="etikett">ARCHIV</div><h2>Enzyklopädie</h2>` + seg('archiv', [['wiki', 'Wiki'], ['helden', 'Helden'], ['tuerme', 'Türme'], ['gegner', 'Gegner'], ['album', 'Album'], ['benchmarks', 'Benchmarks'], ['statistik', 'Statistik']]);
+  let s = `<div class="etikett">ARCHIV</div><h2>Enzyklopädie</h2>` + seg('archiv', [['wiki', 'Wiki'], ['fotos', 'Fotos' + (fotoNeuZahl() ? '<i class="seg-punkt"></i>' : '')], ['helden', 'Helden'], ['tuerme', 'Türme'], ['gegner', 'Gegner'], ['album', 'Album'], ['benchmarks', 'Benchmarks'], ['statistik', 'Statistik']]);
   if (unter.archiv === 'benchmarks') s += benchListeHtml();
   if (unter.archiv === 'wiki') s += wikiHtml();
   if (unter.archiv === 'album') s += albumHtml();
+  if (unter.archiv === 'fotos') s += fotoHtml();
   const eintrag = (b, gesperrt, name, tag, info, werte) => `<div class="eintrag">${cvs(b, 56, gesperrt)}<div style="flex:1"><b>${gesperrt ? '???' : name}</b> <span class="etikett">${tag}</span>
    ${gesperrt ? '<p>' + info + '</p>' : `<p>${info}</p><table class="werte klein">${werte.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</table>`}</div></div>`;
   if (unter.archiv === 'helden') for (const k in HELDEN) { const h = HELDEN[k];

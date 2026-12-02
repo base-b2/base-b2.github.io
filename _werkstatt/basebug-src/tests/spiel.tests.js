@@ -26,6 +26,11 @@ export const TESTS = {
     for (const e of w.WIKI) { t.ok(!ids.has(e.id), 'doppelt ' + e.id); ids.add(e.id); t.ok(e.de.n && e.de.t && e.en.n && e.en.t, e.id);
       for (const l of Object.values(e.wp || {})) t.ok(!l || /^https:\/\/(de|en)\.wikipedia\.org\/wiki\//.test(l), e.id + ' Link'); } },
   'Schnappschüsse: zwei je Gegner, Texte in beiden Sprachen': (w, t) => { for (const g in w.FOTOS) { t.gleich(w.FOTOS[g].length, 2); t.ok(w.GEGNER[g], g); for (const f of w.FOTOS[g]) t.ok(f.de && f.en, g); } },
+  'Fotoalbum: Gegner, Helden, Türme und Makros, alle mit DE und EN': (w, t) => { const l = w.fotoListe(), ids = new Set(l.map((f) => f.id));
+    t.gleich(ids.size, l.length); t.gleich(l.filter((f) => f.gr === 'held').length, Object.keys(w.HELDEN).length * 2); t.gleich(l.filter((f) => f.gr === 'turm').length, Object.keys(w.TUERME).length * 2);
+    for (const f of l) { const i = w.fotoInfo(f.id); t.gleich(i.gr, f.gr, f.id); t.ok(/^[a-z0-9_]{1,24}$/.test(f.id), f.id); if (f.gr !== 'gegner') { const d = w.fotoDaten(f); t.ok(d.de && d.en, f.id); } }
+    for (const g in w.MAKRO) t.ok(w.FOTOS[g], 'Makro ohne Selfies: ' + g); },
+  'Fotos werden gezeichnet, ohne Fehler': (w, t) => { const c = w.document.createElement('canvas'); c.width = c.height = 64; for (const f of w.fotoListe()) w.fotoZeichnen(c, f.id); t.ok(true); },
   /* ---------- Balancing-Formeln ---------- */
   'Spielerstufe: steigend, Freischaltungen in sinnvoller Reihenfolge': (w, t) => { let vor = 0; for (let st = 1; st < 40; st++) { const z = w.kontoZiel(st); t.ok(z > vor, 'kontoZiel ' + st); vor = z; }
     const summe = (n) => { let s = 0; for (let st = 1; st < n; st++) s += w.kontoZiel(st); return s; };

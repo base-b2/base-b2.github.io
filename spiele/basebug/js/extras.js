@@ -130,10 +130,10 @@ function wikiLesen(id, el) {
   const r = el.querySelector('summary').getBoundingClientRect(); flieg(r, WIKI_BELOHNUNG.bits, 0); ton('muenze');
   if (n % WIKI_BELOHNUNG.datenJe === 0) { datenAktualisieren(); SP.daten.n += WIKI_BELOHNUNG.daten; datenZeigen(); toast(L('{n} Begriffe gelesen: Datenvolumen +{d}', { n, d: WIKI_BELOHNUNG.daten })); }
   passEP(5); for (const x of el.querySelectorAll('.wiki-lohn, .punkt')) x.remove();
-  $('punkt-archiv').hidden = !wikiOffen(); speichern(); }
+  $('punkt-archiv').hidden = !(wikiOffen() || fotoNeuZahl()); speichern(); }
 /* nach jedem Zeichnen des Menüs: Wiki-Einträge zum Lesen verbinden */
 function extrasBinden(root) {
-  fotosMalen(root);
+  fotosPruefen(); fotosMalen(root);
   for (const d of root.querySelectorAll('details[data-wiki]')) d.addEventListener('toggle', () => { if (d.open) wikiLesen(d.dataset.wiki, d); });
-  $('punkt-archiv').hidden = !wikiOffen();
+  $('punkt-archiv').hidden = !(wikiOffen() || fotoNeuZahl());
   neuPruefen(); }
